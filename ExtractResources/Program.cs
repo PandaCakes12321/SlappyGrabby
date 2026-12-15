@@ -29,6 +29,7 @@ var prefixes = new (string Prefix, string Folder)[]
 {
     ("GrabbySlappy.Sounds.", "Sounds"),
     ("GrabbySlappy.Leash.", "LeashFiles"),
+    ("GrabbySlappy.Ui.", "HeartUi"),
 };
 
 var counts = new Dictionary<string, int>(StringComparer.Ordinal);
