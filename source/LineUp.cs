@@ -39,31 +39,70 @@ public sealed partial class Plugin {
     private readonly HashSet<nint> lineUpFrozenActors = new();       // (whose they are - let go of once it's over)
 
     // (a DPS with you that's just kicked in: both your animations started over together, on your screen - theirs does the same)
-    private readonly HashSet<(nint From, nint On)> dpsWereOn = new();
+    // (each DPS pair, when last seen: gone a moment - redrawn, a frame unresolved - isn't new when it's back)
+    private readonly Dictionary<(nint From, nint On), double> dpsWereOn = new();
+    // (each one in a DPS: their model, last seen - a new one is a redraw (Mare, Glamourer: on your screen only), their
+    // animation started again with it; their chain started over together a moment later, once it's drawn)
+    private readonly Dictionary<nint, (nint Draw, double Seen)> dpsDraws = new();
+    private readonly Dictionary<nint, double> dpsRedrawSyncAt = new();
     private readonly System.Collections.Concurrent.ConcurrentQueue<(nint A, nint B)> animSyncs = new();
 
+    // Every DPS chain on your screen kept in step: a chain started, someone new in it, or one come into view - all of it
+    // (only that chain: any other going near it left as it is) started over together. A pair switching spot isn't new.
     private void WatchDpsStarts() {
         var me = SelfActor()?.Address ?? 0;
-        // (by the two of them, whichever spot: switched to another spot - not started over)
+        // (by the two of them, whichever spot)
         var now = new HashSet<(nint, nint)>();
+        var fresh = new List<nint>();
+        var at = clock.Elapsed.TotalSeconds;
         foreach(var (from, on, which, _) in dpsNow) {
-            if(me == 0 || (from != me && on != me)) continue;
             if(!now.Add((from, on))) continue;
-            if(dpsWereOn.Contains((from, on))) continue;
-            if(lineUp == null && config.AutoAlign) {
-                // (you and everyone in a DPS with you started over together - nobody else's)
-                animSyncs.Enqueue((me, 0));
-                foreach(var (a, b, _, _) in dpsNow) {
-                    if(a == me && b != me) animSyncs.Enqueue((b, 0));
-                    else if(b == me && a != me) animSyncs.Enqueue((a, 0));
-                }
-            }
+            var seen = dpsWereOn.TryGetValue((from, on), out var last) && at - last < 2;
+            dpsWereOn[(from, on)] = at;
+            if(seen) continue;
+            fresh.Add(from);
             // (theirs into your mouth, just started: your target dropped - your head stays as the animation has it)
             if(which == 2 && on == me && Objects.LocalPlayer?.Address == me) Targets.Target = null;
         }
-        dpsWereOn.Clear();
-        dpsWereOn.UnionWith(now);
+        foreach(var gone in dpsWereOn.Where(e => at - e.Value >= 2).Select(e => e.Key).ToList()) dpsWereOn.Remove(gone);
+        // (redrawn: their chain started over half a second on - the new model playing by then)
+        foreach(var (from, on) in now)
+            foreach(var actor in new[] { from, on }) {
+                var draw = DrawOf(actor);
+                if(draw == 0) continue;   // (mid redraw: the old one kept till the new one's there)
+                if(dpsDraws.TryGetValue(actor, out var was) && was.Draw != draw && at - was.Seen < 2) {
+                    dpsRedrawSyncAt[actor] = at + 0.5;
+                    if(LoggingOn) Log.Warning($"[animsync] {NameOf(actor)} redrawn - their DPS chain started over in a moment");
+                }
+                dpsDraws[actor] = (draw, at);
+            }
+        foreach(var actor in dpsRedrawSyncAt.Where(e => at >= e.Value).Select(e => e.Key).ToList()) {
+            dpsRedrawSyncAt.Remove(actor);
+            if(ObjectAlive(actor)) fresh.Add(actor);
+        }
+        foreach(var gone in dpsDraws.Where(e => at - e.Value.Seen >= 2).Select(e => e.Key).ToList()) dpsDraws.Remove(gone);
+        if(fresh.Count == 0 || lineUp != null || !config.AutoAlign) return;
+        // (a chain the climax sequence is playing: left to it)
+        var sequenced = SequenceOn ? new HashSet<nint>(TimelineGroup(SequenceLead())) : null;
+        var synced = new HashSet<nint>();
+        foreach(var start in fresh) {
+            if(synced.Contains(start)) continue;
+            var chain = DpsChainOf(start, withSelf: true);
+            if(sequenced != null && chain.Exists(sequenced.Contains)) { synced.UnionWith(chain); continue; }
+            // (a GPose pair another plugin put there - IPC: its timing is that plugin's, not started over here)
+            var started = 0;
+            foreach(var actor in chain) {
+                if(!synced.Add(actor)) continue;
+                if(dpsPoseByIpc.Any(k => k.Giver == actor || k.Receiver == actor)) continue;
+                animSyncs.Enqueue((actor, 0));
+                started++;
+            }
+            if(LoggingOn && started > 0) Log.Warning($"[animsync] a DPS chain of {chain.Count} started over together");
+        }
     }
+
+    /// <summary>Their model drawn now (0: none).</summary>
+    private static unsafe nint DrawOf(nint actor) => actor == 0 ? 0 : (nint)((FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)actor)->DrawObject;
 
     /// <summary>(/slappy sync) everyone in a DPS around you: their animations started over together - on your screen.</summary>
     internal void AnimSyncCommand() {
@@ -111,7 +150,8 @@ public sealed partial class Plugin {
         var me = Objects.LocalPlayer?.Address ?? 0;
         var another = false;
         foreach(var (from, on, _, _) in dpsNow) if((from == me && on != who) || (on == me && from != who)) { another = true; break; }
-        if(!config.AutoAlign || another || DpsHand(which)) {   // (a hand: the arm reaches it - nothing to line up)
+        // (a hand: the arm reaches it - nothing to line up; the mouth on a pussy: lining up only knows a shaft and lips)
+        if(!config.AutoAlign || another || DpsHand(which) || (which == 2 && OralLickOf(bottom ? who : me))) {
             if(which == 2 && bottom) Targets.Target = null;
             DpsBegin(who, ident, which, bottom);
             return;
@@ -127,6 +167,8 @@ public sealed partial class Plugin {
         // (what would bend the shaft or the spot meanwhile: off - the DPS that'd be ended anyway)
         foreach(var old in myDps.ToArray())
             if((!bottom && !old.Bottom) || (bottom && old.Bottom && old.Hole == which) || old.Target == who) DpsStop(old, string.Empty);
+        // (yours going in: hard at once - it's lined up by its hard shape)
+        if(!bottom && me != 0) softSnapHard.Enqueue(SelfActor()?.Address ?? me);
         lineUp = new LineUpJob { Partner = who, Ident = ident, Which = which, Bottom = bottom, Started = clock.Elapsed.TotalSeconds, ReadyFrame = renderFrame + LineUpSettleFrames };
         Say($"[Slappy & Grabby] lining you up with {NameOf(who)}...");
     }

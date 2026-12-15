@@ -18,6 +18,7 @@ namespace GrabbySlappy;
 public sealed partial class Plugin {
     internal Window gposeWindow = null!;
     private static nint gposePuppet;                                // (who your hands are, in GPose: 0 - your GPose copy)
+    private static bool GposePuppetOn => gposePuppet != 0 && Client.IsGPosing;   // (GPose: someone targeted is "you" there)
     private readonly Dictionary<nint, HandHold?[]> gposeHands = new();   // (the others' grabs, kept while you work on someone else)
     private bool wasGposing;
 
@@ -28,7 +29,7 @@ public sealed partial class Plugin {
         if(gposing != wasGposing) {
             wasGposing = gposing;
             // (going in: the window, and the hand lock on - grabs stay where they're put)
-            if(gposing) { gposeWindow.IsOpen = true; handLock = true; GposeSaveHands(); }
+            if(gposing) { if(config.GposeAutoOpen) gposeWindow.IsOpen = true; handLock = true; GposeSaveHands(); }
             else { gposeWindow.IsOpen = false; GposeClear(); handLock = false; GposeGiveHandsBack(); }
         }
         if(!gposing) return;
@@ -220,17 +221,21 @@ public sealed partial class Plugin {
     private sealed class GposeWindow : ZoomWindow {
 
         public GposeWindow(Plugin plugin) : base(plugin, "Slappy & Grabby - GPose###GrabbySlappyGpose", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse) {
+            // (no wider than this: what's in it wraps / scrolls - it grew as wide as its widest dropdown)
+            SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(380, 100), MaximumSize = new Vector2(520, 4000) };
         }
+
+
 
         protected override void DrawBody() {
             if(!Client.IsGPosing) { ImGui.TextDisabled("Only in GPose."); return; }
             // which actor: picked here, they're your GPose target (who grabs and kisses)
             var current = Targets.GPoseTarget is ICharacter t && t.ObjectIndex >= 200 ? t : null;
             ImGui.SetNextItemWidth(240 * UiScale);
-            if(ImGui.BeginCombo("Actor##gposeactor", current != null ? plugin.NameOf(current.Address) : "-")) {
+            if(ImGui.BeginCombo("Actor##gposeactor", current != null ? plugin.GposeActorName(current.Address) : "-")) {
                 foreach(var obj in Objects) {
-                    if(obj.ObjectIndex < 200 || obj is not ICharacter) continue;
-                    var label = $"{plugin.NameOf(obj.Address)}##gposeactor{obj.ObjectIndex}";
+                    if(obj.ObjectIndex < 200 || obj is not ICharacter || plugin.IsStandIn(obj.Address)) continue;   // (our own stand-ins - fluid, leashes: not actors)
+                    var label = $"{plugin.GposeActorName(obj.Address)}##gposeactor{obj.ObjectIndex}";
                     if(ImGui.Selectable(label, current != null && current.Address == obj.Address)) {
                         try { Targets.GPoseTarget = obj; } catch(Exception) { }
                     }
@@ -239,9 +244,18 @@ public sealed partial class Plugin {
             }
             if(!ImGui.BeginTabBar("##gposetabs")) return;
             if(ImGui.BeginTabItem("Grab & Kiss")) { GrabKiss(); ImGui.EndTabItem(); }
-            if(ImGui.BeginTabItem("DPS")) {
+            var showDps = plugin.gposeShowDps;
+            plugin.gposeShowDps = false;
+            if(ImGui.BeginTabItem("DPS", showDps ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None)) {
                 // (the DPS settings - the target buttons left out in GPose - and who gives / receives here)
-                if(plugin.optionsWindow.Dps(plugin.config)) plugin.Save();   // (who gives / receives at its end)
+                // (the actor picked above: its own settings - you, or nobody picked: yours. GPose's only, all of it)
+                plugin.FollowGposeTarget();   // (targeted another: theirs shown)
+                ImGui.TextDisabled(plugin.gposeEditing == 0 ? "Your settings (GPose only - put back when it ends)" : $"{plugin.GposeActorName(plugin.gposeEditing)}'s own settings (GPose only)");
+                // (their spots: a hole preset - and Configure Holes to set them up by clicking on them)
+                plugin.HolePresetsBar(UiScale);
+                ImGui.SameLine();
+                if(ImGui.Button("Configure Holes##gposeholes")) plugin.dpsConfigWindow.Toggle();
+                if(plugin.DrawDpsSettingsFor(c => plugin.optionsWindow.Dps(c))) plugin.Save();   // (who gives / receives at its end)
                 ImGui.EndTabItem();
             }
             ImGui.EndTabBar();
@@ -254,6 +268,10 @@ public sealed partial class Plugin {
                 if(locked) plugin.handLock = true; else plugin.UnlockGrabs();
             }
             if(plugin.config.HandLockKey != 0) { ImGui.SameLine(); ImGui.TextDisabled($"({ComboLabel(plugin.config.HandLockKey)})"); }
+            // (GPose only: the legs take them down to a grab or a kiss - off, anyone down gets back up)
+            ImGui.Checkbox("Crouch to reach##gposecrouch", ref plugin.gposeCrouch);
+            // (off: this window stays shut going into GPose - /slappy dps still brings it up)
+            if(ImGui.Checkbox("Auto Open in GPose##gposeautoopen", ref plugin.config.GposeAutoOpen)) plugin.Save();
             // letting go: each hand, the kiss, or all of it
             var hands = plugin.hands;
             if(ImGui.Button("Let go: left hand##gposeletl") && hands[0] != null) hands[0]!.Releasing = true;

@@ -13,9 +13,11 @@ namespace GrabbySlappy;
 public sealed partial class Plugin {
     // (the female voices first, then the male ones - a voice sent to pairs is its place in the whole list)
     internal static readonly string[] MoanNames = { "Deep", "Erotic", "Sexy", "Sexier", "Kinky", "Hentai", "Mommy", "Shy", "Soft", "Laughing", "Gagged",
-        "Male Medium Moan", "Male Deep Moan", "Femboy Moan", "Femboy Closed Mouth", "Softboy Moans", "Softboy Closed Mouth", "Male Grunt" };
+        "Male Medium Moan", "Male Deep Moan", "Femboy Moan", "Femboy Closed Mouth", "Softboy Moans", "Softboy Closed Mouth", "Male Grunt",
+        "Aggressive", "Chest Deep", "Deeper", "Guttural", "Heavy Breathing" };
     private static readonly string[] MoanFamilies = { "moan_deep", "moan_erotic", "moan_sexy2", "moan_sexy3", "moan_kinky", "moan_hentai", "moan_mommy", "moan_shy", "moan_soft", "moan_laughing", "moan_gagged",
-        "moan_male_medium", "moan_male_deep", "moan_femboy", "moan_femboy_closed", "moan_softboy", "moan_softboy_closed", "moan_male_grunt" };
+        "moan_male_medium", "moan_male_deep", "moan_femboy", "moan_femboy_closed", "moan_softboy", "moan_softboy_closed", "moan_male_grunt",
+        "moan_male_aggressive", "moan_male_chest", "moan_male_deeper", "moan_male_guttural", "moan_male_breathing" };
     private const int MoanFemaleCount = 11;
     internal static readonly string[] MoanGenderNames = { "As my character", "Female", "Male" };
 
@@ -37,20 +39,20 @@ public sealed partial class Plugin {
     private int MyMoanVoice() => MyVoiceMale() ? MoanFemaleCount + Math.Clamp(config.MoanVoiceMale, 0, MoanFamilies.Length - MoanFemaleCount - 1) : Math.Clamp(config.MoanVoice, 0, MoanFemaleCount - 1);
     /// <summary>Whether someone's voice is a man's: yours as picked, a pair's by the voice they've picked (or their body).</summary>
     private bool VoiceMaleOf(nint actor) {
-        if(SelfActor() is { } me && me.Address == actor) return MyVoiceMale();
-        return RemoteFor(actor)?.Moan is { } theirs ? theirs.Voice >= MoanFemaleCount : !DrawnFemale(actor);
+        if(MineFor(actor)) return MyVoiceMale();
+        return StyleFor(actor)?.Moan is { } theirs ? theirs.Voice >= MoanFemaleCount : !DrawnFemale(actor);
     }
 
     private sealed class MoanVoice {
-        public double BusyUntil, NextIdle, PlayAt = -1;
+        public double BusyUntil, NextIdle, PlayAt = -1, LastStart = -10;
         public int Last = -1;
     }
     private readonly Dictionary<nint, MoanVoice> moanVoices = new();
     private readonly ConcurrentQueue<(nint Actor, float Speed)> moanImpacts = new();
 
     private (bool On, int Voice, float Volume, float Rate) MoanSettingsOf(nint actor) {
-        if(SelfActor() is { } me && me.Address == actor) return (config.MoanOn, MyMoanVoice(), config.MoanVolume, config.MoanRate);
-        return RemoteFor(actor)?.Moan ?? (false, 0, 1f, 0.5f);
+        if(MineFor(actor)) return (config.MoanOn, MyMoanVoice(), config.MoanVolume, config.MoanRate);
+        return StyleFor(actor)?.Moan ?? (false, 0, 1f, 0.5f);
     }
 
     private string MoanState() => !config.DpsOn || SelfLalafell || !config.MoanOn ? string.Empty :
@@ -81,27 +83,39 @@ public sealed partial class Plugin {
     private void MoanImpact(nint actor, float speed) { moanImpacts.Enqueue((actor, speed)); FaceImpact(actor, speed); }
 
     /// <summary>Every frame (UI): whoever's in a DPS with moans on - now and then, and after impacts.</summary>
+    // (the timeline's sequence: how often, by how far along it is - and a moan now, on a wave or a throb)
+    internal float moanPace = 1f;
+    internal readonly HashSet<nint> moanPaced = new();
+    internal readonly Queue<nint> moanNow = new();
+
     private void UpdateMoans() {
         var now = clock.Elapsed.TotalSeconds;
         if(statsUnsaved && (now - impactsSavedAt > 30 || dpsNow.Length == 0)) { statsUnsaved = false; impactsSavedAt = now; Save(); }
         var inIt = new HashSet<nint>();
         // (the one with it in their mouth: no moans from that - their sucks and gags are its sounds)
-        foreach(var (from, on, which, _) in dpsNow) { inIt.Add(from); if(which is not (2 or DpsLeftHand or DpsRightHand)) inIt.Add(on); }
-        foreach(var (from, _, _) in handStrokesNow) inIt.Add(from);
+        // (fingering her - or maybe, not known yet: from the fingers really in her, not the hand on its way - HandDps.cs)
+        foreach(var (from, on, which, _) in dpsNow) {
+            if(!DpsHand(which) || Fingered(from) == false || fingersInNow.Contains(from)) inIt.Add(from);
+            if(which is not (2 or DpsLeftHand or DpsRightHand)) inIt.Add(on);
+        }
+        foreach(var (from, _, _, finger) in handStrokesNow) if(!finger || fingersInNow.Contains(from)) inIt.Add(from);
         if(DpsPropWorking() is 0 or 1 && SelfActor() is { } propOn) inIt.Add(propOn.Address);   // (the test prop in you)   // (a stroke this game wasn't told the DPS of: a pair on themselves)
         while(moanImpacts.TryDequeue(out var hit)) {
             if(!inIt.Contains(hit.Actor) || !moanVoices.TryGetValue(hit.Actor, out var v)) continue;
             // (an impact: likelier the harder - after a breath - unless one's still going or was just now)
             if(v.PlayAt >= 0 || now < v.BusyUntil) continue;
-            var rate = Math.Clamp(MoanSettingsOf(hit.Actor).Rate, 0.1f, 2f) * 2f;   // (50%: as it first came)
+            var rate = Math.Clamp(MoanSettingsOf(hit.Actor).Rate, 0.1f, 2f) * 2f * (moanPaced.Contains(hit.Actor) ? moanPace : 1f);   // (50%: as it first came)
             if(random.NextDouble() < Math.Min(0.95, (0.35 + 0.3 * Math.Min(hit.Speed, 1.5f) / 1.5f) * rate)) v.PlayAt = now + 0.06 + random.NextDouble() * 0.25;
         }
+        // (a moan now: on the wave - over a pause, not over one that's only just begun)
+        while(moanNow.TryDequeue(out var loud))
+            if(inIt.Contains(loud) && moanVoices.TryGetValue(loud, out var lv) && now - lv.LastStart > 0.7) { lv.PlayAt = now + 0.03; lv.BusyUntil = 0; }
         List<nint>? gone = null;
         foreach(var actor in moanVoices.Keys) if(!inIt.Contains(actor)) (gone ??= new()).Add(actor);
         if(gone != null) foreach(var actor in gone) moanVoices.Remove(actor);
         foreach(var actor in inIt) {
             var (enabled, voice, volume, often) = MoanSettingsOf(actor);
-            often = Math.Clamp(often, 0.1f, 2f) * 2f;
+            often = Math.Clamp(often, 0.1f, 2f) * 2f * (moanPaced.Contains(actor) ? moanPace : 1f);
             if(!enabled || volume <= 0.001f || DrawnLalafell(actor)) { moanVoices.Remove(actor); continue; }
             if(!moanVoices.TryGetValue(actor, out var v)) {
                 if(moanVoices.Count > 32) moanVoices.Clear();
@@ -121,9 +135,10 @@ public sealed partial class Plugin {
             var length = SoundClip(name) is { Length: > 0 } clip ? clip.Length / (double)SoundRate : 1.0;
             // (a pause after: from a short breath to a few seconds)
             // (how often they've set: shorter pauses, sooner the next one with nothing going on)
+            v.LastStart = now;
             v.BusyUntil = now + length + (0.25 + random.NextDouble() * 0.9) / often;
             v.NextIdle = v.BusyUntil + (2.0 + random.NextDouble() * 3.5) / often;
-            PlaySound(name, HeadWorld(actor), Math.Clamp(volume, 0f, 2f) * (0.85f + 0.3f * random.NextSingle()), fx: PlapSettingsOf(actor).Echo, voice: true);
+            if(DpsSoundHeard(actor)) PlaySound(name, HeadWorld(actor), Math.Clamp(volume, 0f, 2f) * (0.85f + 0.3f * random.NextSingle()), fx: PlapSettingsOf(actor).Echo, voice: true);
         }
     }
 
