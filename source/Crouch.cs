@@ -14,15 +14,42 @@ public sealed partial class Plugin {
     private const float CrouchMost = 1.6f;     // (past 1: folded forward, sat on the heels)
     private float crouchLevel;                 // (0: standing - 1: sat right back on the heels)
     private KissLegs? kissLegsManual;          // (the legs asked for next: just these - nothing worked out)
+    // (GPose: each actor posed there keeps how far down it was put - the one you've picked is the one the wheel moves)
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<nint, float> gposeCrouchLevels = new();
+    private nint crouchFor;
+    private bool crouchWasGposing;
     private readonly Dictionary<nint, DateTime> crouchSeen = new();   // (when each one was last down by hand: seen up again from there)
 
     /// <summary>Every frame (UI): the crouch key and the wheel.</summary>
     private void UpdateCrouch() {
         if(Objects.LocalPlayer is not { } self || !config.Enabled || InPvPMatch) { crouchLevel = 0f; crouchWheelWanted = false; return; }
+        // (GPose, another actor picked: the one before stays down as it was - the wheel has this one's, from where it is)
+        var who = SelfActor()?.Address ?? 0;
+        if(Client.IsGPosing) {
+            // (just in: your actors as far down as their panel had them - GPose's wheel has them from there)
+            if(!crouchWasGposing) foreach(var a in actorsShown) if(a.Crouch > 0.001f) gposeCrouchLevels[a.Address] = a.Crouch;
+            // (...and you, a moment in, become your own actor there: as far down as you were)
+            if(crouchWasGposing && who != 0 && crouchFor != 0 && who != crouchFor && crouchFor != self.Address) {
+                if(crouchLevel > 0.001f) gposeCrouchLevels[crouchFor] = crouchLevel; else gposeCrouchLevels.TryRemove(crouchFor, out _);
+                crouchLevel = gposeCrouchLevels.TryRemove(who, out var had) ? had : 0f;
+            }
+            foreach(var actor in gposeCrouchLevels.Keys) if(!ObjectAlive(actor)) gposeCrouchLevels.TryRemove(actor, out _);
+        } else {
+            // (out again: your actors as GPose left them)
+            if(crouchWasGposing) foreach(var a in actorsShown) a.Crouch = gposeCrouchLevels.TryGetValue(a.Address, out var left) ? left : crouchFor == a.Address ? crouchLevel : 0f;
+            if(!gposeCrouchLevels.IsEmpty) gposeCrouchLevels.Clear();
+        }
+        if(who != 0) crouchFor = who;
+        crouchWasGposing = Client.IsGPosing;
         // (the wheel: taken from the game's window itself while the key's held - never the camera's then)
         var held = CapturingKey == 0 && config.CrouchKey != 0 && ComboDown(config.CrouchKey);
         crouchWheelWanted = held;
         var notches = System.Threading.Interlocked.Exchange(ref crouchWheel, 0) / 120f;
+        // (Actor Controls: the wheel has the actor you control - yours stays as it is)
+        if(held && notches != 0f && ActorHandsNow() is { } controlled) {
+            if(!ActorLed(controlled.Address)) controlled.Crouch = Math.Clamp(controlled.Crouch - notches * 0.1f, 0f, CrouchMost);
+            return;
+        }
         if(held && notches != 0f) crouchLevel = Math.Clamp(crouchLevel - notches * 0.1f, 0f, CrouchMost);   // (down: down)
         // (walked off: up, and standing once they stop - the key still held: kept down, moving or not)
         if(!held && crouchLevel > 0f && kissMoves.TryGetValue(self.Address, out var move) && move.Moved > 0 && move.Moved >= renderFrame - 2) crouchLevel = 0f;
@@ -34,7 +61,8 @@ public sealed partial class Plugin {
         actor != 0 && ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)actor)->Mode == FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.InPositionLoop;
 
     private float CrouchLevelOf(nint actor) =>
-        SelfActor() is { } me && me.Address == actor ? crouchLevel : RemoteFor(actor)?.Crouch ?? 0f;
+        SelfActor() is { } me && me.Address == actor ? crouchLevel : Client.IsGPosing && gposeCrouchLevels.TryGetValue(actor, out var posed) ? posed :
+        IsActor(actor) ? ActorCrouchOf(actor) : RemoteFor(actor)?.Crouch ?? 0f;
 
     private string CrouchState() => crouchLevel > 0.001f ? FormattableString.Invariant($",\"cr\":{crouchLevel:0.##}") : string.Empty;
 
@@ -64,6 +92,9 @@ public sealed partial class Plugin {
         if(SelfActor() is { } self && Stroking(hands)) { NoteCrouchPosed(self.Address, CrouchOne(self.Address, crouchLevel, now, true)); crouchedEarly.Add(self.Address); }
         foreach(var remote in remotes.Values)
             if(remote.Owner != 0 && ObjectAlive(remote.Owner) && Stroking(remote.Hands)) { NoteCrouchPosed(remote.Owner, CrouchOne(remote.Owner, remote.Crouch, now, true)); crouchedEarly.Add(remote.Owner); }
+        if(Client.IsGPosing)
+            foreach(var (actor, level) in gposeCrouchLevels)
+                if(!crouchedEarly.Contains(actor) && ObjectAlive(actor) && gposeHands.TryGetValue(actor, out var held) && Stroking(held)) { NoteCrouchPosed(actor, CrouchOne(actor, level, now, true)); crouchedEarly.Add(actor); }
     }
 
     // (each one put back as the game had them and crouched from there, before the hands this frame - the hands start from
@@ -91,6 +122,12 @@ public sealed partial class Plugin {
         if(SelfActor() is { } self && !crouchedEarly.Contains(self.Address)) CrouchOne(self.Address, crouchLevel, now);
         foreach(var remote in remotes.Values)
             if(remote.Owner != 0 && ObjectAlive(remote.Owner) && !crouchedEarly.Contains(remote.Owner)) CrouchOne(remote.Owner, remote.Crouch, now);
+        if(Client.IsGPosing)
+            foreach(var (actor, level) in gposeCrouchLevels)
+                if(ObjectAlive(actor) && !crouchedEarly.Contains(actor) && SelfActor()?.Address != actor) CrouchOne(actor, level, now);
+        // (actors of your own: as far down as their panel has them - GPose's wheel, there, if it's moved them)
+        foreach(var a in actorsShown)
+            if(ObjectAlive(a.Address) && !crouchedEarly.Contains(a.Address) && !(Client.IsGPosing && gposeCrouchLevels.ContainsKey(a.Address))) CrouchOne(a.Address, a.Crouch, now);
         if(crouchSeen.Count > 64) crouchSeen.Clear();
     }
 

@@ -411,11 +411,13 @@ public sealed partial class Plugin {
             // in GPose the world's characters stay behind, hidden, under the GPose copies: only the copies count
             if(Client.IsGPosing && obj.ObjectIndex < 200) continue;
             if(HiddenForClone(obj.Address)) continue;   // (an NPC hidden while its copy walks with you)
-            var isSelf = self != null && (obj.Address == self.Address || (Client.IsGPosing && obj.ObjectIndex >= 200 && obj.Name.TextValue == self.Name.TextValue));
+            // (Actor Hands: "yourself" is the actor whose hands they are)
+            var isSelf = selfScoped != null ? obj.Address == selfScoped.Address
+                : self != null && (obj.Address == self.Address || (Client.IsGPosing && obj.ObjectIndex >= 200 && obj.Name.TextValue == self.Name.TextValue));
             if(isSelf ? !config.Self : !config.Others) continue;
             // other players: only your pairs (GPose's own copies aside); NPCs: anyone
             if(!isSelf && obj is Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter &&
-               !(Client.IsGPosing && obj.ObjectIndex >= 200) && !IsPair(obj.Address) && !StrangersTest && obj.Address != testClone) continue;   // (test: anyone; your test copy)
+               !(Client.IsGPosing && obj.ObjectIndex >= 200) && !IsPair(obj.Address) && !StrangersTest && !LocalOne(obj.Address)) continue;   // (test: anyone; your test copy)
             if(Vector3.Distance(camera, obj.Position) > config.MaxDistance * 2.5f + 2) continue;
             pickActors.Add(obj.Address);
             AddTargets(obj.Address, camera, targets);
@@ -688,7 +690,7 @@ public sealed partial class Plugin {
 
     private bool statsDirty;
     private DateTime statsSavedAt = DateTime.UtcNow;
-    private void Count(ref int stat) { stat++; statsDirty = true; }
+    private void Count(ref int stat) { if(!mainConfig.StatsOn) return; stat++; statsDirty = true; }
     private double climaxCountedAt = -100;
     /// <summary>A climax for the stats - shooting and the body's waves at the same time: one.</summary>
     private void CountClimax() {
@@ -696,6 +698,13 @@ public sealed partial class Plugin {
         if(now - climaxCountedAt < 8) return;
         climaxCountedAt = now;
         Count(ref config.StatClimaxes);
+    }
+    /// <summary>Every stat back to 0 (yours - and the GPose actor's, if that's who's set).</summary>
+    internal void ResetStats() {
+        foreach(var settings in new[] { mainConfig, config })
+            foreach(var f in typeof(Settings).GetFields())
+                if(f.FieldType == typeof(int) && f.Name.StartsWith("Stat", StringComparison.Ordinal)) f.SetValue(settings, 0);
+        Save();
     }
     /// <summary>Every frame: the counts saved now and then (not on every slap).</summary>
     private void SaveStats(bool now = false) {

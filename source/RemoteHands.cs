@@ -20,6 +20,7 @@ public sealed partial class Plugin {
     private sealed class WantedHold {
         public int Side, Zone;
         public string To = string.Empty;
+        public bool FingerAnal;   // (fingering the butthole)
         public float Grip = float.NaN, Wheel, Elbow;
         public int GripFrom;
         public bool Stroking;
@@ -56,7 +57,8 @@ public sealed partial class Plugin {
 
     private sealed class RemotePlayer {
         public int CleanCount = -1;                          // (how often they cleaned themselves - a new one: cleaned here too)
-        public (float Up, float Down, float Loose)? PenisSwing;   // (soft: how far theirs swings up, down - deg - how loose; kept clear of balls and legs, by this gap - cm)
+        public Vector3? LipsOffset;   // (their lips moved off where they're found - clicked on their side, metres-ish, the head's axes)
+        public (float Up, float Down, float Loose, float Side, float Out, float Raise)? PenisSwing;   // (soft: how far theirs swings up, down - deg - how loose; kept clear of balls and legs, by this gap - cm)
         public (bool On, float Droop, float Most, float Lower)? Balls;   // (their balls' physics: on, droop 0..1, most deg, lower m)
         public bool? PenisPhysicsOn;                        // (their shaft's physics on)
         public float? PenisSoftNow;                         // (how soft theirs is going, as they have it - 0 hard, 1 soft)
@@ -66,11 +68,17 @@ public sealed partial class Plugin {
         public int? PenisMode;                               // (their penis now: -1 none, 0 erect, 1 flaccid)
         public CumStyle? CumStyle;                           // (how they come - their Cum settings)
         public int ClimaxCount = -1;
+        public int SoloSeqSeen = -1;
+        public int ReceiverStarts = -1;                      // (how often their body's come - a new one: shown here, ReceiverClimax.cs)                         // (their own climax, fingering themselves: the one shown here - SoloClimax.cs)
+        public (int Count, Vector3 At, uint On, Vector3 Local)? ClimaxAim;   // (their aimed climax, as sent: which of theirs, where - on whose skin)
+        public string[]? CumGroup;   // (who they've grouped with, no DPS - CumGroup.cs)
         public int ClimaxStarts = -1;                        // (how often they came - a new one: their shots shown here)                         // (how often they pressed the heart in a DPS - a new one: it plays here too)
         public int FloodStarts = -1;                         // (how many push-outs they've started - -1 not heard yet)
         public float DpsSpeed = 1f;                          // (the speed they set their DPS to - 1 none)
         public int DpsSpeedSeq = -1;                         // (how many times they've changed it - -1 not sent: an older plugin)
-        public int DpsSpeedSeqSeen = -1;                     // (...the last of those taken on here)
+        public int DpsSpeedSeqSeen = -1;
+        public bool RatesTaken;                              // (their plugin takes a hand's, a mouth's speed asked of it - DpsRates.cs)
+        public (string To, int Kind, float Value, int N)[]? RateWishes;   // (...and what they've asked of whose)                     // (...the last of those taken on here)
         public string Uid = string.Empty;                    // their sync code
         public bool HairOff;                                 // (their hair can't be grabbed)
         public bool GrabTwist = true;                        // (they turn toward what they grab)
@@ -123,7 +131,8 @@ public sealed partial class Plugin {
         public float? Throat;                                // (...and their throat's swell: 0 off)
         public (float From, float To)? ThroatDepth;          // (...from how deep, to how deep)
         public (bool Sucks, bool Gags, float Volume, int Suck, int Gag, float GagVolume)? Bj;   // (...and the sounds from their mouth: which)
-        public (bool Bob, float BobSpeed, float BobFrom, float BobTo, bool Lick, float LickSpeed, float LickLength, bool Tongue, float LickVolume)? Oral;   // (...and their head bobbing / licking by itself - Oral.cs; null: not sent, none)
+        public (bool Bob, float BobSpeed, float BobFrom, float BobTo, bool Lick, float LickSpeed, float LickLength, bool Tongue, float LickVolume)? Oral;
+        public (float Move, float Bob, float Depth, bool Mirror)? Tits;   // (...and how far their breasts go, their torso bobs, between-the-breasts - Tits.cs; null: not sent, as usual)   // (...and their head bobbing / licking by itself - Oral.cs; null: not sent, none)
         public (bool Pussy, bool Butt)? Gapes;      // (DPS: their pussy, butthole stay open a while after)
         public float BellyFill;                     // (how full their belly is - 0..1)
         public (bool PussyOn, float Pussy, bool ButtOn, float Butt)? Holes;   // (DPS: their pussy, butthole open round it - how much)
@@ -139,6 +148,7 @@ public sealed partial class Plugin {
         public float[]? Jiggle;                              // (how strong each part of theirs jiggles - Jiggle.cs; null: not sent)
         public int DangleStyle;                              // (how their loose parts move - Dangle.cs LooseStyles)
         public int Dangle;                                   // (which of their parts hang loose - Dangle.cs)
+        public int DangleSides;                              // (...one side only, of those with two - Dangle.cs DangleSideBits)
         public float Crouch;                                 // (how far down they've crouched by hand - Crouch.cs)
         public bool GrabCrouch;                              // (they crouch and kneel to reach what they grab - their own setting)
         public int KissSounds;
@@ -247,7 +257,8 @@ public sealed partial class Plugin {
                     // (the stroke itself - its speed, its length, where in it the hand is: each screen runs it from these)
                     text.Append(",\"sp\":").Append(F(MathF.Round(hold.StrokeSpeed))).Append(",\"sa\":").Append(F(MathF.Round(hold.StrokeAmount * 100) / 100))
                         .Append(",\"ph\":").Append(F(MathF.Round((float)(hold.StrokePhase - Math.Floor(hold.StrokePhase / (Math.PI * 2)) * Math.PI * 2) * 20) / 20));
-                    if(hold.Finger) text.Append(",\"fg\":1");   // (fingering her, not stroking: her pussy's spot)
+                    if(hold.Finger) text.Append(",\"fg\":1");
+                    if(hold.Finger && hold.FingerWhich == 1) text.Append(",\"fa\":1");   // (the butthole - older versions: her pussy)   // (fingering her, not stroking: her pussy's spot)
                 }
                 if(hold.ThumbToBase) text.Append(",\"gb\":1");
                 if(hold.StrokeThick != 0) text.Append(",\"gk\":").Append(F(hold.StrokeThick));
@@ -318,7 +329,7 @@ public sealed partial class Plugin {
         if(holdPoseStep != 0 || holdPoseAt > 0) text.Append(",\"hps\":").Append(holdPoseStep);
         if(holdPoseAt > 0) text.Append(FormattableString.Invariant($",\"hpa\":{holdPoseAt:0.###}"));
         text.Append(HoldPosesState());   // (which way of holding hands: /slappy cpose)
-        return text.Append(LeadState()).Append(",\"lc\":").Append(claimCount).Append(HandConsentState()).Append(LeashConsentState()).Append(",\"lg\":").Append(letGoCount).Append(leashCarry ? $",\"lo\":1,\"lks\":\"{leashCarrySkin}\"" : string.Empty).Append(SelfSpotState()).Append(PhoneState()).Append(SignState()).Append(FaceState()).Append(CrouchState()).Append(DangleState()).Append(FollowState()).Append(UndressState()).Append(HugState()).Append(FightState()).Append(DpsState()).Append(JiggleState()).Append(ReactState()).Append(PlapState()).Append(KnotState()).Append(TipState()).Append(MoanState()).Append(FaceMoodState()).Append(DpsSpeedState()).Append(ClimaxSyncState()).Append(CumStyleState()).Append(PenisModeState()).Append(PenisSoftState()).Append(CleanSyncState()).Append('}').ToString();
+        return text.Append(LeadState()).Append(",\"lc\":").Append(claimCount).Append(HandConsentState()).Append(LeashConsentState()).Append(",\"lg\":").Append(letGoCount).Append(leashCarry ? $",\"lo\":1,\"lks\":\"{leashCarrySkin}\"" : string.Empty).Append(SelfSpotState()).Append(PhoneState()).Append(SignState()).Append(FaceState()).Append(CrouchState()).Append(DangleState()).Append(FollowState()).Append(UndressState()).Append(HugState()).Append(FightState()).Append(DpsState()).Append(JiggleState()).Append(ReactState()).Append(PlapState()).Append(KnotState()).Append(TipState()).Append(MoanState()).Append(FaceMoodState()).Append(DpsSpeedState()).Append(RateState()).Append(ClimaxSyncState()).Append(CumStyleState()).Append(PenisModeState()).Append(PenisSoftState()).Append(LipsState()).Append(CleanSyncState()).Append('}').ToString();
     }
 
     /// <summary>A hand on a lock of hair: how far along it ("g"), which lock ("hb": its tip bone) and where the held spot
@@ -384,7 +395,8 @@ public sealed partial class Plugin {
             w.GripFrom = from is 1f or 2f ? (int)from : 0;
             w.ThumbToBase = Num(h, "gb", 0f) == 1f;
             w.Stroking = Num(h, "st", 0f) == 1f;
-            w.Finger = w.Stroking && zone == PenisZone && Num(h, "fg", 0f) == 1f;   // (only ever a hand DPS's: the penis's zone, its Lalafell and Touch checks)
+            w.Finger = w.Stroking && zone == PenisZone && Num(h, "fg", 0f) == 1f;
+            w.FingerAnal = w.Finger && Num(h, "fa", 0f) == 1f;   // (only ever a hand DPS's: the penis's zone, its Lalafell and Touch checks)
             var strokeSpeed = Num(h, "sp", float.NaN);
             var strokePhase = Num(h, "ph", float.NaN);
             if(w.Stroking && float.IsFinite(strokeSpeed) && float.IsFinite(strokePhase)) {
@@ -473,10 +485,12 @@ public sealed partial class Plugin {
         ReceiveMoan(remote, d);
         ReceiveFaceMood(remote, d);
         ReceiveDpsSpeed(remote, d);
+        ReceiveRates(remote, d);
         ReceiveClimaxSync(remote, d);
         ReceiveCumStyle(remote, d);
         ReceivePenisMode(remote, d);
         ReceivePenisSoft(remote, d);
+        ReceiveLips(remote, d);
         ReceiveCleanSync(remote, d);
         ReceiveUndress(remote, d);
         ReceiveHug(remote, d);
@@ -653,7 +667,7 @@ public sealed partial class Plugin {
                     ReleaseRemoteHold(hold);
                     continue;
                 }
-                if(hold == null || hold.Actor != target || hold.Zone != w.Zone || hold.Finger != w.Finger || newSlap) {
+                if(hold == null || hold.Actor != target || hold.Zone != w.Zone || hold.Finger != w.Finger || (hold.FingerWhich == 1) != w.FingerAnal || newSlap) {
                     // a new hold (or moved to another part, or from stroking to fingering): like yours start
                     ReleaseRemoteHold(hold);
                     // (a lock of hair: the one they took - not here by that name: the one nearest where they hold it)
@@ -685,7 +699,8 @@ public sealed partial class Plugin {
                     }
                     if(w.Finger) {
                         hold.Finger = true;
-                        hold.FingerHole = DpsHoleFor(target, 0);
+                        hold.FingerWhich = w.FingerAnal ? 1 : 0;
+                        hold.FingerHole = DpsHoleFor(target, hold.FingerWhich);
                         RefreshHold(hold);
                     }
                     remote.Hands[side] = hold;

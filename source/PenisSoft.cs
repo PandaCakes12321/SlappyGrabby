@@ -22,18 +22,25 @@ public sealed partial class Plugin {
     private static readonly string[][] BallBoneNames = { new[] { "iv_kougan_l", "iv_kintama_phys_l" }, new[] { "iv_kougan_r", "iv_kintama_phys_r" } };
 
     private sealed class SoftState {
-        public double CameAt = -1e5, SpentAt = -1e5, TouchedAt;
+        public double CameAt = -1e5, SpentAt = -1e5, TouchedAt, Logged = -10;
+        public bool? RestsWas;       // (an actor of yours: dynamic on or off as it was last - changed: shown at once)
         public int Cums;             // (come since it was last soft - so many and it goes soft)
         public readonly Vector3[] BallDir = new Vector3[2], BallSpin = new Vector3[2];   // (each ball: which way it hangs, and how fast it's swinging - model)
         public bool BallOn;
         public Vector3 HipsWas, HipsSpeed;   // (the hips: where they were, how fast - world: the body speeding up swings it all)
         public bool HipsOn;
+        public float HipsTook;   // (how long a frame's been taking, eased)
         public Vector3 Accel;                // (the hips speeding up this frame - world, capped)
         public float Soft = 1f, Hard, Stim, FirmAfter, Shrink, InBlend;   // (starts soft: hard once touched)
         public bool Stroked;         // (stroked since it came)
         public bool Spent, Held;     // (came: firms up only after a while more of it - /slappy soft: kept soft)
         public readonly Vector3[] Dir = new Vector3[5], Spin = new Vector3[5];   // (the soft shaft: each stretch's way, and how fast it's turning - the body's own space)
         public bool ChainOn, Seen;
+        public Vector3 BendWay;   // (bent off someone's body, as one piece: which way its tip goes, by how far - radians, the body's own space)
+        // (bent off someone's body: each joint's own bend - the body's own space; and what that comes to at each stretch, this frame and last)
+        public readonly Quaternion[] Bend = { Quaternion.Identity, Quaternion.Identity, Quaternion.Identity, Quaternion.Identity, Quaternion.Identity };
+        public readonly Quaternion[] BendNow = { Quaternion.Identity, Quaternion.Identity, Quaternion.Identity, Quaternion.Identity, Quaternion.Identity };
+        public readonly Quaternion[] BendWas = { Quaternion.Identity, Quaternion.Identity, Quaternion.Identity, Quaternion.Identity, Quaternion.Identity };
     }
     private SoftState? mySoft;   // (yours: kept through zone changes)
     private volatile nint[] softNearby = Array.Empty<nint>();   // (the players near the camera - the UI's, a second old at most)
@@ -70,6 +77,9 @@ public sealed partial class Plugin {
     private readonly HashSet<int> softTouched = new();
     private readonly Dictionary<HandHold, (float GripT, bool Slapped)> softHands = new();   // (each hand on a shaft: where it was along it, its slap counted)
 
+    /// <summary>An actor with settings of its own (GPose's, or one of yours out of it) kept soft by them.</summary>
+    private bool ActorPermaSoft(nint actor) => SceneMode && gposeSettings.TryGetValue(actor, out var own) && own.PenisPermaSoft;
+
     private (bool Softens, bool Shrinks) PenisSoftOf(nint actor) {
         if(MineFor(actor)) return (config.PenisSoftens, config.BallsShrink);
         if(StyleFor(actor)?.PenisSoft is { } theirs) return theirs;
@@ -78,7 +88,8 @@ public sealed partial class Plugin {
     }
 
     /// <summary>/slappy soft: yours goes soft now (touched, it firms up again as ever).</summary>
-    internal void PenisGoSoft() { penisHeldSoft = true; if(SelfActor() is { } me) softSoft.Enqueue(me.Address); }
+    // (once: soft now - not kept soft; touched or turned on, it firms up again as ever)
+    internal void PenisGoSoft() { penisHeldSoft = false; if(SelfActor() is { } me) softSoft.Enqueue(me.Address); }
     private readonly System.Collections.Concurrent.ConcurrentQueue<nint> softSoft = new();
 
     /// <summary>/slappy penis X: yours this hard now (0 soft - 1 hard) - touched, left alone, it goes on from there.</summary>
@@ -169,7 +180,10 @@ public sealed partial class Plugin {
         foreach(var remote in remotes.Values) if(remote.Owner != 0 && remote.Owner != me) SoftStateOf(remote.Owner, now);
         // (nobody else's touched outside GPose - a pair's is as they have it set up, sent; in GPose, the actors you pose:
         // as you've set them)
-        if(Client.IsGPosing) foreach(var near in softNearby) if(softStates.Count < 24 && near != me && GposePenisOn(near)) SoftStateOf(near, now);
+        if(Client.IsGPosing) { foreach(var near in softNearby) if(softStates.Count < 24 && near != me && GposePenisOn(near)) SoftStateOf(near, now); }
+        // (...and, out of it, actors of your own - Actors.cs: as you've set each)
+        // (never crowded out by the pairs about: a handful at most)
+        else foreach(var actor in actorAddresses) if(GposePenisOn(actor) || ActorPermaSoft(actor)) SoftStateOf(actor, now);
         // (each hand on a shaft - yours or anyone's: a stroke's worth of sliding along it, or a slap, makes it harder)
         var touches = new Dictionary<nint, float>();
         void Hand(HandHold? hold) {
@@ -201,7 +215,8 @@ public sealed partial class Plugin {
         foreach(var (actor, s) in softStates) {
             if(!ObjectAlive(actor) || DrawnLalafell(actor)) { (gone ??= new()).Add(actor); continue; }
             // (GPose: an actor's only while it has it on - its own, or yours on your own character there)
-            if(Client.IsGPosing && actor != me && RemoteFor(actor) == null && !GposePenisOn(actor)) { (gone ??= new()).Add(actor); continue; }
+            // (...and an actor of your own, out of it: the same)
+            if((Client.IsGPosing || IsActor(actor)) && actor != me && RemoteFor(actor) == null && !GposePenisOn(actor) && !ActorPermaSoft(actor)) { (gone ??= new()).Add(actor); continue; }
             var (softens, shrinks) = PenisSoftOf(actor);
             var after = (float)(now - s.CameAt - ClimaxLength);
             var spentFor = (float)(now - s.SpentAt - ClimaxLength);
@@ -225,6 +240,11 @@ public sealed partial class Plugin {
                 softLoggedAt = now;
                 Log.Warning($"[soft] yours: hard {s.Hard:0.00}, shown soft {s.Soft:0.00}, held soft {s.Held}, spent {s.Spent}, touched {direct / dt:0.000}/s, turned on {(touch - direct) / dt:0.000}/s, in use {inUse}, dynamic {SettingsFor(actor).PenisRests}, shaft {PenisModeOf(actor)}");
             }
+            if(LoggingOn && IsActor(actor) && now - s.Logged > 2) {
+                s.Logged = now;
+                var set = SettingsFor(actor);
+                Log.Warning($"[soft] actor {actor:X}: hard {s.Hard:0.00}, shown soft {s.Soft:0.00}, in use {inUse}, own settings {gposeSettings.ContainsKey(actor)}, dynamic {set.PenisRests}, physics {set.PenisPhysicsOn}, perma {ActorPermaSoft(actor)}, shaft {PenisModeOf(actor)} (0 erect, 1 flaccid, -1 none), skin read {(skins.TryGetValue(actor, out var cl) && cl.Done)}");
+            }
             if(s.Spent && !softens) s.Spent = false;
             if(s.Spent) {
                 // (just came: soft whatever happens - firms up again only after a while more of it)
@@ -245,7 +265,20 @@ public sealed partial class Plugin {
                 var idle = (float)(now - s.TouchedAt);
                 if(SettingsFor(actor).PenisRests && idle > Math.Clamp(SettingsFor(actor).PenisStaysHard, 0.5f, 60f) * 60f) s.Hard = MathF.Max(0f, s.Hard - dt / RestsOver);
             }
-            var want = s.Held ? 1f : 1f - s.Hard;
+            // (perma soft: soft whatever - yours, or an actor's with settings of its own)
+            // (an actor of yours: dynamic turned on for it - soft there and then; turned off - hard at once, come or not)
+            var ownActor = IsActor(actor);
+            if(ownActor) {
+                var rests = SettingsFor(actor).PenisRests;
+                if(s.RestsWas is { } was && was != rests) {
+                    if(rests) { if(!inUse) { s.Hard = 0f; s.Soft = 1f; } }
+                    else { s.Hard = 1f; s.Spent = false; s.Cums = 0; s.Soft = 0f; }
+                }
+                s.RestsWas = rests;
+            }
+            var want = s.Held || (MineFor(actor) ? mainConfig.PenisPermaSoft : ActorPermaSoft(actor)) ? 1f : 1f - s.Hard;
+            // (...and first seen - just made: as it is from the start, not easing over from hard)
+            if(ownActor && !s.Seen) s.Soft = want;
             if(actor == me) penisSoftSent = want;
             // (a pair's own, sent: shown as they have it)
             else if(RemoteFor(actor) is { PenisSoftNow: { } theirs }) {
@@ -253,7 +286,7 @@ public sealed partial class Plugin {
                 if(!s.Seen) s.Soft = theirs;   // (first seen - a new zone: as they have it, not easing over from hard)
             }
             // (anyone else - a pair whose plugin doesn't send it, someone who's no pair: left as their model has it)
-            else if(!Client.IsGPosing) want = 0f;
+            else if(!Client.IsGPosing && !IsActor(actor)) want = 0f;
             s.Seen = true;
             s.Soft += (want - s.Soft) * (1 - MathF.Exp(-dt * (want < s.Soft ? 1.2f : 1.5f)));
             // (in someone: the shaft goes where it's put - the droop eased off, not snapped)
@@ -318,6 +351,15 @@ public sealed partial class Plugin {
             // (shorter: each bone pulled back toward the one before it - the base where it is, the tip coming in - and
             // each one's own stretch of the shaft squashed along it, so what hangs between them comes in too)
             var length = 1f - (1f - SoftLength) * eased;
+            // (soft: the whole of it moved by the offset sliders - out from / into the body, up / down - as soft as it is)
+            var (_, _, _, _, _, _, outCm, raiseCm) = PenisSwingOf(actor);
+            if(soft >= 0.002f && MathF.Abs(outCm) + MathF.Abs(raiseCm) > 0.01f) {
+                int baseBone = BoneIndex(body, pose, ErectBones[0]), hipsBone = BoneIndex(body, pose, "j_kosi"), chestBone = BoneIndex(body, pose, "j_sebo_b");
+                var bodyUp = Vector3.UnitY;
+                if(hipsBone >= 0 && chestBone >= 0 && Read(pose, hipsBone, out var hipsAt, out _) && Read(pose, chestBone, out var chestAt, out _)) bodyUp = SafeNormal(chestAt - hipsAt, Vector3.UnitY);
+                var fwd = SafeNormal(Vector3.UnitZ - bodyUp * Vector3.Dot(bodyUp, Vector3.UnitZ), Vector3.UnitZ);
+                if(baseBone >= 0) MoveSubtree(body, pose, baseBone, (fwd * outCm + bodyUp * raiseCm) * 0.01f * eased, softTouched);
+            }
             for(var k = 1; k < ErectBones.Length && soft >= 0.002f; k++) {
                 int before = BoneIndex(body, pose, ErectBones[k - 1]), b = BoneIndex(body, pose, ErectBones[k]);
                 if(before < 0 || b < 0 || !Read(pose, before, out var beforeAt, out _) || !Read(pose, b, out var at, out _)) break;
@@ -332,7 +374,8 @@ public sealed partial class Plugin {
             }
             // (hard or soft, it moves - hard: a little, stiffly - eased off while it's in someone)
             var physics = PenisPhysicsOf(actor);
-            if(free >= 0.01f && (physics || eased > 0.002f)) SoftSwing(actor, body, pose, state, eased, dt, free, physics);
+            if(free >= 0.01f && (physics || eased > 0.002f || CollideAnyNear(actor))) SoftSwing(actor, body, pose, state, eased, dt, free, physics);
+            else state.ChainOn = false;   // (not swung: started over from where it is, next time)
             var thin = 1f - 0.08f * soft;
             if(soft >= 0.002f) foreach(var name in ErectBones) {
                 var bone = BoneAt(pose, BoneIndex(body, pose, name), hkaPose.PropagateOrNot.DontPropagate);
@@ -346,15 +389,15 @@ public sealed partial class Plugin {
     private const float ShaftRadius = 0.012f;   // (m, model: how thick the shaft is round its bones - on the thin side)
     private const float BallRadius = 0.018f;    // (each ball - round a point a little below its bone)
     private const float ThighRadius = 0.045f;   // (the upper leg, hip to knee)
-    private readonly List<(Vector3 A, Vector3 B, float R)> softObstacles = new();
+    private readonly List<(Vector3 A, Vector3 B, float R, float R2)> softObstacles = new();   // (a rounded stick: as thick as R at A, R2 at B)
 
     /// <summary>A pair's soft shaft: how far up and down it may swing off where it'd point hard (deg), how loose it is,
     /// and the gap kept from balls and legs (m) - none kept: off. Yours as set.</summary>
-    private (float Up, float Down, float Loose, float Gap, bool Clear) PenisSwingOf(nint actor) {
+    private (float Up, float Down, float Loose, float Gap, bool Clear, float Side, float Out, float Raise) PenisSwingOf(nint actor) {
         if(!MineFor(actor)) {
-            if(StyleFor(actor) is { PenisSwing: { } sw }) return (sw.Up, sw.Down, SoftLoose, SoftGap, true);
+            if(StyleFor(actor) is { PenisSwing: { } sw }) return (sw.Up, sw.Down, SoftLoose, SoftGap, true, sw.Side, sw.Out, sw.Raise);
         }
-        return (Math.Clamp(config.PenisSwingUp, 0f, 180f), Math.Clamp(config.PenisSwingDown, 0f, 180f), SoftLoose, SoftGap, true);
+        return (Math.Clamp(config.PenisSwingUp, 0f, 180f), Math.Clamp(config.PenisSwingDown, 0f, 180f), SoftLoose, SoftGap, true, Math.Clamp(config.PenisSwingSides, 0f, 180f), Math.Clamp(config.PenisSoftOut, -5f, 5f), Math.Clamp(config.PenisSoftUp, -5f, 5f));
     }
 
     private readonly Vector3[] swingPosed = new Vector3[6], swingAt = new Vector3[6];
@@ -383,12 +426,14 @@ public sealed partial class Plugin {
         var bodyUp = Vector3.UnitY;
         if(hips >= 0 && chest >= 0 && Read(pose, hips, out var hipsAt, out _) && Read(pose, chest, out var chestAt, out _)) bodyUp = SafeNormal(chestAt - hipsAt, Vector3.UnitY);
         var ground = Vector3.Transform(-Vector3.UnitY, toModel);
-        var (upMost, downMost, loose, gap, clear) = PenisSwingOf(actor);
-        float up = upMost * MathF.PI / 180f, low = downMost * MathF.PI / 180f, side = 35f * MathF.PI / 180f;
+        var (upMost, downMost, loose, gap, clear, sideMost, _, _) = PenisSwingOf(actor);
+        float up = upMost * MathF.PI / 180f, low = downMost * MathF.PI / 180f, side = sideMost * MathF.PI / 180f;
         dt = Math.Clamp(dt, 0.001f, 1f / 20f);
         if(!s.ChainOn) {
             for(var k = 0; k < 5; k++) { s.Dir[k] = SafeNormal(swingPosed[k + 1] - swingPosed[k], Vector3.UnitZ); s.Spin[k] = Vector3.Zero; }
             s.ChainOn = true;
+            for(var k = 0; k < 5; k++) s.Bend[k] = s.BendNow[k] = s.BendWas[k] = Quaternion.Identity;
+            s.BendWay = Vector3.Zero;
         }
         var profile = Swing;
         var hang = eased * profile.Hang;
@@ -397,42 +442,179 @@ public sealed partial class Plugin {
         // (the body speeding up or slowing: swung the other way - as far as that would tip a weight hanging, scaled)
         var shove = -Vector3.Transform(s.Accel, toModel) * ((HardInertia + (profile.Inertia - HardInertia) * eased) * stiff / LimpGravity);
         if(clear && eased > 0.3f) SoftObstacles(body, pose, ground); else softObstacles.Clear();   // (hard: where the animation puts it)
+        var ownObstacles = softObstacles.Count;
+        var shaftAcross = CollideShaftRadius(actor) is var measuredShaft and > 0.002f ? measuredShaft : ShaftRadius;
+        // (where it lay last: its joints, as bent then)
+        collideChain[0] = swingPosed[0];
+        for(var k = 0; k < 5; k++) collideChain[k + 1] = collideChain[k] + Vector3.Transform(swingPosed[k + 1] - swingPosed[k], s.BendNow[k]);
+        CollideObstacles(actor, rootAt, toModel, size, collideChain);   // (and whoever's near: bent off them - ShaftCollide.cs)
+        // (off someone's body: bent as one piece, about its base mostly - the least bend that clears what's in its way,
+        // looked for round it and out to the most it gives; up before down before sideways, and the way it's already
+        // gone before another. Lying clear, it only eases back as far as stays clear: still on a body that's still)
+        var bodies = softObstacles.Count > ownObstacles;
+        var baseShare = 0.8f - 0.6f * eased;           // (how much of a bend its base takes)
+        var hardMost = Math.Clamp(config.PenisBendMost, 5f, 120f) * MathF.PI / 180f;
+        var bendMost = hardMost + (2.1f - hardMost) * eased;
+        const float CollideIn = 0.0005f;   // (metres into a body that's let be)
+        var along = SafeNormal(swingPosed[5] - swingPosed[0], Vector3.UnitZ);
+        var upWay = bodyUp - along * Vector3.Dot(bodyUp, along);
+        if(upWay.LengthSquared() < 1e-4f) { upWay = Vector3.UnitY - along * along.Y; if(upWay.LengthSquared() < 1e-4f) upWay = Vector3.UnitX - along * along.X; }
+        upWay = Vector3.Normalize(upWay);
+        var sideWay = Vector3.Cross(along, upWay);
+        var logPoses = 0;
+        // (bent this way - which way its tip goes, by how far in radians: each joint's share of it)
+        void Lay(Vector3 way) {
+            var by = way.Length();
+            if(by < 1e-5f) { for(var k = 0; k < 5; k++) s.Bend[k] = Quaternion.Identity; return; }
+            var axis = Vector3.Cross(along, way / by);
+            if(axis.LengthSquared() < 1e-8f) { for(var k = 0; k < 5; k++) s.Bend[k] = Quaternion.Identity; return; }
+            axis = Vector3.Normalize(axis);
+            for(var k = 0; k < 5; k++) s.Bend[k] = Quaternion.CreateFromAxisAngle(axis, by * (k == 0 ? baseShare : (1f - baseShare) * (5 - k) / 10f));
+        }
+        // (how far into a body it is, bent that way - right at its base it may be in one a little: it's on a body itself)
+        float In(Vector3 way) {
+            Lay(way);
+            logPoses++;
+            var deep = 0f;
+            var at = swingPosed[0];
+            var turn = Quaternion.Identity;
+            for(var k = 0; k < 5; k++) {
+                turn = Quaternion.Normalize(s.Bend[k] * turn);
+                var end = at + Vector3.Transform(swingPosed[k + 1] - swingPosed[k], turn);
+                var let = k == 0 ? 0.02f : k == 1 ? 0.008f : 0f;
+                for(var o = ownObstacles; o < softObstacles.Count; o++) {
+                    var (a, b, r, r2) = softObstacles[o];
+                    var ab = b - a;
+                    var t = ab.LengthSquared() < 1e-10f ? 0f : Math.Clamp(Vector3.Dot(end - a, ab) / ab.LengthSquared(), 0f, 1f);
+                    var need = r + (r2 - r) * t + shaftAcross - let;
+                    var far2 = Vector3.DistanceSquared(end, a + ab * t);
+                    if(far2 >= need * need) continue;
+                    deep = MathF.Max(deep, need - MathF.Sqrt(far2));
+                }
+                at = end;
+            }
+            return deep;
+        }
+        for(var k = 0; k < 5; k++) s.BendWas[k] = k == 0 ? s.Bend[0] : Quaternion.Normalize(s.Bend[k] * s.BendWas[k - 1]);
+        var was = s.BendWay - along * Vector3.Dot(s.BendWay, along);
+        if(!float.IsFinite(was.X + was.Y + was.Z)) was = Vector3.Zero;
+        if(was.Length() > bendMost) was = Vector3.Normalize(was) * bendMost;
+        var logging = bendLog != null && bendLog.Length < 2_000_000;
+        float logIn = 0f, logLeft = 0f; var logFound = -1;
+        if(!bodies) was *= MathF.Exp(-dt * 9f);
+        else {
+            var inWas = In(was);
+            logIn = inWas;
+            if(inWas <= CollideIn) {
+                // (clear as it lies: back toward straight, as far as that stays clear)
+                var bent = was.Length();
+                if(bent > 1e-4f) {
+                    var straighter = was * (1f - MathF.Min(1f, 3f * dt / bent + dt * 3f));
+                    if(In(straighter) <= CollideIn) was = straighter;
+                }
+            } else {
+                // (in a body: the least bend that's out of it, each way round - and the cheapest of those)
+                var found = false; var best = was; var bestCost = float.MaxValue; var leastIn = inWas; var leastWay = was;
+                void Try(float round) {
+                    var way = upWay * MathF.Cos(round) + sideWay * MathF.Sin(round);
+                    const int steps = 8;
+                    float low = 0f, high = -1f;
+                    for(var j = 0; j <= steps; j++) {
+                        var by = bendMost * j / steps;
+                        var deep = In(way * by);
+                        if(deep <= CollideIn) { high = by; break; }
+                        if(j == steps && deep < leastIn - 0.003f) { leastIn = deep; leastWay = way * by; }
+                        low = by;
+                    }
+                    if(high < 0f) return;
+                    for(var j = 0; j < 4 && high > low; j++) { var mid = (low + high) * 0.5f; if(In(way * mid) <= CollideIn) high = mid; else low = mid; }
+                    var one = way * high;
+                    // (up: as it is; down: dearer; sideways: dearer still - and far from how it lies: dearer the further)
+                    var cost = high + 0.3f * MathF.Sin(round) * MathF.Sin(round) + 0.075f * (1f - MathF.Cos(round)) + 0.5f * (one - was).LengthSquared();
+                    if(cost < bestCost) { bestCost = cost; best = one; found = true; logFound = (int)(round * 180f / MathF.PI); }
+                }
+                const int ways = 12;
+                var bestRound = 0f;
+                for(var i = 0; i < ways; i++) { var before = bestCost; Try(i * MathF.Tau / ways); if(bestCost < before) bestRound = i * MathF.Tau / ways; }
+                if(found) {
+                    // (and between those: a little either side of the best, twice)
+                    for(var half = MathF.Tau / ways / 2f; half > MathF.Tau / ways / 5f; half /= 2f) {
+                        var middle = bestRound;
+                        for(var sign = -1; sign <= 1; sign += 2) { var round = middle + sign * half; var before = bestCost; Try(round); if(bestCost < before) bestRound = round; }
+                    }
+                }
+                var to = found ? best : leastWay;
+                // (there over a few frames, not at once)
+                var move = to - was;
+                var far = move.Length();
+                if(far > 1e-5f) was += move * MathF.Min(1f, 14f * dt / far);
+            }
+        }
+        s.BendWay = was;
+        Lay(was);
+        if(logging && bodies) { var poses = logPoses; logLeft = In(was); logPoses = poses; Lay(was); }
+        int logPasses = logPoses, logFirst = logFound, logLast = -1, logClamps = 0; var logFirstDeep = logIn;
+        // (every stretch goes with how it's bent now against last frame, at once - none left behind to catch up)
+        var bendNow = Quaternion.Identity;
+        var pivoted = false;
+        for(var k = 0; k < 5; k++) {
+            bendNow = Quaternion.Normalize(s.Bend[k] * bendNow);
+            s.BendNow[k] = bendNow;
+            if(MathF.Abs(bendNow.W) < 0.999999f) pivoted = true;
+            var turnedBy = Quaternion.Normalize(bendNow * Quaternion.Inverse(s.BendWas[k]));
+            if(MathF.Abs(turnedBy.W) < 0.9999999f && float.IsFinite(turnedBy.W) && float.IsFinite(turnedBy.X)) {
+                s.Dir[k] = SafeNormal(Vector3.Transform(s.Dir[k], turnedBy), s.Dir[k]);
+                s.Spin[k] = Vector3.Transform(s.Spin[k], turnedBy);
+            }
+        }
         swingAt[0] = swingPosed[0];
         for(var k = 0; k < 5; k++) {
             var hard = swingPosed[k + 1] - swingPosed[k];
+            if(pivoted) hard = Vector3.Transform(hard, s.BendNow[k]);
             var length = hard.Length();
             var e = SafeNormal(hard, Vector3.UnitZ);
             var want = SwingLimit(Slerp(e, ground, hang * (0.8f + 0.05f * k), bodyUp), e, bodyUp, up, low, side);
             var d = s.Dir[k];
             var spin = s.Spin[k];
             if(physics) {
-                var pull = (want - d) * stiff - spin * dampBy + (shove - d * Vector3.Dot(shove, d));
-                spin += pull * dt;
-                if(spin.Length() > 25f) spin = Vector3.Normalize(spin) * 25f;
-                d = SafeNormal(d + spin * dt, want);
+                // (in short steps, however long the frame took: the same swing at any frame rate, none of it shaky at a low one)
+                var steps = Math.Clamp((int)MathF.Ceiling(dt * 90f), 1, 6);
+                var step = dt / steps;
+                for(var i = 0; i < steps; i++) {
+                    var pull = (want - d) * stiff - spin * dampBy + (shove - d * Vector3.Dot(shove, d));
+                    spin += pull * step;
+                    if(spin.Length() > 25f) spin = Vector3.Normalize(spin) * 25f;
+                    d = SafeNormal(d + spin * step, want);
+                }
             } else {
                 // (no physics: it just hangs where it would - eased there, no swing)
                 spin = Vector3.Zero;
                 d = Slerp(d, want, 1f - MathF.Exp(-dt * 10f), want);
             }
             var kept = SwingLimit(d, e, bodyUp, up, low, side);
-            if(kept != d) spin *= 0.3f;   // (at the limit: stopped there, not bounced off it)
+            if(kept != d) { spin *= 0.3f; softLogLimits++; }   // (at the limit: stopped there, not bounced off it)
             d = kept;
             // (off the balls and legs: pushed out to the gap)
-            foreach(var (a, b, r) in softObstacles) {
+            // (someone else's body: bent off it already, above)
+            for(var o = 0; o < ownObstacles; o++) {
+                var (a, b, r, r2) = softObstacles[o];
                 var tip = swingAt[k] + d * length;
                 var ab = b - a;
                 var t = ab.LengthSquared() < 1e-10f ? 0f : Math.Clamp(Vector3.Dot(tip - a, ab) / ab.LengthSquared(), 0f, 1f);
                 var near = a + ab * t;
-                var need = r + ShaftRadius + gap;
+                // (its own balls and legs: off them by the gap, as ever; someone else's body: right up against it, the
+                // shaft as thick as it's really drawn)
+                var need = o < ownObstacles ? r + ShaftRadius + gap : r + (r2 - r) * t + shaftAcross;
                 var off = tip - near;
-                if(off.LengthSquared() < need * need && off.LengthSquared() > 1e-10f) { d = SafeNormal(near + Vector3.Normalize(off) * need - swingAt[k], d); spin *= 0.3f; }
+                if(off.LengthSquared() < need * need && off.LengthSquared() > 1e-10f) { softLogPushes++; d = SafeNormal(near + Vector3.Normalize(off) * need - swingAt[k], d); spin *= 0.3f; }
             }
             if(!float.IsFinite(d.X + d.Y + d.Z + spin.X + spin.Y + spin.Z)) { d = e; spin = Vector3.Zero; }
             s.Dir[k] = d;
             s.Spin[k] = spin;
             swingAt[k + 1] = swingAt[k] + d * length;
         }
+        if(softLog != null) SoftLogLine(actor, s, eased, dt, free, physics, ownObstacles, shove, hang, stiff);
+        if(logging) BendLogLine(actor, dt, eased, physics, ownObstacles, rootAt, s, logPasses, logFirst, logFirstDeep, logLast, logLeft, logClamps);
         // (the bones turned, base first, so each points at where the next one's swung to)
         for(var k = 0; k < 5; k++) {
             if(!Read(pose, swingBones[k], out var from, out _) || !Read(pose, swingBones[k + 1], out var next, out _)) break;
@@ -496,9 +678,15 @@ public sealed partial class Plugin {
             s.HipsWas = world; s.HipsSpeed = Vector3.Zero; s.HipsOn = true;
             return;
         }
+        // (by how long the frame really took - a slow one's not counted short, or how fast they go comes out too high and
+        // jumps about with the frame rate; a frame much longer than those before it - a hitch: no push made of it)
+        var took = Math.Clamp(lastDtReal, 0.001f, 0.5f);
+        var hitch = s.HipsTook > 0f && took > s.HipsTook * 1.8f + 0.004f;
+        s.HipsTook = s.HipsTook <= 0f ? took : s.HipsTook + (took - s.HipsTook) * 0.2f;
+        dt = took;
         var speed = (world - s.HipsWas) / dt;
         var eased = s.HipsSpeed + (speed - s.HipsSpeed) * (1 - MathF.Exp(-dt * 12f));
-        var accel = (eased - s.HipsSpeed) / dt;
+        var accel = hitch ? Vector3.Zero : (eased - s.HipsSpeed) / dt;
         if(accel.Length() > 12f) accel = Vector3.Normalize(accel) * 12f;
         s.HipsSpeed = eased;
         s.HipsWas = world;
@@ -584,11 +772,11 @@ public sealed partial class Plugin {
             if(ball < 0) ball = BoneIndex(body, pose, BallBoneNames[side][1]);
             if(ball >= 0 && Read(pose, ball, out var at, out _)) {
                 var centre = at + down * 0.022f;
-                softObstacles.Add((centre, centre, BallRadius));
+                softObstacles.Add((centre, centre, BallRadius, BallRadius));
             }
             int hip = BoneIndex(body, pose, side == 0 ? "j_asi_a_l" : "j_asi_a_r"), knee = BoneIndex(body, pose, side == 0 ? "j_asi_b_l" : "j_asi_b_r");
             if(hip >= 0 && knee >= 0 && Read(pose, hip, out var hipAt, out _) && Read(pose, knee, out var kneeAt, out _))
-                softObstacles.Add((hipAt, kneeAt, ThighRadius));
+                softObstacles.Add((hipAt, kneeAt, ThighRadius, ThighRadius));
         }
     }
 
@@ -640,7 +828,7 @@ public sealed partial class Plugin {
             }
     }
 
-    private string PenisSoftState() => FormattableString.Invariant($",\"pb\":[{(config.BallPhysics ? 1 : 0)},{Math.Clamp(config.BallDroop, 0f, 100f):0},{Math.Clamp(config.BallDroopMost, 0f, 120f):0},{Math.Clamp(config.BallLower, 0f, 3f):0.##}],\"pp\":{(config.PenisPhysicsOn ? 1 : 0)}") + (penisSoftSent >= 0f ? FormattableString.Invariant($",\"ps\":{MathF.Round(penisSoftSent * 20f) / 20f:0.##}") : string.Empty) + FormattableString.Invariant($",\"pd\":[{(config.PenisSoftens ? 1 : 0)},{(config.BallsShrink ? 1 : 0)},{(penisHeldSoft ? 1 : 0)},{penisHardCount},0,1,{Math.Clamp(config.PenisSwingUp, 0f, 180f):0},{Math.Clamp(config.PenisSwingDown, 0f, 180f):0},1]");
+    private string PenisSoftState() => FormattableString.Invariant($",\"pb\":[{(config.BallPhysics ? 1 : 0)},{Math.Clamp(config.BallDroop, 0f, 100f):0},{Math.Clamp(config.BallDroopMost, 0f, 120f):0},{Math.Clamp(config.BallLower, 0f, 3f):0.##}],\"pp\":{(config.PenisPhysicsOn ? 1 : 0)}") + (penisSoftSent >= 0f ? FormattableString.Invariant($",\"ps\":{MathF.Round(penisSoftSent * 20f) / 20f:0.##}") : string.Empty) + FormattableString.Invariant($",\"pd\":[{(config.PenisSoftens ? 1 : 0)},{(config.BallsShrink ? 1 : 0)},{(penisHeldSoft ? 1 : 0)},{penisHardCount},0,1,{Math.Clamp(config.PenisSwingUp, 0f, 180f):0},{Math.Clamp(config.PenisSwingDown, 0f, 180f):0},1,{Math.Clamp(config.PenisSwingSides, 0f, 180f):0},{Math.Clamp(config.PenisSoftOut, -5f, 5f):0.##},{Math.Clamp(config.PenisSoftUp, -5f, 5f):0.##}]");
 
     private static void ReceivePenisSoft(RemotePlayer remote, JsonElement d) {
         var ok = d.TryGetProperty("pd", out var p) && p.ValueKind == JsonValueKind.Array && p.GetArrayLength() >= 2 && p.EnumerateArray().All(v => v.ValueKind == JsonValueKind.Number);
@@ -655,7 +843,10 @@ public sealed partial class Plugin {
         remote.PenisSwing = null;
         if(ok && p.GetArrayLength() >= 9 && p[4].TryGetSingle(out var gap) && p[5].TryGetInt32(out var keep) && p[6].TryGetSingle(out var up) &&
            p[7].TryGetSingle(out var down) && p[8].TryGetSingle(out var loose) && float.IsFinite(gap + up + down + loose)) {
-            remote.PenisSwing = (Math.Clamp(up, 0f, 180f), Math.Clamp(down, 0f, 180f), Math.Clamp(loose, 0.1f, 2f));
+            var lean = p.GetArrayLength() >= 10 && p[9].TryGetSingle(out var l) && float.IsFinite(l) ? Math.Clamp(l, 0f, 180f) : 35f;
+            var outCm = p.GetArrayLength() >= 12 && p[10].TryGetSingle(out var o) && float.IsFinite(o) ? Math.Clamp(o, -5f, 5f) : 0f;
+            var raiseCm = p.GetArrayLength() >= 12 && p[11].TryGetSingle(out var r) && float.IsFinite(r) ? Math.Clamp(r, -5f, 5f) : 0f;
+            remote.PenisSwing = (Math.Clamp(up, 0f, 180f), Math.Clamp(down, 0f, 180f), Math.Clamp(loose, 0.1f, 2f), lean, outCm, raiseCm);
         }
     }
 }

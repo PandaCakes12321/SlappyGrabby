@@ -337,7 +337,9 @@ public sealed partial class Plugin {
         kissStances.TryGetValue(actor, out var stance);
         if(!kissing && stance == null) return false;
         // (walking: no crouching, no kneeling - whatever's held or kissed; they get up as they go)
-        if(Root(actor, out var rootNow, out _, out _)) {
+        // (where the game has them - not where they're drawn: a heels offset moves that, and isn't walking)
+        if(ObjectAlive(actor)) {
+            var rootNow = (Vector3)((FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)actor)->Position;
             if(kissMoves.Count > 64) kissMoves.Clear();
             kissMoves.TryGetValue(actor, out var move);
             if(move.Frame == renderFrame - 1 && Vector3.Distance(rootNow, move.At) > 0.004f) move.Moved = renderFrame;
@@ -809,18 +811,24 @@ public sealed partial class Plugin {
         if(kissStances.Count == 0) return;
         kissScratch.Clear();
         foreach(var who in kissStances.Keys) kissScratch.Add(who);
-        foreach(var who in kissScratch) {
-            var stance = kissStances[who];
-            if(stance.DoneFrame == renderFrame) continue;   // (kissing: done with the kiss)
-            if(!ObjectAlive(who) || carryPosed.Contains(who) || carryCarriers.Contains(who)) { kissStances.Remove(who); continue; }
+        foreach(var who in kissScratch) KissStanceHoldOne(who);
+    }
+
+    /// <summary>One's legs kept where a kiss, a lick or a bob knelt them - once a frame (also early: before someone's mouth
+    /// measures its way to them, Oral.cs).</summary>
+    private unsafe void KissStanceHoldOne(nint who) {
+        {
+            if(!kissStances.TryGetValue(who, out var stance)) return;
+            if(stance.DoneFrame == renderFrame) return;   // (kissing: done with the kiss)
+            if(!ObjectAlive(who) || carryPosed.Contains(who) || carryCarriers.Contains(who)) { kissStances.Remove(who); return; }
             var pose = Pose(who, out _);
-            if(pose == null || pose->ModelInSync == 0 || pose->Skeleton == null) continue;
+            if(pose == null || pose->ModelInSync == 0 || pose->Skeleton == null) return;
             var body = HandBody(who);
             var head = BoneIndex(body, pose, "j_kao");
             var count = Math.Min(Math.Min(pose->Skeleton->Bones.Length, pose->ModelPose.Length), Math.Min(pose->LocalPose.Length, pose->Skeleton->ReferencePose.Length));
-            if(head < 0 || count <= 0 || count > 4096 || head >= count) continue;
+            if(head < 0 || count <= 0 || count > 4096 || head >= count) return;
             var unit = KissUnit(body, pose, count);
-            if(unit <= 0f) continue;
+            if(unit <= 0f) return;
             kissBefore.Clear();
             var whole = true;
             for(var i = 0; i < count; i++) {
@@ -828,7 +836,7 @@ public sealed partial class Plugin {
                 if(bone == null) { whole = false; break; }
                 kissBefore[i] = StartOf(body, i, *bone);
             }
-            if(!whole) continue;
+            if(!whole) return;
             kissTouched.Clear();
             var restHead = RestTransform(pose, head).Turn;
             ArmsNote(body, pose, count);

@@ -29,10 +29,30 @@ public sealed partial class Plugin {
         if(gposing != wasGposing) {
             wasGposing = gposing;
             // (going in: the window, and the hand lock on - grabs stay where they're put)
-            if(gposing) { if(config.GposeAutoOpen) gposeWindow.IsOpen = true; handLock = true; GposeSaveHands(); }
-            else { gposeWindow.IsOpen = false; GposeClear(); handLock = false; GposeGiveHandsBack(); }
+            // (going in: the DPS window up - unless that's turned off: then only if it was up already - its GPose settings
+            // out; and the hand lock on - grabs stay where they're put)
+            if(gposing) {
+                // (the DPS window and the heart: as they were going in, when you come out - up before: still up; brought
+                // up in here: away again)
+                gposeOpenedDps = !dpsWindow.IsOpen;
+                gposeHeartWas = heartForced;
+                if(config.GposeAutoOpen) dpsWindow.IsOpen = true;
+                gposeDrawerOpen = true;
+                actorDrawerOpen = true;   // (...and the actors' panel)
+                handLock = true; GposeSaveHands(); GposeSceneEnter();
+            } else {
+                if(gposeOpenedDps) dpsWindow.IsOpen = false;   // (up only for GPose: away with it)
+                gposeOpenedDps = false;
+                heartForced = gposeHeartWas;
+                sceneCarries.Clear();
+                sceneHoldPicks.Clear();
+                gposeWindow.IsOpen = false; GposeClear(); handLock = false; GposeGiveHandsBack(); GposeSceneLeave();
+            }
         }
         if(!gposing) return;
+        GposeSceneTick();   // (a DPS going as you went in: onto the actors here - GposeScene.cs)
+        FollowGposeTarget();   // (whose settings are edited: the actor targeted - whichever window's open)
+        GposeSelfMirror();
         // (the hands you held going in: onto the GPose actors - they turn up a moment after going in, so tried for a while)
         if(gposeTakeFor > 0) {
             gposeTakeFor -= Math.Clamp(ImGui.GetIO().DeltaTime, 0, 0.1f);
@@ -120,6 +140,61 @@ public sealed partial class Plugin {
         return !missing;
     }
 
+    private bool gposeDrawerOpen, gposeOpenedDps, gposeHeartWas;
+    private float gposeDrawerShown;
+
+    /// <summary>(The DPS window, GPose) a third tab at its side - a cogwheel, under the actors': GPose's own settings (the
+    /// hand lock, crouching to reach, letting go, exporting a pose) - for the actor you pose as. Out by itself going in.</summary>
+    internal void DrawGposeDrawer(Vector2 windowAt, Vector2 windowSize) {
+        if(!Client.IsGPosing) { gposeDrawerShown = 0f; return; }
+        var scale = ImGuiHelpers.GlobalScale;
+        var style = ImGui.GetStyle();
+        var tab = 16f * scale;
+        var tabHeight = 40f * scale;
+        var wide = 390f * scale;
+        var view = ImGui.GetMainViewport();
+        var right = windowAt.X - (tab + wide) < view.Pos.X;
+        var tabTop = windowAt.Y + ImGui.GetFontSize() + style.FramePadding.Y * 2 + 4f * scale + (ActorTabDown + 44f) * scale;
+        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings |
+            ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav;
+        if(gposeDrawerOpen) {
+            // (under whichever of the other two panels is out)
+            var alignBottom = alignDrawerShown > 0.01f ? windowAt.Y + ImGui.GetFontSize() + style.FramePadding.Y * 2 + 4f * scale + 8f * scale * 2 + ImGui.GetFrameHeight() * 5 + style.ItemSpacing.Y * 4 : 0f;
+            var top = MathF.Max(tabTop, MathF.Max(alignBottom, actorPanelBottom) + 4f * scale);
+            ImGui.SetNextWindowPos(new Vector2(right ? windowAt.X + windowSize.X + tab : windowAt.X - tab - wide, top), ImGuiCond.Always);
+            ImGui.SetNextWindowSize(new Vector2(wide, 0f), ImGuiCond.Always);
+            if(ImGui.Begin("##dpsgposedrawer", flags)) {
+                ImGui.TextColored(new Vector4(1f, 0.6f, 0.85f, 1f), "GPose");
+                // (as the DPS window itself: rounded, the tiles' colours)
+                SettingsWindow.DpsComboStyle(true);
+                try { if(gposeWindow is GposeWindow settings) settings.GrabKiss(); } finally { SettingsWindow.DpsComboStyle(false); }
+            }
+            ImGui.End();
+        }
+        // the tab: a cogwheel
+        ImGui.SetNextWindowPos(new Vector2(right ? windowAt.X + windowSize.X : windowAt.X - tab, tabTop), ImGuiCond.Always);
+        ImGui.SetNextWindowSize(new Vector2(tab, tabHeight), ImGuiCond.Always);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0, 0, 0, 0));
+        var shown = ImGui.Begin("##dpsgposetab", flags | ImGuiWindowFlags.NoScrollWithMouse);
+        ImGui.PopStyleColor();
+        ImGui.PopStyleVar(3);
+        if(shown) {
+            var draw = ImGui.GetWindowDrawList();
+            var at = ImGui.GetWindowPos();
+            var size = new Vector2(tab, tabHeight);
+            ImGui.SetCursorScreenPos(at);
+            if(ImGui.InvisibleButton("##gposedrawertab", size)) gposeDrawerOpen = !gposeDrawerOpen;
+            var hovered = ImGui.IsItemHovered();
+            draw.AddRectFilled(at, at + size, ImGui.GetColorU32(hovered ? ImGuiCol.ButtonHovered : ImGuiCol.Button), style.WindowRounding, right ? ImDrawFlags.RoundCornersRight : ImDrawFlags.RoundCornersLeft);
+            SettingsWindow.IconText(draw, at + size / 2, Dalamud.Interface.FontAwesomeIcon.Cog, style.Colors[(int)ImGuiCol.Text], 0.75f);
+            if(hovered) ImGui.SetTooltip(gposeDrawerOpen ? "Put the GPose settings away" : "GPose settings: hand lock, crouch to reach, letting go, exporting a pose");
+        }
+        ImGui.End();
+    }
+
     private void GposeGiveHandsBack() {
         for(var s = 0; s < 2; s++) {
             hands[s] = preGposeHands[s] is { } h && ObjectAlive(h.Actor) ? h : null;
@@ -141,6 +216,13 @@ public sealed partial class Plugin {
         List<nint>? done = null;
         foreach(var (who, set) in gposeHands) {
             if(!ObjectAlive(who) || (set[0] == null && set[1] == null)) { (done ??= new()).Add(who); continue; }
+            // (the actor whose hands the mouse has - Actor Hands: posed as yours are, as its own)
+            if(who == actorHandsShown && actorHandsObject is { } asActor && asActor.Address == who) {
+                if(HandsAfterKissFor(who, set)) { handsAfterKiss.Add((who, set, true)); continue; }
+                handsScoped = set; selfScoped = asActor;
+                try { ApplyHandSet(who, set, true, followed, true); } finally { handsScoped = null; selfScoped = null; }
+                continue;
+            }
             ApplyHandSet(who, set, false, followed);
         }
         if(done != null) foreach(var who in done) gposeHands.Remove(who);
@@ -218,16 +300,24 @@ public sealed partial class Plugin {
             $"\"Position\":\"{F3(at)}\",\"Rotation\":\"{Q4(turn)}\",\"Scale\":\"{F3(scale)}\"}}";
     }
 
-    private sealed class GposeWindow : ZoomWindow {
+    // (a plain window, not a ZoomWindow: resizing it gives what's in it more or less room - text and buttons keep Dalamud's size)
+    private sealed class GposeWindow : Window {
+        private readonly Plugin plugin;
 
-        public GposeWindow(Plugin plugin) : base(plugin, "Slappy & Grabby - GPose###GrabbySlappyGpose", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse) {
-            // (no wider than this: what's in it wraps / scrolls - it grew as wide as its widest dropdown)
-            SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(380, 100), MaximumSize = new Vector2(520, 4000) };
+        public GposeWindow(Plugin plugin) : base("Slappy & Grabby - GPose###GrabbySlappyGpose", ImGuiWindowFlags.NoCollapse) {
+            this.plugin = plugin;
+            SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(380, 200), MaximumSize = new Vector2(4000, 4000) };
+            Size = new Vector2(480, 560);
+            SizeCondition = ImGuiCond.FirstUseEver;
         }
 
+        // (fields as wide as before, not stretched with the window)
+        public override void Draw() {
+            ImGui.PushItemWidth(ImGui.GetFontSize() * 16f);
+            try { DrawBody(); } finally { ImGui.PopItemWidth(); }
+        }
 
-
-        protected override void DrawBody() {
+        private void DrawBody() {
             if(!Client.IsGPosing) { ImGui.TextDisabled("Only in GPose."); return; }
             // which actor: picked here, they're your GPose target (who grabs and kisses)
             var current = Targets.GPoseTarget is ICharacter t && t.ObjectIndex >= 200 ? t : null;
@@ -242,26 +332,16 @@ public sealed partial class Plugin {
                 }
                 ImGui.EndCombo();
             }
+            // (the DPS: its own window - the same one as out of GPose, with the actors' panel beside it)
+            ImGui.SameLine();
+            if(ImGui.Button("DPS window##gposedps")) plugin.dpsWindow.IsOpen = !plugin.dpsWindow.IsOpen;
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("DPS settings, each actor's own - and, in its pink panel, who gives and receives here.");
             if(!ImGui.BeginTabBar("##gposetabs")) return;
             if(ImGui.BeginTabItem("Grab & Kiss")) { GrabKiss(); ImGui.EndTabItem(); }
-            var showDps = plugin.gposeShowDps;
-            plugin.gposeShowDps = false;
-            if(ImGui.BeginTabItem("DPS", showDps ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None)) {
-                // (the DPS settings - the target buttons left out in GPose - and who gives / receives here)
-                // (the actor picked above: its own settings - you, or nobody picked: yours. GPose's only, all of it)
-                plugin.FollowGposeTarget();   // (targeted another: theirs shown)
-                ImGui.TextDisabled(plugin.gposeEditing == 0 ? "Your settings (GPose only - put back when it ends)" : $"{plugin.GposeActorName(plugin.gposeEditing)}'s own settings (GPose only)");
-                // (their spots: a hole preset - and Configure Holes to set them up by clicking on them)
-                plugin.HolePresetsBar(UiScale);
-                ImGui.SameLine();
-                if(ImGui.Button("Configure Holes##gposeholes")) plugin.dpsConfigWindow.Toggle();
-                if(plugin.DrawDpsSettingsFor(c => plugin.optionsWindow.Dps(c))) plugin.Save();   // (who gives / receives at its end)
-                ImGui.EndTabItem();
-            }
             ImGui.EndTabBar();
         }
 
-        private void GrabKiss() {
+        internal void GrabKiss() {
             var me = SelfActor();
             var locked = plugin.handLock;
             if(ImGui.Checkbox("Hand lock##gposelock", ref locked)) {
@@ -270,7 +350,7 @@ public sealed partial class Plugin {
             if(plugin.config.HandLockKey != 0) { ImGui.SameLine(); ImGui.TextDisabled($"({ComboLabel(plugin.config.HandLockKey)})"); }
             // (GPose only: the legs take them down to a grab or a kiss - off, anyone down gets back up)
             ImGui.Checkbox("Crouch to reach##gposecrouch", ref plugin.gposeCrouch);
-            // (off: this window stays shut going into GPose - /slappy dps still brings it up)
+            // (off: the DPS window isn't brought up going into GPose - up already, it stays; /slappy dps still brings it up)
             if(ImGui.Checkbox("Auto Open in GPose##gposeautoopen", ref plugin.config.GposeAutoOpen)) plugin.Save();
             // letting go: each hand, the kiss, or all of it
             var hands = plugin.hands;

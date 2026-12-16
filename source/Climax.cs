@@ -17,13 +17,15 @@ namespace GrabbySlappy;
 // own ground, as the chains find it), spreading flat there, then soaking away. On your screen only.
 public sealed partial class Plugin {
     internal const string CumShotType = "cumshot";
-    // (the live shot's stand-ins: each 34 blobs and 6 strands - the one cum model; the second only when the Amount asks
-    // for more than one holds)
+    // (the live shot's stand-ins: each 128 blobs and 24 strands - the one cum model, four meshes of it (a mesh is skinned
+    // to 64 bones at most); the second only if more than one holds is out)
     private static readonly nint[] CumShotSlots = { 8, 9 };
-    private const int ShotPerStandIn = 34;
+    private const int ShotPerStandIn = 128;
+    internal const string CumSplatType = "cumsplat";   // (the other look: gobs with fingers, thrown-off droplets, uneven ropes - the same bones)
     private const int CumShotPieces = ShotPerStandIn * 2;
-    private string CumShotLook => LookKey(CumShotType, "silver", config.CumColor);
-    private static bool CumType(string type) => type == DripType || type == CumShotType || type == CumStrandType;
+    private string CumShotLook => LookKey(config.CumSplats ? CumSplatType : CumShotType, "silver", config.CumColor);
+    private static bool CumType(string type) => type == DripType || type == CumShotType || type == CumSplatType || type == CumStrandType;
+    private static bool CumBigType(string type) => type == CumShotType || type == CumSplatType;   // (on the cum skeleton: all its bones)
 
     private double climaxAt = -100;
     private const double ClimaxLength = 4.2;
@@ -94,6 +96,9 @@ public sealed partial class Plugin {
         var me = SelfActor()?.Address ?? 0;
         var list = new List<nint> { me };
         if(testClone != 0) list.Add(testClone);
+        foreach(var actor in actorAddresses) list.Add(actor);
+        // (GPose, posing as someone else: yourself there can be landed on too)
+        if(Client.IsGPosing && GposeSelfCopy() is { } yourself && !list.Contains(yourself.Address)) list.Add(yourself.Address);
         foreach(var (from, on, _, _) in dpsNow) {
             if(from != me && on != me) continue;
             if(from != 0 && !list.Contains(from)) list.Add(from);
@@ -111,6 +116,13 @@ public sealed partial class Plugin {
             foreach(var remote in remotes.Values)
                 if(remote.Owner != 0 && !list.Contains(remote.Owner) && Root(remote.Owner, out var theirs, out _, out _) && Vector3.Distance(mine, theirs) <= CumPairsWithin)
                     list.Add(remote.Owner);
+        // (your group - no DPS needed - and whoever a shot's aimed at: you, your copy, a pair)
+        foreach(var grouped in cumGroupActors) if(grouped != 0 && !list.Contains(grouped)) list.Add(grouped);
+        if(!cumAims.IsEmpty)
+            foreach(var aim in cumAims.Values)
+                if(aim.Actor != 0 && !list.Contains(aim.Actor) && ObjectAlive(aim.Actor) && (LocalOne(aim.Actor) || RemoteFor(aim.Actor) != null)) list.Add(aim.Actor);
+        // (never on a Lalafell: nothing lands on one, nothing's aimed at one)
+        list.RemoveAll(a => a != 0 && ObjectAlive(a) && DrawnLalafell(a));
         return list.ToArray();
     }
 
@@ -299,11 +311,15 @@ public sealed partial class Plugin {
     private readonly System.Collections.Concurrent.ConcurrentQueue<(RemotePlayer Remote, bool Inside)> remoteClimaxes = new();
 
     private string ClimaxSyncState() => FloodSyncState() + HoleDripState() + (climaxSyncCount == 0 ? string.Empty : $",\"cx\":{climaxSyncCount}") +
-        (climaxStartCount == 0 || SelfLalafell ? string.Empty : $",\"cl\":[{climaxStartCount},{(climaxStartInside ? 1 : 0)}]");
+        (climaxStartCount == 0 || SelfLalafell ? string.Empty : $",\"cl\":[{climaxStartCount},{(climaxStartInside ? 1 : 0)}]") + (SelfLalafell ? string.Empty : CumAimState()) + CumGroupState() + SoloSeqState() + ReceiverState();
 
     private void ReceiveClimaxSync(RemotePlayer remote, System.Text.Json.JsonElement d) {
         ReceiveFloodSync(remote, d);
         ReceiveHoleDrip(remote, d);
+        ReceiveCumAim(remote, d);
+        ReceiveCumGroup(remote, d);
+        ReceiveSoloSeq(remote, d);
+        ReceiveReceiver(remote, d);   // (after theirs fingering themselves: that one has its own coming in it)
         var count = d.TryGetProperty("cx", out var cx) && cx.TryGetInt32(out var n) ? n : 0;
         if(remote.ClimaxCount >= 0 && count > remote.ClimaxCount) climaxAsked.Enqueue(remote);
         remote.ClimaxCount = count;
@@ -331,7 +347,8 @@ public sealed partial class Plugin {
         if(!config.Enabled || SelfLalafell || SelfActor() is not { } self) return;
         // (the marker: only while the DPS window's open on the Penis dropdown)
         if(penisSettingsSeen) DrawClickedTip();
-        if(config.CumShowTip && penisSettingsSeen && PenisTipWorld(self.Address, false, out var tip, out var tipDir)) {
+        // (an actor's settings shown: on the actor, as it has it set)
+        if(EditingSettings.CumShowTip && penisSettingsSeen && PenisTipWorld(EditingAnActor ? gposeEditing : self.Address, false, out var tip, out var tipDir)) {
             var draw = ImGui.GetForegroundDrawList();
             if(GameGui.WorldToScreen(tip, out var screen)) {
                 draw.AddCircleFilled(screen, 5f * UiScale, 0xFFB469FF, 16);
@@ -342,6 +359,7 @@ public sealed partial class Plugin {
         // (the skin to land on: read ahead of time - your copy's, and yours while you stroke - so the first shot can stick)
         var stroking = StrokingYourself();
         if(testClone != 0) RequestSkin(testClone);
+        foreach(var actor in actorAddresses) RequestSkin(actor);
         // (yours kept read - looked at twice a second, read again only when what's worn changes: a penis put on or taken
         // off shows at once, not at the next DPS)
         if(config.DpsOn || stroking || ClimaxOn) RequestSkin(self.Address);
@@ -353,7 +371,7 @@ public sealed partial class Plugin {
         // (in a DPS - giving or taking: the heart plays the climax sequence for the pair - and theirs, a pair pressing it)
         UpdateRemoteFloods();   // (a pair's push-out: shown here too)
         while(remoteClimaxes.TryDequeue(out var came))
-            if(came.Remote.Owner != 0 && ObjectAlive(came.Remote.Owner)) OtherClimaxStart(came.Remote.Owner, came.Inside);
+            if(came.Remote.Owner != 0 && ObjectAlive(came.Remote.Owner)) { if(!came.Inside) CumAimFor(came.Remote); OtherClimaxStart(came.Remote.Owner, came.Inside); }
         while(climaxAsked.TryDequeue(out var asker))
             if(asker.Owner != 0 && DpsSpeedGroup().Contains(asker.Owner) && !SequenceOn) {
                 Log.Warning("[climax] someone in the chain pressed the heart - the sequence");
@@ -367,12 +385,18 @@ public sealed partial class Plugin {
                 SequenceStart(asker.Owner);
             }
         var inDps = DpsSpeedGroup().Count > 0;
-        var going = stroking || inDps || (ClimaxOn && cumSource == 0) || SequenceOn;
+        // (a sequence of a DPS near you that you're not in - played here, watched: not yours, no heart for it)
+        // (fingering yourself: the heart too - its climax is your own, built up to)
+        var going = stroking || FingeringYourself() || SoloSeqOn || inDps || CumGroupCount > 0 || (ClimaxOn && cumSource == 0) || (SequenceOn && !SequenceWatching);
         // (GPose with any fluid about: the heart out - its Clean up there for all of it)
         var gposeFluid = GposeFluid || GposeActorFilled(HeartGposeActor());   // (or the actor targeted there's full)
-        if(!going && !heartForced && !gposeFluid) return;
+        // (an actor of yours controlled - Actor Controls: the heart out, its own)
+        var controlling = ActorControlOn;
+        // (...out of GPose only: there, posing as another actor doesn't bring it up - the DPS window's heart button does)
+        var bringsUp = controlling && !Client.IsGPosing;
+        if(!going && !heartForced && !gposeFluid && !bringsUp) return;
         // (hidden with the game's own UI; /slappy climax or a heart button: shown even with the Climax UI off)
-        if(!GameGui.GameUiHidden && (config.ClimaxUi || heartForced || gposeFluid)) DrawClimaxHeart(self.Address, inDps, idle: !going);
+        if((!GameGui.GameUiHidden || !config.HeartHideWithUi) && (config.ClimaxUi || heartForced || gposeFluid || bringsUp)) DrawClimaxHeart(self.Address, inDps, idle: !going && !controlling);
     }
 
     /// <summary><paramref name="inside"/>: it's in a hole - it throbs, and what comes out stays in there (nothing shot).</summary>
@@ -383,6 +407,7 @@ public sealed partial class Plugin {
         climaxInside = inside;
         climaxStartCount++;
         climaxStartInside = inside;
+        if(SelfActor() is { } aimer && !inside) CumAimStarted(aimer.Address);
         if(SelfActor() is { } self) { PenisCame(self.Address); if(inside) { holeCameIn.Enqueue(self.Address); MarkGposeFilled(self.Address); } }
         if(!inside) tipDripAt = clock.Elapsed.TotalSeconds + ClimaxLength;   // (after: the tip drips stringy, 30 to 60 seconds)
         climaxAt = clock.Elapsed.TotalSeconds;
@@ -465,7 +490,8 @@ public sealed partial class Plugin {
         while(otherClimaxAsked.TryDequeue(out var asked)) {
             // (someone not in a DPS with you: seen only if you're close - and what's left of their last shrinks)
             var me0 = SelfActor()?.Address ?? 0;
-            var withYou = asked.Actor == testClone || DpsSpeedGroup().Contains(asked.Actor);
+            var withYou = LocalOne(asked.Actor) || DpsSpeedGroup().Contains(asked.Actor) || CumGroupHas(asked.Actor) ||
+                (me0 != 0 && cumAims.TryGetValue(asked.Actor, out var atYou) && atYou.Actor == me0);   // (in your group; or aimed at you: you're shown it)
             if(withYou) foreignShooters.Remove(asked.Actor);
             else {
                 if(!Root(me0, out var meAt0, out _, out _) || !Root(asked.Actor, out var themAt0, out _, out _) || Vector3.Distance(meAt0, themAt0) > ForeignSeen) continue;
@@ -516,9 +542,12 @@ public sealed partial class Plugin {
                 // (the strand's pieces almost the same way - a loose drop more scattered)
                 var jitter = Vector3.Normalize(new Vector3((float)climaxRandom.NextDouble() - 0.5f, (float)climaxRandom.NextDouble() - 0.5f, (float)climaxRandom.NextDouble() - 0.5f) + new Vector3(1e-4f));
                 var way = SafeNormal(tipDir + due.Aim + jitter * (0.1f + 0.3f * style.Spread) + Vector3.UnitY * 0.12f, tipDir);
+                // (aimed: thrown to land where you clicked - a little scatter left)
+                var speedNow = due.Speed;
+                if(CumAimWay(due.From, me, tip, ref speedNow, out var aimedWay)) way = SafeNormal(aimedWay + (due.Aim + jitter * (0.1f + 0.3f * style.Spread)) * CumAimSpread, aimedWay);
                 piece.Stage = 1;
                 piece.At = tip;
-                piece.Speed = way * due.Speed;
+                piece.Speed = way * speedNow;
                 piece.Size = due.Size * thick * RopeThickness(due.Strand, style) * (0.6f + 0.4f * due.Strength);
                 piece.Stretch = due.Stretch;
                 piece.Floor = floorHere;
@@ -761,6 +790,7 @@ public sealed partial class Plugin {
 
     /// <summary>One throb's shots (a strand, a few drops) out of <paramref name="from"/>'s tip - its own aim.</summary>
     private void EmitPulse(nint from, int pulse, bool flood, double now) {
+        if(!CumOn) return;   // (cum off: the throbs, nothing out)
         var style = CumStyleOf(from);
         var strength = (flood ? FloodPulseStrength : ClimaxPulseStrength)[pulse];
         var strandLength = (flood ? FloodPulseStrand : ClimaxPulseStrand)[pulse];
