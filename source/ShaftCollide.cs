@@ -362,7 +362,7 @@ public sealed partial class Plugin {
         var text = bendLog.ToString();
         bendLog = null;
         try {
-            var path = System.IO.Path.Combine(Interface.GetPluginConfigDirectory(), "bend_log.txt");
+            var path = System.IO.Path.Combine(Plugin.ConfigDirectory, "bend_log.txt");
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
             System.IO.File.WriteAllText(path, text);
             Say($"[Slappy & Grabby] Bend: recorded ({text.Length / 1024} KB) - in {path}");
@@ -435,7 +435,7 @@ public sealed partial class Plugin {
         var text = log.ToString();
         softLog = null;
         try {
-            var path = System.IO.Path.Combine(Interface.GetPluginConfigDirectory(), "soft_log.txt");
+            var path = System.IO.Path.Combine(Plugin.ConfigDirectory, "soft_log.txt");
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
             System.IO.File.WriteAllText(path, text);
             Say($"[Slappy & Grabby] Soft: recorded ({text.Length / 1024} KB) - in {path}");
