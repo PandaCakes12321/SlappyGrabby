@@ -342,8 +342,7 @@ public sealed partial class Plugin {
         var pose = Pose(from, out _);
         if(pose == null || pose->ModelInSync == 0 || !Root(from, out var rootAt, out var rootTurn, out var rootScale)) { oralBobMiss = "the shaft's owner not posed"; return false; }
         // the shaft's base: as the game has it (not the last bend)
-        if(!DpsChain(from, out var chain) || chain.Length == 0 || !PeekModel(pose, chain[0], out var bone)) { oralBobMiss = "no shaft base"; return false; }
-        var model = ToVector(ShaftStart(HandBody(from), chain[0], bone).Translation);
+        if(!ShaftBaseModel(from, pose, out var model)) { oralBobMiss = "no shaft base"; return false; }
         var baseAt = rootAt + Vector3.Transform(model * rootScale, rootTurn);
         // the mouth now: where the shaft goes in, and where a lean puts the lips
         if(!DpsHoleWorld(on, 2, run.MouthHole, out var entry, out var way)) { oralBobMiss = "no mouth spot"; return false; }

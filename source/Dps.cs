@@ -337,8 +337,8 @@ public sealed partial class Plugin {
         if(myDps.FirstOrDefault(m => m.Target == who && m.Hole == which && m.Bottom == bottom) is { } again) { DpsStop(again, "stopped."); return; }
         if(DrawnLalafell(who)) return;
         // (a hand on a woman with no shaft: fingering her - HandDps.cs; the mouth: no shaft there is a pussy to lick - Oral.cs)
-        if(which != 2 && !bottom && !DpsChain(self.Address, out _) && !(DpsHand(which) && (dpsAnalNext || Fingered(self.Address) == true))) { Say("[Slappy & Grabby] your body has no shaft bones to bend (it needs a body mod with them) - /slappy bot is theirs into yours."); return; }
-        if(which != 2 && bottom && !DpsChain(who, out _) && !(DpsHand(which) && (dpsAnalNext || Fingered(who) == true))) { Say($"[Slappy & Grabby] {NameOf(who)}'s body has no shaft bones to bend - /slappy top is yours into theirs."); return; }
+        if(which != 2 && !bottom && !CanGiveShaft(self.Address) && !(DpsHand(which) && (dpsAnalNext || Fingered(self.Address) == true))) { Say("[Slappy & Grabby] your body has no shaft bones to bend (it needs a body mod with them) - /slappy bot is theirs into yours."); return; }
+        if(which != 2 && bottom && !CanGiveShaft(who) && !(DpsHand(which) && (dpsAnalNext || Fingered(who) == true))) { Say($"[Slappy & Grabby] {NameOf(who)}'s body has no shaft bones to bend - /slappy top is yours into theirs."); return; }
         string ident;
         if(LocalOne(who)) ident = string.Empty;
         else if(IsHumanizedPet(who)) ident = string.Empty;   // (a pet drawn as a person: nobody to ask - on your screen only)
@@ -407,7 +407,7 @@ public sealed partial class Plugin {
         var me = Objects.LocalPlayer?.Address ?? 0;
         // (from a hand on a pussy to a spot a shaft goes into: none to go in)
         var giver = m.Bottom ? m.Target : me;
-        if(!DpsHand(hole) && hole != 2 && (!DpsChain(giver, out _) || PenisModeOf(giver) == PenisNone)) {
+        if(!DpsHand(hole) && hole != 2 && !config.PhantomShaft && (!DpsChain(giver, out _) || PenisModeOf(giver) == PenisNone)) {
             Say(giver == me ? "[Slappy & Grabby] your body has no penis showing to put in." : $"[Slappy & Grabby] {NameOf(giver)}'s body has no penis showing to put in.");
             return;
         }
@@ -925,7 +925,8 @@ public sealed partial class Plugin {
         if(pose == null || pose->ModelInSync == 0 || !Root(from, out var rootAt, out var rootTurn, out var rootScale)) return;
         // (far from the camera: left as the game has it - like the jiggle and dangling)
         if(CameraPosition(out var camera) && Vector3.Distance(camera, rootAt) >= CarryLooseWithin) return;
-        if(!DpsChain(from, out var chain, out var whichChain) || !DpsHoleWorld(on, which, hole, out var holeAt, out _, out var holeMid, out var holeInside)) return;
+        if(!DpsChain(from, out var chain, out var whichChain)) { if(config.PhantomShaft) PhantomBend(from, on, which, hole); return; }
+        if(!DpsHoleWorld(on, which, hole, out var holeAt, out _, out var holeMid, out var holeInside)) return;
         var body = HandBody(from);
         // from what the game (and the bounce) left - not from last frame's bend
         var starts = new Dictionary<int, hkQsTransformf>();

@@ -111,8 +111,8 @@ public sealed partial class Plugin {
         if(!dpsShaftMetres.TryGetValue(from, out var length) || !(length > 0.01f) || !float.IsFinite(length)) return null;
         var pose = Pose(from, out _);
         if(pose == null || pose->ModelInSync == 0 || !Root(from, out var rootAt, out var rootTurn, out var rootScale)) return null;
-        if(!DpsChain(from, out var chain) || chain.Length == 0 || !PeekModel(pose, chain[0], out var bone)) return null;
-        var baseAt = rootAt + Vector3.Transform(ToVector(ShaftStart(HandBody(from), chain[0], bone).Translation) * rootScale, rootTurn);
+        if(!ShaftBaseModel(from, pose, out var shaftModel)) return null;
+        var baseAt = rootAt + Vector3.Transform(shaftModel * rootScale, rootTurn);
         if(!DpsHoleWorld(on, DpsTits, DpsTitsSpot, out var spot, out var way, out _, out _)) return null;
         var along = SafeNormal(way, Vector3.UnitY);
         var down = spot.Y - (baseAt.Y + along.Y * length * 0.5f * (TitsFrom + TitsTo));
@@ -220,8 +220,7 @@ public sealed partial class Plugin {
         if(!dpsShaftMetres.TryGetValue(from, out var length) || !(length > 0.01f) || !float.IsFinite(length)) { titsMiss = "the shaft not measured yet"; return false; }
         var pose = Pose(from, out _);
         if(pose == null || pose->ModelInSync == 0 || !Root(from, out var rootAt, out var rootTurn, out var rootScale)) { titsMiss = "the shaft's owner not posed"; return false; }
-        if(!DpsChain(from, out var chain) || chain.Length == 0 || !PeekModel(pose, chain[0], out var bone)) { titsMiss = "no shaft base"; return false; }
-        var model = ToVector(ShaftStart(HandBody(from), chain[0], bone).Translation);
+        if(!ShaftBaseModel(from, pose, out var model)) { titsMiss = "no shaft base"; return false; }
         var baseAt = rootAt + Vector3.Transform(model * rootScale, rootTurn);
         if(!DpsHoleWorld(on, DpsTits, DpsTitsSpot, out var spot, out var way, out _, out _)) { titsMiss = "no cleavage"; return false; }
         if(!KissMouthWorld(on, out var lips)) { titsMiss = "no lips"; return false; }

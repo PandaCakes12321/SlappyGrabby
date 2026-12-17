@@ -230,8 +230,10 @@ public sealed partial class Plugin {
         if(job == null || me == 0) { if(lineUpFrozen.Count > 0) LineUpRelease(); return; }
         LineUpHold(me);
         LineUpHold(job.Partner);
-        var ok = BonesCenter(me, job.Bottom ? LineUpHole(job.Which) : LineUpShaft(job.Which), out var from, out var myYaw) &
-                 BonesCenter(job.Partner, job.Bottom ? LineUpShaft(job.Which) : LineUpHole(job.Which), out var to, out var theirYaw);
+        var ok = (BonesCenter(me, job.Bottom ? LineUpHole(job.Which) : LineUpShaft(job.Which), out var from, out var myYaw) ||
+                  (!job.Bottom && config.PhantomShaft && PhantomCenter(me, job.Which, out from, out myYaw))) &
+                 (BonesCenter(job.Partner, job.Bottom ? LineUpShaft(job.Which) : LineUpHole(job.Which), out var to, out var theirYaw) ||
+                  (job.Bottom && config.PhantomShaft && PhantomCenter(job.Partner, job.Which, out to, out theirYaw)));
         var rotation = ((FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)me)->Rotation;
         lock(lineUpGate) lineUpSeen = (renderFrame, ok, from, to, myYaw, theirYaw, rotation);
     }

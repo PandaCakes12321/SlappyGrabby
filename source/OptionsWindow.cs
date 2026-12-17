@@ -270,6 +270,8 @@ public sealed partial class Plugin {
             changed |= ImGui.Checkbox("Keep arms out of your body##avoidbody", ref config.AvoidBody);
             if(ImGui.IsItemHovered()) ImGui.SetTooltip("The elbow goes round your body instead of the arm sinking into it\n(a hand on your belly: the arm stays off your chest and side).");
             changed |= ImGui.Checkbox("Natural arm limits##naturalarms", ref config.NaturalArmsAll);
+            changed |= ImGui.Checkbox("Phantom penis##phantomshaft", ref config.PhantomShaft);
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("DPS spots that need a penis (pussy, anus, titjob, a blowjob) work even when the giver's body has none:\nan unseen one is assumed where it would be, and everything else plays as usual.\nPairs see it only if they use this version too.");
             if(ImGui.IsItemHovered()) ImGui.SetTooltip("The arm only bends and twists as far as a real one does - the wrist, the forearm's roll, the shoulder.\nThe elbow swings round to where the hand can be turned right, instead of wringing the arm round.");
             changed |= ImGui.Checkbox("Ignore my hair##hairoff", ref config.HairOff);
             ImGui.TextDisabled("No one can grab or pull your hair - hands go to the head under it.");
