@@ -24,6 +24,9 @@ public sealed partial class Plugin {
             SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(420, 120), MaximumSize = new Vector2(4000, 4000) };
         }
 
+        private float lastWant = -1f;   // (how tall what's in it was when last fitted)
+        public override void OnOpen() => lastWant = -1f;
+
         // (closed - even mid DPS: the align nudge in again; opened again it starts in)
         public override void OnClose() { plugin.alignDrawerOpen = false; plugin.alignDrawerShown = 0f; plugin.actorDrawerOpen = false; plugin.actorDrawerShown = 0f; }
 
@@ -41,7 +44,11 @@ public sealed partial class Plugin {
             var want = plugin.config.DpsSettingsOpen && plugin.settingsWindow.dpsWantHeight > 0 ? plugin.settingsWindow.dpsWantHeight : ImGui.GetCursorPosY();
             var cap = MathF.Min(780 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale, ImGui.GetMainViewport().Size.Y * 0.85f);
             var fit = MathF.Min(MathF.Ceiling(want + ImGui.GetStyle().WindowPadding.Y), cap);
-            if(MathF.Abs(fit - size.Y) > 0.5f) ImGui.SetWindowSize(new Vector2(size.X, fit));
+            // (fitted only when what's in it changes - a section opened or closed: dragged by you, it stays as you left it)
+            if(MathF.Abs(want - lastWant) > 0.5f) {
+                lastWant = want;
+                if(MathF.Abs(fit - size.Y) > 0.5f) ImGui.SetWindowSize(new Vector2(size.X, fit));
+            }
             plugin.DrawAlignDrawer(ImGui.GetWindowPos(), ImGui.GetWindowSize());
             plugin.DrawActorDrawer(ImGui.GetWindowPos(), ImGui.GetWindowSize());
             plugin.DrawGposeDrawer(ImGui.GetWindowPos(), ImGui.GetWindowSize());
@@ -60,7 +67,8 @@ public sealed partial class Plugin {
             SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(320, 60), MaximumSize = new Vector2(4000, 4000) };
         }
 
-        public override void OnOpen() { plugin.optionsWindow.collapseSpots = true; }
+        private float lastWant = -1f;   // (how tall what's in it was when last fitted)
+        public override void OnOpen() { plugin.optionsWindow.collapseSpots = true; lastWant = -1f; }
 
         // (the see-through's only while this window's up)
         public override void OnClose() => plugin.HoleSeeThroughOff();
@@ -121,7 +129,11 @@ public sealed partial class Plugin {
                 UiZoom = was;
             }
             var fit = MathF.Min(MathF.Ceiling(ImGui.GetCursorStartPos().Y + want + ImGui.GetStyle().WindowPadding.Y), cap);
-            if(MathF.Abs(fit - size.Y) > 0.5f) ImGui.SetWindowSize(new Vector2(size.X, fit));
+            // (fitted only when what's in it changes: dragged by you, it stays as you left it)
+            if(MathF.Abs(want - lastWant) > 0.5f) {
+                lastWant = want;
+                if(MathF.Abs(fit - size.Y) > 0.5f) ImGui.SetWindowSize(new Vector2(size.X, fit));
+            }
         }
     }
 

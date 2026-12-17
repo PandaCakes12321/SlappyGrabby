@@ -33,17 +33,20 @@ public sealed partial class Plugin {
 
         private void SimplePreDraw() {
             Flags = ImGuiWindowFlags.None;
-            SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(340, 260), MaximumSize = new Vector2(4000, 4000) };
+            SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(360, 240), MaximumSize = new Vector2(4000, 4000) };
             foldHoveredBefore = foldHovered;
             foldHovered = null;
         }
+
+        private float simpleContentHeight = -1f;   // (how tall what's in it was last time it fitted - fitted again only when that changes)
 
         private void DrawSimple() {
             var config = plugin.config;
             var changed = false;
             zoom = 1f;
-            // (just switched from the classic layout, which sized the window itself: a sensible size once)
-            if(drewClassic) { ImGui.SetWindowSize(new Vector2(520, 560) * S, ImGuiCond.Always); drewClassic = false; }
+            // (just switched from the classic layout, which sized the window itself: a sensible width, the height fitted below)
+            if(drewClassic) { drewClassic = false; simpleContentHeight = -1f; ImGui.SetWindowSize(new Vector2(560 * S, ImGui.GetWindowSize().Y)); }
+            var contentTop = ImGui.GetCursorPosY();
             if(plugin.CapturingKey != 0 && ImGui.GetFrameCount() != keysDrawnFrame) { plugin.CaptureGuardTick(); CaptureKey(config); }
             if(!string.IsNullOrEmpty(plugin.hookProblem)) {
                 ImGui.PushTextWrapPos();
@@ -53,87 +56,155 @@ public sealed partial class Plugin {
             }
 
             changed |= SimpleHeader();
-            ImGui.Separator();
-            ImGui.Spacing();
 
             ImGui.BeginDisabled(!config.Enabled);
             SimpleRightNow();
             ImGui.Spacing();
 
-            if(ImGui.BeginTabBar("##simpletabs")) {
-                if(ImGui.BeginTabItem("Together")) {
-                    Hint("Target someone first - these act on your target. Pairs are asked before anything happens, unless they always allow you.");
-                    ButtonGrid("together", TogetherTiles(), CoralLit);
-                    ImGui.Spacing();
-                    Hint("Grabbing and slapping need no button: hold your grab key (Alt by default) and click someone's body. A quick click slaps, holding grabs.");
-                    ImGui.EndTabItem();
-                }
-                if(ImGui.BeginTabItem("Fun")) {
-                    Hint("Extras for you and your target. Hover any button to see what it does.");
-                    ButtonGrid("fun", FunTiles(), TealLit);
-                    ImGui.EndTabItem();
-                }
-                if(ImGui.BeginTabItem("DPS (18+)")) {
-                    changed |= SimpleDps();
-                    ImGui.EndTabItem();
-                }
-                if(ImGui.BeginTabItem("Sync")) {
-                    changed |= SimpleSync();
-                    ImGui.EndTabItem();
-                }
-                ImGui.EndTabBar();
+            // ---- the sections: all on one page, each folds on its own (kept as last left)
+            if(Section("Together", "Together", TogetherSummary(), Coral, ref config.TogetherOpen, ref changed)) {
+                Hint("Target someone first - these act on your target. Pairs are asked before anything happens, unless they always allow you.");
+                ButtonGrid("together", TogetherTiles(), Coral, CoralLit);
+                Hint("Grabbing and slapping need no button: hold your grab key (Alt by default) and click someone's body. A quick click slaps, holding grabs.");
+                ImGui.Spacing();
             }
+            if(Section("Fun", "Fun", FunSummary(), Teal, ref config.FunOpen, ref changed)) {
+                ButtonGrid("fun", FunTiles(), Teal, TealLit);
+                ImGui.Spacing();
+            }
+            if(Section("DPS", "Dynamic Penetration System (18+)", DpsSummary(), Amber, ref config.DpsSectionOpen, ref changed)) {
+                changed |= SimpleDps();
+                ImGui.Spacing();
+            }
+            if(Section("Sync", $"Sync ({PairsNear()} near)", SyncSummary(out _), Sky, ref syncOpen, ref changed)) {
+                changed |= SimpleSync();
+                ImGui.Spacing();
+            }
+
             ImGui.Spacing();
             Hint("Right-click any action button to see or set its keybind and copy its chat command.");
             ImGui.EndDisabled();
 
             if(changed) plugin.Save();
+
+            // (neat: as tall as what's in it whenever that changes - a section opened or closed - up to most of the screen;
+            // past that it scrolls. Dragged by you, it stays how you left it until what's in it changes again)
+            var content = ImGui.GetCursorPosY() - contentTop;
+            if(MathF.Abs(content - simpleContentHeight) > 0.5f) {
+                simpleContentHeight = content;
+                var cap = ImGui.GetMainViewport().Size.Y * 0.85f;
+                var want = MathF.Min(MathF.Ceiling(contentTop + content + ImGui.GetStyle().WindowPadding.Y), cap);
+                ImGui.SetWindowSize(new Vector2(ImGui.GetWindowSize().X, want));
+            }
         }
 
-        /// <summary>The on/off switch and the buttons to the other windows.</summary>
+        /// <summary>A section's foldable header, in its colour, with a short summary at the right. True while open.</summary>
+        private bool Section(string id, string title, string summary, Vector4 accent, ref bool open, ref bool changed) {
+            ImGui.PushStyleColor(ImGuiCol.Header, accent * new Vector4(0.35f, 0.35f, 0.35f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.HeaderHovered, accent * new Vector4(0.5f, 0.5f, 0.5f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.HeaderActive, accent * new Vector4(0.6f, 0.6f, 0.6f, 1f));
+            ImGui.SetNextItemOpen(open, ImGuiCond.Always);
+            var now = ImGui.CollapsingHeader($"{title}###section{id}");
+            ImGui.PopStyleColor(3);
+            if(now != open) { open = now; changed = true; }
+            if(summary.Length > 0) {
+                var min = ImGui.GetItemRectMin();
+                var max = ImGui.GetItemRectMax();
+                var size = ImGui.CalcTextSize(summary);
+                ImGui.GetWindowDrawList().AddText(new Vector2(max.X - size.X - ImGui.GetStyle().FramePadding.X * 2, min.Y + (max.Y - min.Y - size.Y) / 2),
+                    ImGui.GetColorU32(Soft), summary);
+            }
+            return open;
+        }
+
+        private string TogetherSummary() {
+            var on = 0;
+            foreach(var t in TogetherTiles()) if(t.Lit) on++;
+            return on == 0 ? string.Empty : $"{on} going";
+        }
+
+        private string FunSummary() {
+            var on = 0;
+            foreach(var t in FunTiles()) if(t.Lit) on++;
+            return on == 0 ? string.Empty : $"{on} going";
+        }
+
+        private string DpsSummary() {
+            bool giving = false, receiving = false;
+            for(var w = 0; w < 6; w++) { giving |= plugin.GivingIn(w); receiving |= plugin.ReceivingIn(w); }
+            return giving && receiving ? "giving & receiving" : giving ? "giving" : receiving ? "receiving" : string.Empty;
+        }
+
+        private int PairsNear() {
+            var near = 0;
+            foreach(var remote in plugin.remotes.Values) if(remote.Owner != 0) near++;
+            return near;
+        }
+
+        private string SyncSummary(out Vector4 colour) {
+            var config = plugin.config;
+            if(!config.Enabled) { colour = Muted; return "Slappy is off"; }
+            if(!config.SyncEnabled) { colour = Muted; return "off"; }
+            plugin.KeepOnlineCount();
+            var state = plugin.SyncStatus;
+            var connected = state == "Connected";
+            colour = connected ? Good : Wait;
+            return connected ? $"Connected  ·  {plugin.onlineText}" : state;
+        }
+
+        /// <summary>The on/off switch at the left; the round buttons and Discord / Ko-Fi at the right - as the original's.</summary>
         private bool SimpleHeader() {
             var config = plugin.config;
             var changed = false;
-            var on = config.Enabled;
-            if(ImGui.Checkbox("Plugin on", ref on)) { config.Enabled = on; changed = true; }
-            Tip($"Turns the whole plugin on or off.  (/slappy on | off)\nVersion {BuildVersion}");
+            var draw = ImGui.GetWindowDrawList();
+            var top = ImGui.GetCursorScreenPos();
+            var width = ImGui.GetContentRegionAvail().X;
+            var height = 34 * S;
+            var round = 28 * S;
+            var gap = 6 * S;
+            changed |= OnOffSwitch(top + new Vector2(2 * S, (height - 20 * S) / 2));
 
-            // (the other windows: plain buttons, right-aligned, wrapping under the switch if the window is narrow)
-            var buttons = new (string Label, Action Do, string Tip)[] {
-                ("Settings", plugin.optionsWindow.Toggle, "Consent, undress, sound, kissing, hand holding and everything else.  (/slappy settings)"),
-                ("Keybinds", plugin.optionsWindow.ShowKeys, "Your keys, and when each one works."),
-                ("Stats", plugin.statsWindow.Toggle, "Your stats."),
-                ("Help", () => plugin.introWindow.IsOpen = true, "The introduction: how grabbing, slapping and the rest work.  (/slappy intro)"),
-                ("Classic look", () => { config.ClassicMainWindow = true; plugin.Save(); }, "Switch this window back to the original card layout (it zooms when you resize it)."),
-            };
-            var style = ImGui.GetStyle();
-            var width = 0f;
-            foreach(var b in buttons) width += ImGui.CalcTextSize(b.Label).X + style.FramePadding.X * 2 + style.ItemSpacing.X;
-            if(plugin.IsDev()) width += ImGui.CalcTextSize("Dev").X + style.FramePadding.X * 2 + style.ItemSpacing.X;
-            ImGui.SameLine();
-            var right = ImGui.GetContentRegionAvail().X - width + style.ItemSpacing.X;
-            if(right > 0) ImGui.SameLine(ImGui.GetCursorPosX() + right);
-            else ImGui.NewLine();
-            if(plugin.IsDev()) {
-                if(ImGui.Button("Dev")) plugin.devWindow.Toggle();
-                Tip("Dev tools");
-                ImGui.SameLine();
-            }
-            for(var i = 0; i < buttons.Length; i++) {
-                if(i > 0) ImGui.SameLine();
-                if(ImGui.Button(buttons[i].Label + "##hdr")) buttons[i].Do();
+            var buttons = new System.Collections.Generic.List<(string Id, FontAwesomeIcon Icon, Action Do, string Tip)>();
+            if(plugin.IsDev()) buttons.Add(("dev", FontAwesomeIcon.Wrench, plugin.devWindow.Toggle, "Dev tools"));
+            buttons.Add(("classic", FontAwesomeIcon.ThLarge, () => { config.ClassicMainWindow = true; plugin.Save(); }, "Classic look - the original card layout (it zooms when you resize it)"));
+            buttons.Add(("help", FontAwesomeIcon.QuestionCircle, () => plugin.introWindow.IsOpen = true, "Help - the introduction: how grabbing, slapping and the rest work  (/slappy intro)"));
+            buttons.Add(("stats", FontAwesomeIcon.ChartBar, plugin.statsWindow.Toggle, "Your stats"));
+            buttons.Add(("keys", FontAwesomeIcon.Keyboard, plugin.optionsWindow.ShowKeys, "Keybinds - your keys, and when they work"));
+            buttons.Add(("settings", FontAwesomeIcon.Cog, plugin.optionsWindow.Toggle, "Settings - consent, undress, sound, kissing, hand holding...  (/slappy settings)"));
+
+            var linkWidth = MathF.Max(ImGui.CalcTextSize("Discord").X, ImGui.CalcTextSize("Ko-Fi").X) * 0.8f + 22 * S;
+            var buttonsWidth = buttons.Count * (round + gap);
+            var switchWidth = 52 * S;
+            // (too narrow for it all on one line: the buttons under the switch)
+            var oneLine = switchWidth + buttonsWidth + linkWidth <= width;
+            var rowY = oneLine ? top.Y : top.Y + height;
+            var x = top.X + width - linkWidth - buttonsWidth;
+            for(var i = 0; i < buttons.Count; i++) {
+                ImGui.SetCursorScreenPos(new Vector2(x + i * (round + gap), rowY + (height - round) / 2));
+                if(RoundIcon(buttons[i].Id, buttons[i].Icon, round)) buttons[i].Do();
                 Tip(buttons[i].Tip);
             }
+            ImGui.SetCursorScreenPos(new Vector2(top.X + width - linkWidth, rowY));
+            SplitLinks(linkWidth, height, 0.8f);
+            var lineY = rowY + height + 6 * S;
+            draw.AddRectFilledMultiColor(new Vector2(top.X, lineY), new Vector2(top.X + width, lineY + 2 * S),
+                ImGui.GetColorU32(Coral), ImGui.GetColorU32(Amber), ImGui.GetColorU32(Amber), ImGui.GetColorU32(Coral));
+            ImGui.SetCursorScreenPos(new Vector2(top.X, lineY + 8 * S));
+            ImGui.Dummy(new Vector2(width, 0));
             return changed;
         }
 
-        /// <summary>What's going on right now (each with its own end button) and STOP ALL.</summary>
+        /// <summary>What's going on right now (each with its own end button) and STOP ALL beside it.</summary>
         private void SimpleRightNow() {
             var config = plugin.config;
-            ImGui.TextColored(Coral, "Right now");
-            plugin.layoutLeft = ImGui.GetCursorPosX() - CardInset;
-            plugin.layoutWidth = ImGui.GetContentRegionAvail().X;
-            nowRight = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
+            var width = ImGui.GetContentRegionAvail().X;
+            var stopWidth = MathF.Min(130 * S, width * 0.3f);
+            var startX = ImGui.GetCursorPosX();
+            var startY = ImGui.GetCursorPosY();
+            ImGui.TextColored(Coral, "RIGHT NOW");
+            plugin.layoutLeft = startX - CardInset;
+            plugin.layoutWidth = width;
+            nowRight = startX + width - stopWidth - 10 * S;
             var anything = false;
             anything |= NowHands();
             if(plugin.KissingNow(out var kissed)) { if(NowRow(FontAwesomeIcon.Kiss, "Kiss", plugin.NameOf(kissed), null, "kissnow")) plugin.EndKissFromUi(); anything = true; }
@@ -144,49 +215,46 @@ public sealed partial class Plugin {
             if(plugin.fightOn) { if(NowRow(FontAwesomeIcon.FistRaised, "Fight", "you're in one", null, "fightnow")) plugin.FightCommand("leave"); anything = true; }
             if(plugin.phoneUp) { if(NowRow(FontAwesomeIcon.MobileAlt, "Phone", "in your hand", null, "phonenow")) plugin.PutPhoneAway(); anything = true; }
             if((config.DangleParts & LooseAll) != 0) { if(NowRow(FontAwesomeIcon.Feather, "Dangle", "your limbs hang loose", null, "danglenow")) { config.DangleParts = 0; plugin.Save(); } anything = true; }
-            if(!anything) ImGui.TextColored(Muted, "Nothing going on. Pick something below.");
-            else Hint("The x at the end of a line stops just that one.");
-
-            ImGui.PushStyleColor(ImGuiCol.Button, Stop);
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, StopHover);
-            ImGui.PushStyleColor(ImGuiCol.ButtonActive, StopHover);
-            ImGui.PushStyleColor(ImGuiCol.Text, White);
-            if(ImGui.Button("STOP ALL##simplestop", new Vector2(-1, ImGui.GetFrameHeight() * 1.4f))) StopAll();
-            ImGui.PopStyleColor(4);
+            if(!anything) {
+                ImGui.PushTextWrapPos(nowRight);
+                ImGui.TextColored(Muted, "Nothing going on. Target someone and pick something below.");
+                ImGui.PopTextWrapPos();
+            }
+            var rowsEnd = ImGui.GetCursorPosY();
+            var stopHeight = MathF.Max(rowsEnd - startY - ImGui.GetStyle().ItemSpacing.Y, 52 * S);
+            ImGui.SetCursorPos(new Vector2(startX + width - stopWidth, startY));
+            if(StopButton(new Vector2(stopWidth, stopHeight))) StopAll();
             Tip("Everything stops: every hand lets go, your leashes come back into your hands, you put down whoever you carry, all DPS ends,\nthe phone goes away, your limbs stop dangling, you leave a fight, nobody walks with you - and you slip off a pair's leash.\nSame as the let go of all key and /slappy stop.");
+            ImGui.SetCursorPos(new Vector2(startX, MathF.Max(rowsEnd, startY + stopHeight + ImGui.GetStyle().ItemSpacing.Y)));
         }
 
-        /// <summary>Give or receive, the spots, the heart and the DPS window.</summary>
+        /// <summary>The heart, give or receive, the DPS window - and a button for each spot.</summary>
         private bool SimpleDps() {
             var config = plugin.config;
             var changed = false;
-            Hint("For pairs who've agreed to it. Pick whether you give or receive, target your pair, then pick a spot. Click a lit spot again to stop.");
+            Hint("For pairs who've agreed to it. Pick give or receive, target your pair, then a spot - click a lit spot again to stop.");
+            var width = ImGui.GetContentRegionAvail().X;
+            var round = ImGui.GetFrameHeight() + 4 * S;
+            var gap = 6 * S;
+            var rowTop = ImGui.GetCursorScreenPos();
+            // (the heart at the left, the switch in the middle, the DPS window's button at the right - as the original's)
+            HeartRound("simple", round);
+            ImGui.SetCursorScreenPos(rowTop + new Vector2(round + gap, (round - ImGui.GetFrameHeight() - 2 * S) / 2));
+            changed |= DpsRoleSwitch(width - round * 2 - gap * 2, out _);
+            ImGui.SetCursorScreenPos(new Vector2(rowTop.X + width - round, rowTop.Y));
+            if(RoundIcon("dpssettings", FontAwesomeIcon.SlidersH, round)) plugin.OpenDps(true);
+            Tip("The DPS window - what's going on, the test toy, jiggle, sounds, moans, your spots  (/slappy dps)");
+            ImGui.SetCursorScreenPos(new Vector2(rowTop.X, rowTop.Y + round + gap));
+            ImGui.Dummy(new Vector2(width, 0));
+
             var bottom = config.CompactBottom;
-            if(ImGui.RadioButton("Give##dpsgive", !bottom)) { config.CompactBottom = false; changed = true; }
-            Tip("Yours into your target's.  (/slappy top ...)");
-            ImGui.SameLine();
-            if(ImGui.RadioButton("Receive##dpsreceive", bottom)) { config.CompactBottom = true; changed = true; }
-            Tip("Your target's into yours.  (/slappy bot ...)");
-            bottom = config.CompactBottom;
-
-            ImGui.SameLine();
-            var heartLit = plugin.heartForced;
-            if(heartLit) { ImGui.PushStyleColor(ImGuiCol.Button, DpsPinkLit); ImGui.PushStyleColor(ImGuiCol.ButtonHovered, DpsPink); }
-            if(ImGui.Button(heartLit ? "Hide climax buttons##dpsheart" : "Climax buttons##dpsheart")) plugin.HeartToggle();
-            if(heartLit) ImGui.PopStyleColor(2);
-            Tip(heartLit ? "Put the heart's buttons away again.  (/slappy climax)" : "Show the heart with its buttons: Cum and Clean up.  (/slappy climax)");
-            ImGui.SameLine();
-            if(ImGui.Button("DPS window##dpswindow")) plugin.OpenDps(true);
-            Tip("What's going on, the test toy, jiggle, sounds, moans and your spots.  (/slappy dps)");
-            ImGui.Spacing();
-
             int[] order = { 0, 1, 2, DpsTits, DpsLeftHand, DpsRightHand };
             var tiles = new (string Id, FontAwesomeIcon Icon, string Label, bool Lit, Action Do, string Tip)[order.Length];
             for(var k = 0; k < order.Length; k++) {
                 var which = order[k];
                 tiles[k] = (
                     $"{(bottom ? "r" : "g")}{which}",
-                    FontAwesomeIcon.Fire,
+                    NoIcon,
                     DpsWindowSpots[which],
                     bottom ? plugin.ReceivingIn(which) : plugin.GivingIn(which),
                     () => DpsSpotClicked(which, bottom),
@@ -194,7 +262,7 @@ public sealed partial class Plugin {
                         + (which == 2 || DpsHand(which) ? " You'll pick which part next." : string.Empty)
                         + $"  ({DpsCommandText(which, bottom)})");
             }
-            ButtonGrid("dps", tiles, bottom ? DpsPinkLit : AmberLit, (id, label) => {
+            ButtonGrid("dps", tiles, Amber, bottom ? DpsPinkLit : AmberLit, id => {
                 var which = order[Array.FindIndex(tiles, t => t.Id == id)];
                 return (0, DpsCommandText(which, bottom));
             });
@@ -204,49 +272,50 @@ public sealed partial class Plugin {
 
         /// <summary>The connection's state and the sync settings.</summary>
         private bool SimpleSync() {
-            var config = plugin.config;
-            var near = 0;
-            foreach(var remote in plugin.remotes.Values) if(remote.Owner != 0) near++;
-            Vector4 colour;
-            string status;
-            if(!config.SyncEnabled) { status = "Sync is off"; colour = Muted; }
-            else {
-                plugin.KeepOnlineCount();
-                var state = plugin.SyncStatus;
-                var connected = state == "Connected";
-                status = connected ? $"Connected  ·  {plugin.onlineText}" : state;
-                colour = connected ? Good : Wait;
-            }
+            var status = SyncSummary(out var colour);
             ImGui.TextColored(colour, status);
-            ImGui.SameLine();
-            ImGui.TextColored(Muted, $"·  {near} pair{(near == 1 ? string.Empty : "s")} near you");
             Hint("Pair with friends using sync codes so you see each other's grabs, leashes and hand holding.");
             ImGui.Separator();
             return plugin.DrawSyncSettings();
         }
 
-        /// <summary>Buttons in as many columns as fit the window, all the same width; lit ones in the colour given.</summary>
-        private void ButtonGrid(string id, (string Id, FontAwesomeIcon Icon, string Label, bool Lit, Action Do, string Tip)[] tiles, Vector4 lit,
-                Func<string, string, (int Key, string Command)>? bind = null) {
+        private const FontAwesomeIcon NoIcon = 0;
+
+        /// <summary>Buttons in as many columns as fit the window, all the same width - an icon and a word each (as the
+        /// original's tiles); lit ones in the colour given.</summary>
+        private void ButtonGrid(string id, (string Id, FontAwesomeIcon Icon, string Label, bool Lit, Action Do, string Tip)[] tiles, Vector4 accent, Vector4 lit,
+                Func<string, (int Key, string Command)>? bind = null) {
             var style = ImGui.GetStyle();
             var avail = ImGui.GetContentRegionAvail().X;
-            var least = 100 * S;
-            foreach(var t in tiles) least = MathF.Max(least, ImGui.CalcTextSize(t.Label).X + style.FramePadding.X * 2 + 16 * S);
+            var iconRoom = ImGui.GetFontSize() + 6 * S;
+            var least = 96 * S;
+            foreach(var t in tiles) least = MathF.Max(least, ImGui.CalcTextSize(t.Label).X + (t.Icon != NoIcon ? iconRoom : 0) + 20 * S);
             var columns = Math.Clamp((int)MathF.Floor((avail + style.ItemSpacing.X) / (least + style.ItemSpacing.X)), 1, tiles.Length);
             var width = (avail - style.ItemSpacing.X * (columns - 1)) / columns;
-            var height = ImGui.GetFrameHeight() * 1.6f;
+            var height = ImGui.GetFrameHeight() * 1.7f;
+            var draw = ImGui.GetWindowDrawList();
             for(var i = 0; i < tiles.Length; i++) {
                 var t = tiles[i];
                 if(i % columns != 0) ImGui.SameLine();
                 if(t.Lit) {
                     ImGui.PushStyleColor(ImGuiCol.Button, lit);
                     ImGui.PushStyleColor(ImGuiCol.ButtonHovered, lit * new Vector4(1.15f, 1.15f, 1.15f, 1f));
-                    ImGui.PushStyleColor(ImGuiCol.Text, White);
+                    ImGui.PushStyleColor(ImGuiCol.ButtonActive, lit * new Vector4(1.25f, 1.25f, 1.25f, 1f));
                 }
-                if(ImGui.Button($"{t.Label}##{id}{t.Id}", new Vector2(width, height))) t.Do();
+                var at = ImGui.GetCursorScreenPos();
+                if(ImGui.Button($"##{id}{t.Id}", new Vector2(width, height))) t.Do();
                 if(t.Lit) ImGui.PopStyleColor(3);
+                // (the icon and the word, centred together)
+                var textSize = ImGui.CalcTextSize(t.Label);
+                var total = textSize.X + (t.Icon != NoIcon ? iconRoom : 0);
+                var x = at.X + (width - total) / 2;
+                if(t.Icon != NoIcon) {
+                    IconText(draw, new Vector2(x + ImGui.GetFontSize() / 2, at.Y + height / 2), t.Icon, t.Lit ? White : accent, 1f);
+                    x += iconRoom;
+                }
+                draw.AddText(new Vector2(x, at.Y + (height - textSize.Y) / 2), ImGui.GetColorU32(t.Lit ? White : Soft), t.Label);
                 Tip(t.Lit ? t.Tip + "\n(On right now.)" : t.Tip);
-                var (key, command) = bind?.Invoke(t.Id, t.Label) ?? (TileKey(t.Id), TileCommand(t.Id));
+                var (key, command) = bind?.Invoke(t.Id) ?? (TileKey(t.Id), TileCommand(t.Id));
                 BindPopup(t.Id, t.Label, key, command);
             }
         }
