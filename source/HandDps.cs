@@ -49,7 +49,17 @@ public sealed partial class Plugin {
     }
 
     /// <summary>That hand DPS fingers (not strokes): on the butthole - or no penis there.</summary>
-    private bool HandFingers(nint from, nint on, int which) => DpsHand(which) && (DpsAnal(from, on, which) || dpsFinger.Contains((from, on, which)) || (Fingered(from) == true && !strokeWanted.Contains((from, which))));
+    private bool HandFingers(nint from, nint on, int which) => DpsHand(which) && (DpsAnal(from, on, which) || dpsFinger.Contains((from, on, which)) || HandFingerOf(from, which) == true);
+
+    /// <summary>(Fork) Whether a hand on this body fingers (true) or strokes (false) - null while the body's being read.
+    /// The part picker's choice first (Pussy on a body with a penis, Penis where the mesh read found none), then the body.</summary>
+    private bool? HandFingerOf(nint from, int which) {
+        if(fingerWanted.Contains((from, which))) return true;
+        var read = Fingered(from);
+        if(read == null) return null;
+        if(strokeWanted.Contains((from, which)) && DpsChain(from, out _)) return false;
+        return read;
+    }
 
     /// <summary>For the words only (asked before the models are read): fingered - or, not known yet, a woman.</summary>
     private bool FingeredInWords(nint actor) => Fingered(actor) ?? (actor != 0 && DrawnFemale(actor) && !DrawnLalafell(actor));
@@ -257,7 +267,7 @@ public sealed partial class Plugin {
             var analWanted = wantedAnal.Contains(key);
             // (switched between the butthole and the front: taken again the other way, at once)
             if(was.From == from && (was.Hold.FingerWhich == 1) != analWanted) { handDpsWrongSince[key] = clockNow - 1; }
-            else if(was.From == from && (analWanted ? true : Fingered(from)) is { } finger) {
+            else if(was.From == from && (analWanted ? true : HandFingerOf(from, key.Side == 0 ? DpsLeftHand : DpsRightHand)) is { } finger) {
                 if(finger == was.Hold.Finger) handDpsWrongSince.Remove(key);
                 else handDpsWrongSince.TryAdd(key, clockNow);
             }
@@ -281,7 +291,7 @@ public sealed partial class Plugin {
                     // (not known yet whether she has a penis drawn: no hold till it is - never stroking her bare shaft bones; the
                     // butthole: fingered whatever's in front)
                     var anal = wantedAnal.Contains(key);
-                    if((anal ? true : Fingered(from)) is not { } finger) {
+                    if((anal ? true : HandFingerOf(from, side == 0 ? DpsLeftHand : DpsRightHand)) is not { } finger) {
                         if(LoggingOn && renderFrame % 120 == 0) Log.Warning($"[hand dps] {NameOf(from)}'s models are being read - the {SideName[side]} hand waits");
                         continue;
                     }

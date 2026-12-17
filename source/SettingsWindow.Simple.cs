@@ -344,7 +344,7 @@ public sealed partial class Plugin {
             ImGui.BeginDisabled(penis == false);
             if(ImGui.Selectable("Penis##partpenis", penisOn)) {
                 plugin.fingerWanted.Remove((body, which));
-                if(meshSaysNone) plugin.strokeWanted.Add((body, which));
+                if(meshSaysNone) { plugin.strokeWanted.Add((body, which)); plugin.NotePartPick(body, which); }
                 if(!frontGoing) plugin.DpsCommand(which, bottom, false);
                 ImGui.CloseCurrentPopup();
             }
@@ -358,7 +358,7 @@ public sealed partial class Plugin {
             ImGui.BeginDisabled(pussy == false);
             if(ImGui.Selectable("Pussy##partpussy", pussyOn)) {
                 plugin.strokeWanted.Remove((body, which));
-                if(penis == true) plugin.fingerWanted.Add((body, which));
+                if(penis == true) { plugin.fingerWanted.Add((body, which)); plugin.NotePartPick(body, which); }
                 else plugin.fingerWanted.Remove((body, which));
                 if(!frontGoing) plugin.DpsCommand(which, bottom, false);
                 ImGui.CloseCurrentPopup();

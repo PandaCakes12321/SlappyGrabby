@@ -202,6 +202,11 @@ public sealed partial class Plugin {
     internal readonly HashSet<(nint Body, int Hand)> fingerWanted = new();
     /// <summary>(Fork) bodies read as having no penis, but with the shaft bones, whose penis a hand strokes anyway.</summary>
     internal readonly HashSet<(nint Body, int Hand)> strokeWanted = new();
+    /// <summary>(Fork) when each pick was made - kept a while before it's going (asked first, lining up).</summary>
+    internal readonly Dictionary<(nint Body, int Hand), double> partPickedAt = new();
+    internal void NotePartPick(nint body, int hand) => partPickedAt[(body, hand)] = clock.Elapsed.TotalSeconds;
+    private bool PartPickStale((nint Body, int Hand) w, List<(nint, nint, int, DpsHole)> active) =>
+        clock.Elapsed.TotalSeconds - partPickedAt.GetValueOrDefault(w, 0) > 60 && !active.Any(a => a.Item1 == w.Body && a.Item3 == w.Hand);
 
     /// <summary>(The part picker) whose body a mouth or hand goes on, for give / receive and your target.</summary>
     internal nint DpsPartOwner(int which, bool bottom) {
@@ -611,9 +616,9 @@ public sealed partial class Plugin {
         // (fork: a hand picked to finger the pussy of a body that also has a penis - on your screen)
         if(fingerWanted.Count > 0) {
             foreach(var a in active) if(DpsHand(a.Item3) && fingerWanted.Contains((a.Item1, a.Item3))) (fingerNow ??= new()).Add((a.Item1, a.Item2, a.Item3));
-            if(lineUp == null) fingerWanted.RemoveWhere(w => !active.Any(a => a.Item1 == w.Body && a.Item3 == w.Hand) && !myDps.Any(m => m.Hole == w.Hand));
+            fingerWanted.RemoveWhere(w => PartPickStale(w, active));
         }
-        if(strokeWanted.Count > 0 && lineUp == null) strokeWanted.RemoveWhere(w => !active.Any(a => a.Item1 == w.Body && a.Item3 == w.Hand) && !myDps.Any(m => m.Hole == w.Hand));
+        if(strokeWanted.Count > 0) strokeWanted.RemoveWhere(w => PartPickStale(w, active));
         dpsFinger = fingerNow ?? dpsFingerNone;
         TitsLeadsFind();
         if(!Client.IsGPosing) { dpsBeforeGpose = dpsNow; dpsAnalBeforeGpose = dpsAnal; }   // (what's going, should GPose come next - GposeScene.cs)
