@@ -1221,7 +1221,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         Step("dps rates", UpdateRates);
         Step("hand dps", UpdateHandDps);
         Step("gpose settings", UpdateGposeProfiles);
-        Step("climax", UpdateClimax);
+        Step("climax", () => { try { UpdateClimax(); } catch(Exception ex) { HeartWhy($"not shown - the climax update failed: {ex.GetType().Name}: {ex.Message}"); throw; } });
         Step("kept cum", UpdateKeptOwners);
         Step("timeline partner", UpdateTimelinePartner);
         Step("timeline sequence", UpdateSequence);

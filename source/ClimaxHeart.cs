@@ -53,7 +53,13 @@ public sealed partial class Plugin {
     /// <summary>(UI) the heart and its buttons - drawn while you stroke yourself, are in a DPS, or it's going.</summary>
     // (/slappy climax, the heart buttons: the heart out even with nothing going - greyed, just Cum and Clean up on it)
     internal bool heartForced;
-    internal void HeartToggle() { heartForced = !heartForced; if(heartForced) heartBringFront = true; }
+    internal void HeartToggle() { heartForced = !heartForced; if(heartForced) { heartBringFront = true; heartWhyUntil = clock.Elapsed.TotalSeconds + 2; } }
+    private double heartWhyUntil = -1;   // (fork: just asked for from a button - what came of it said in chat, once)
+    private void HeartWhy(string what) {
+        if(heartWhyUntil < 0 || clock.Elapsed.TotalSeconds > heartWhyUntil) return;
+        heartWhyUntil = -1;
+        Chat.Print($"[Slappy & Grabby] heart: {what}");
+    }
     private bool heartBringFront;   // (fork: shown from a button - put in front of the window it was clicked in, not left under it)
 
     /// <summary>GPose, and fluid about - lying anywhere, on anyone, or still flying.</summary>
@@ -79,6 +85,7 @@ public sealed partial class Plugin {
             ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
         if(heartBringFront) { ImGui.SetNextWindowFocus(); heartBringFront = false; }
         if(ImGui.Begin("##slappyclimaxheart", flags)) {
+            HeartWhy($"shown at {config.HeartAt.X:0}, {config.HeartAt.Y:0} on a {view.Size.X:0} x {view.Size.Y:0} screen, {heart:0} px big, {Math.Clamp(config.HeartOpacity, 0.1f, 1f) * 100:0}% solid.");
             var origin = ImGui.GetWindowPos();
             var centre = origin + windowSize / 2;
             var draw = ImGui.GetWindowDrawList();

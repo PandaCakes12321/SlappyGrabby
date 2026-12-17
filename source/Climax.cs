@@ -344,7 +344,7 @@ public sealed partial class Plugin {
         SoftNearbyUpdate();
         UpdateTipFixes();
         DrawFloorDebug();
-        if(!config.Enabled || SelfLalafell || SelfActor() is not { } self) return;
+        if(!config.Enabled || SelfLalafell || SelfActor() is not { } self) { HeartWhy(!config.Enabled ? "not shown - the plugin is switched off." : "not shown - no character."); return; }
         // (the marker: only while the DPS window's open on the Penis dropdown)
         if(penisSettingsSeen) DrawClickedTip();
         // (an actor's settings shown: on the actor, as it has it set)
@@ -394,8 +394,9 @@ public sealed partial class Plugin {
         var controlling = ActorControlOn;
         // (...out of GPose only: there, posing as another actor doesn't bring it up - the DPS window's heart button does)
         var bringsUp = controlling && !Client.IsGPosing;
-        if(!going && !heartForced && !gposeFluid && !bringsUp) return;
+        if(!going && !heartForced && !gposeFluid && !bringsUp) { HeartWhy("not shown - turned off again before it could show."); return; }
         // (hidden with the game's own UI; /slappy climax or a heart button: shown even with the Climax UI off)
+        if(GameGui.GameUiHidden && config.HeartHideWithUi) HeartWhy("not shown - the game's UI is hidden (and the heart is set to hide with it).");
         if((!GameGui.GameUiHidden || !config.HeartHideWithUi) && (config.ClimaxUi || heartForced || gposeFluid || bringsUp)) DrawClimaxHeart(self.Address, inDps, idle: !going && !controlling);
     }
 
