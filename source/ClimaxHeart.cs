@@ -53,7 +53,8 @@ public sealed partial class Plugin {
     /// <summary>(UI) the heart and its buttons - drawn while you stroke yourself, are in a DPS, or it's going.</summary>
     // (/slappy climax, the heart buttons: the heart out even with nothing going - greyed, just Cum and Clean up on it)
     internal bool heartForced;
-    internal void HeartToggle() => heartForced = !heartForced;
+    internal void HeartToggle() { heartForced = !heartForced; if(heartForced) heartBringFront = true; }
+    private bool heartBringFront;   // (fork: shown from a button - put in front of the window it was clicked in, not left under it)
 
     /// <summary>GPose, and fluid about - lying anywhere, on anyone, or still flying.</summary>
     private bool GposeFluid => Client.IsGPosing && (KeptCount > 0 || clock.Elapsed.TotalSeconds < cumShotUntil);
@@ -76,6 +77,7 @@ public sealed partial class Plugin {
         ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(config.HeartOpacity, 0.1f, 1f));   // (the Climax UI's opacity - its pictures and words)
         const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings |
             ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+        if(heartBringFront) { ImGui.SetNextWindowFocus(); heartBringFront = false; }
         if(ImGui.Begin("##slappyclimaxheart", flags)) {
             var origin = ImGui.GetWindowPos();
             var centre = origin + windowSize / 2;
