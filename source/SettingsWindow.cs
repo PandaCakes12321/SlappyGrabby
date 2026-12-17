@@ -722,6 +722,7 @@ public sealed partial class Plugin {
             if(!ImGui.BeginPopup("##dpspart")) return;
             var which = partPickWhich;
             var going = plugin.DpsAnalGoing(which, partPickBottom);
+            if(DpsHand(which)) { HandPartPicker(which, partPickBottom, going); ImGui.EndPopup(); return; }
             var front = plugin.DpsFrontWord(which, partPickBottom);
             ImGui.TextDisabled(which == 2 ? "Mouth on" : DpsHand(which) ? (which == DpsLeftHand ? "Left hand on" : "Right hand on") : DpsNames[which]);
             if(ImGui.Selectable($"{front}##partfront", going == false)) { if(going != false) plugin.DpsCommand(which, partPickBottom, false); ImGui.CloseCurrentPopup(); }

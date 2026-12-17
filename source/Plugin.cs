@@ -322,7 +322,8 @@ public sealed class Settings : IPluginConfiguration {
     public bool PenisPermaSoft;                  // (yours kept soft always - touched, used, whatever; off unless turned on)
     public float PenisBendMost = 60f;   // degrees: the most a hard shaft bends off a body, base to tip (on your screen)
     public bool PenisCollides = true;    // a shaft in nobody bends off the bodies it meets (yours and everyone's, on your screen)
-    public bool HolesFit = true;         // a pussy / butthole opens as wide as what's in it is thick (measured on the skin), not by guess
+    public bool HolesFit = false;        // a pussy / butthole opens as wide as what's in it is thick (measured on the skin), not by guess
+    public int ForkDefaults = 0;         // (this fork's own one-time default changes: 1 = HolesFit off)
     public bool PenisPhysicsOn;          // the shaft moves as the body does (hard a little, soft a lot)
     public float PenisStaysHard = 5f;           // ...after this long (minutes)
     public bool BallPhysics = true;             // ball physics: they swing and droop...
@@ -554,6 +555,8 @@ public sealed partial class Plugin : IDalamudPlugin {
         if(config.PenisDefaults < 6) { if(MathF.Abs(config.HeartScale - 1f) < 0.001f) config.HeartScale = 1.2f; if(MathF.Abs(config.HeartOpacity - 1f) < 0.001f) config.HeartOpacity = 0.8f; config.PenisDefaults = 6; }
         // (the cum style's new default: ropes with droplets - once)
         if(config.PenisDefaults < 7) { config.CumDroplets = true; config.PenisDefaults = 7; }
+        // (fork: fitting openings to what's in them stretched people while lining up - off for everyone, once)
+        if(config.ForkDefaults < 1) { config.HolesFit = false; config.ForkDefaults = 1; }
         // (once: ropes with droplets, as splats - everyone's, whatever they had picked; theirs to change again after)
         if(config.PenisDefaults < 8) { config.CumDroplets = true; config.CumSplats = true; config.PenisDefaults = 8; }
         // (how much, to start from: twice what it was - for whoever never changed it; once)

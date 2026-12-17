@@ -198,6 +198,26 @@ public sealed partial class Plugin {
     // (of those: the mouth or a hand on the butthole instead - made with dpsNow, never changed after)
     private HashSet<(nint From, nint On, int Which)> dpsAnal = new();
     private static readonly HashSet<(nint From, nint On, int Which)> dpsFingerNone = new();
+    /// <summary>(Fork) bodies with a penis whose pussy a hand fingers instead - picked in the part picker.</summary>
+    internal readonly HashSet<(nint Body, int Hand)> fingerWanted = new();
+    /// <summary>(Fork) bodies read as having no penis, but with the shaft bones, whose penis a hand strokes anyway.</summary>
+    internal readonly HashSet<(nint Body, int Hand)> strokeWanted = new();
+
+    /// <summary>(The part picker) whose body a mouth or hand goes on, for give / receive and your target.</summary>
+    internal nint DpsPartOwner(int which, bool bottom) {
+        var me = Objects.LocalPlayer?.Address ?? 0;
+        var target = Targets.Target?.Address ?? 0;
+        return !bottom || target == 0 || target == me ? me : PairOfCopy(target) is var real and not 0 ? real : target;
+    }
+
+    /// <summary>(The part picker) what that body has: a penis to stroke (shaft bones), a pussy - null where not known yet.</summary>
+    internal (bool? Penis, bool? Pussy, bool Bones) DpsPartsOf(nint body) {
+        if(body == 0) return (null, null, false);
+        var bones = DpsChain(body, out _);
+        var none = Fingered(body);
+        if(none == null) return (null, null, bones);
+        return (none == false && bones, none == true || DrawnFemale(body), bones);
+    }
     internal bool DpsAnal(nint from, nint on, int which) => dpsAnal.Contains((from, on, which));
     private readonly Dictionary<nint, float> dpsWeight = new();
     private readonly Dictionary<nint, float> dpsShaftMetres = new();   // (render: each shaft's length as last bent, m)
@@ -588,6 +608,12 @@ public sealed partial class Plugin {
         // (the same one twice - both sides started it: once)
         dpsNow = active.Distinct().ToArray();
         dpsAnal = analNow;
+        // (fork: a hand picked to finger the pussy of a body that also has a penis - on your screen)
+        if(fingerWanted.Count > 0) {
+            foreach(var a in active) if(DpsHand(a.Item3) && fingerWanted.Contains((a.Item1, a.Item3))) (fingerNow ??= new()).Add((a.Item1, a.Item2, a.Item3));
+            if(lineUp == null) fingerWanted.RemoveWhere(w => !active.Any(a => a.Item1 == w.Body && a.Item3 == w.Hand) && !myDps.Any(m => m.Hole == w.Hand));
+        }
+        if(strokeWanted.Count > 0 && lineUp == null) strokeWanted.RemoveWhere(w => !active.Any(a => a.Item1 == w.Body && a.Item3 == w.Hand) && !myDps.Any(m => m.Hole == w.Hand));
         dpsFinger = fingerNow ?? dpsFingerNone;
         TitsLeadsFind();
         if(!Client.IsGPosing) { dpsBeforeGpose = dpsNow; dpsAnalBeforeGpose = dpsAnal; }   // (what's going, should GPose come next - GposeScene.cs)

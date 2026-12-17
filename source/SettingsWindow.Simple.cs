@@ -320,6 +320,81 @@ public sealed partial class Plugin {
             }
         }
 
+        /// <summary>(A hand's part picker) Penis, Pussy or Butthole - always all three; one the body can't do greyed out,
+        /// with why on hover.</summary>
+        private void HandPartPicker(int which, bool bottom, bool? going) {
+            var body = plugin.DpsPartOwner(which, bottom);
+            var me = Objects.LocalPlayer?.Address ?? 0;
+            var mine = body == me;
+            var whose = mine ? "Your" : $"{plugin.NameOf(body)}'s";
+            var (penis, pussy, bones) = plugin.DpsPartsOf(body);
+            var fingering = plugin.fingerWanted.Contains((body, which));
+            var forcedStroke = plugin.strokeWanted.Contains((body, which));
+            // (no penis read off the body, but the shaft bones are there: strokable anyway - the read can miss a mod's mesh)
+            var penisMissed = penis == false && bones;
+            ImGui.TextDisabled($"{(which == DpsLeftHand ? "Left" : "Right")} hand on {(mine ? "you" : plugin.NameOf(body))}");
+            ImGui.Separator();
+
+            // (going on the front already: Penis / Pussy just switches what the hand does - no stop and start)
+            var frontGoing = going == false;
+            var penisOn = frontGoing && !fingering && (penis != false || forcedStroke);
+            var pussyOn = frontGoing && !penisOn;
+
+            ImGui.BeginDisabled(penis == false && !penisMissed);
+            if(ImGui.Selectable(penisMissed ? "Penis (not detected)##partpenis" : "Penis##partpenis", penisOn)) {
+                plugin.fingerWanted.Remove((body, which));
+                if(penisMissed) plugin.strokeWanted.Add((body, which));
+                if(!frontGoing) plugin.DpsCommand(which, bottom, false);
+                ImGui.CloseCurrentPopup();
+            }
+            ImGui.EndDisabled();
+            if(penisMissed && ImGui.IsItemHovered())
+                ImGui.SetTooltip($"{whose} body has the penis bones, but no penis was found on {(mine ? "your" : "their")} body mesh\n(the plugin looks for skin weighted to iv_ochinko / iv_funyachin bones - some mods' meshes aren't).\nPick it to stroke anyway. Your pairs see this only if they use this version too.");
+            else if(penis == false && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip(mine && !bottom
+                    ? "Your body has no penis (it needs a body mod with shaft bones).\nTo use your hand on your target, switch to Receive."
+                    : $"{whose} body has no penis (it needs a body mod with shaft bones).");
+            else Tip("Stroking.");
+
+            ImGui.BeginDisabled(pussy == false);
+            if(ImGui.Selectable("Pussy##partpussy", pussyOn)) {
+                plugin.strokeWanted.Remove((body, which));
+                if(penis == true) plugin.fingerWanted.Add((body, which));
+                else plugin.fingerWanted.Remove((body, which));
+                if(!frontGoing) plugin.DpsCommand(which, bottom, false);
+                ImGui.CloseCurrentPopup();
+            }
+            ImGui.EndDisabled();
+            if(pussy == false && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip(mine && !bottom
+                    ? "Your body reads as male - no pussy to finger.\nTo use your hand on your target, switch to Receive."
+                    : $"{whose} body reads as male - no pussy to finger.");
+            else Tip(penis == true ? "Fingering - on a body that also has a penis.\nYour pairs see this only if they use this version too; otherwise they see stroking." : "Fingering.");
+
+            if(ImGui.Selectable("Butthole##partback", going == true)) {
+                plugin.strokeWanted.Remove((body, which));
+                if(going != true) plugin.DpsCommand(which, bottom, true);
+                ImGui.CloseCurrentPopup();
+            }
+            Tip("Fingering the butthole.");
+
+            if(going != null) {
+                ImGui.Separator();
+                if(ImGui.Selectable("Stop##partstop")) {
+                    plugin.fingerWanted.Remove((body, which));
+                    plugin.strokeWanted.Remove((body, which));
+                    plugin.DpsCommand(which, bottom, going.Value);
+                    ImGui.CloseCurrentPopup();
+                }
+            }
+            if(penis == null) {
+                ImGui.Separator();
+                ImGui.TextDisabled("(still reading the body - all shown)");
+            }
+            ImGui.Spacing();
+            ImGui.TextDisabled(bottom ? "Receive: your hand on them." : "Give: their hand on you.");
+        }
+
         /// <summary>A muted line of help that wraps to the window.</summary>
         private static void Hint(string text) {
             ImGui.PushTextWrapPos();
