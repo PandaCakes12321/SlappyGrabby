@@ -327,34 +327,33 @@ public sealed partial class Plugin {
             var me = Objects.LocalPlayer?.Address ?? 0;
             var mine = body == me;
             var whose = mine ? "Your" : $"{plugin.NameOf(body)}'s";
-            var (penis, pussy, bones) = plugin.DpsPartsOf(body);
+            var (penisRead, pussy, bones) = plugin.DpsPartsOf(body);
+            // (a penis: whenever the skeleton has the shaft bones - not read off the mesh, that can miss a mod's)
+            bool? penis = bones ? true : penisRead == null ? null : false;
+            var meshSaysNone = bones && penisRead != true;   // (stroking it needs telling: the rest of the plugin goes by the mesh)
             var fingering = plugin.fingerWanted.Contains((body, which));
             var forcedStroke = plugin.strokeWanted.Contains((body, which));
-            // (no penis read off the body, but the shaft bones are there: strokable anyway - the read can miss a mod's mesh)
-            var penisMissed = penis == false && bones;
             ImGui.TextDisabled($"{(which == DpsLeftHand ? "Left" : "Right")} hand on {(mine ? "you" : plugin.NameOf(body))}");
             ImGui.Separator();
 
             // (going on the front already: Penis / Pussy just switches what the hand does - no stop and start)
             var frontGoing = going == false;
-            var penisOn = frontGoing && !fingering && (penis != false || forcedStroke);
+            var penisOn = frontGoing && !fingering && (penisRead == true || forcedStroke);
             var pussyOn = frontGoing && !penisOn;
 
-            ImGui.BeginDisabled(penis == false && !penisMissed);
-            if(ImGui.Selectable(penisMissed ? "Penis (not detected)##partpenis" : "Penis##partpenis", penisOn)) {
+            ImGui.BeginDisabled(penis == false);
+            if(ImGui.Selectable("Penis##partpenis", penisOn)) {
                 plugin.fingerWanted.Remove((body, which));
-                if(penisMissed) plugin.strokeWanted.Add((body, which));
+                if(meshSaysNone) plugin.strokeWanted.Add((body, which));
                 if(!frontGoing) plugin.DpsCommand(which, bottom, false);
                 ImGui.CloseCurrentPopup();
             }
             ImGui.EndDisabled();
-            if(penisMissed && ImGui.IsItemHovered())
-                ImGui.SetTooltip($"{whose} body has the penis bones, but no penis was found on {(mine ? "your" : "their")} body mesh\n(the plugin looks for skin weighted to iv_ochinko / iv_funyachin bones - some mods' meshes aren't).\nPick it to stroke anyway. Your pairs see this only if they use this version too.");
-            else if(penis == false && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            if(penis == false && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 ImGui.SetTooltip(mine && !bottom
-                    ? "Your body has no penis (it needs a body mod with shaft bones).\nTo use your hand on your target, switch to Receive."
-                    : $"{whose} body has no penis (it needs a body mod with shaft bones).");
-            else Tip("Stroking.");
+                    ? "Your skeleton has no penis bones (it needs a body or skeleton mod with them).\nTo use your hand on your target, switch to Receive."
+                    : $"{whose} skeleton has no penis bones (it needs a body or skeleton mod with them).");
+            else Tip(meshSaysNone ? "Stroking. Your pairs see this only if they use this version too." : "Stroking.");
 
             ImGui.BeginDisabled(pussy == false);
             if(ImGui.Selectable("Pussy##partpussy", pussyOn)) {
@@ -387,7 +386,7 @@ public sealed partial class Plugin {
                     ImGui.CloseCurrentPopup();
                 }
             }
-            if(penis == null) {
+            if(penis == null && pussy == null) {
                 ImGui.Separator();
                 ImGui.TextDisabled("(still reading the body - all shown)");
             }
