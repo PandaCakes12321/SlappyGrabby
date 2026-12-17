@@ -158,9 +158,9 @@ public sealed partial class Plugin {
         private nint poseGiver, poseReceiver;
         private int poseAction;
         // (Type: 0 a shaft in a spot (Hole: which); 1 a hand (Hole: 0 left, 1 right - Kind: 0 a stroke, 1 fingering her pussy, 2 the butthole);
-        // 2 carried; 3 a hand held; 4 a leash; 5 a balloon)
+        // 2 carried; 3 a hand held; 4 a leash; 5 a balloon; 6 a rimjob - the giver's mouth)
         private static readonly (string Label, int Type, int Hole, int Kind)[] PoseActions = {
-            ("Pussy", 0, 0, 0), ("Anus", 0, 1, 0), ("Oral", 0, 2, 0), ("Tits", 0, DpsTits, 0),
+            ("Pussy", 0, 0, 0), ("Anus", 0, 1, 0), ("Oral", 0, 2, 0), ("Rimjob", 6, 0, 0), ("Tits", 0, DpsTits, 0),
             ("R Stroke", 1, 1, 0), ("L Stroke", 1, 0, 0), ("R Finger Pussy", 1, 1, 1), ("L Finger Pussy", 1, 0, 1), ("R Finger Anus", 1, 1, 2), ("L Finger Anus", 1, 0, 2),
             ("Carry", 2, 0, 0), ("Hand hold", 3, 0, 0), ("Leash", 4, 0, 0), ("Balloon", 5, 0, 0),
         };
@@ -499,6 +499,19 @@ public sealed partial class Plugin {
                 if(ImGui.SliderFloat("Lick sounds##orallickvolume", ref lickPercent, 0f, 200f, "%.0f%%")) { config.OralLickVolume = Math.Clamp(lickPercent / 100f, 0f, 2f); changed = true; }
                 if(ImGui.IsItemHovered()) ImGui.SetTooltip("How loud the licks are. Higher = louder, Lower = quieter.");
                 if(!config.OralLick) ImGui.EndDisabled();
+                // (how close the mouth gets - each its own: a pussy, a rimjob; whether it licks by itself or not)
+                ImGui.SetCursorPosX(130 * Scale);
+                ImGui.SetNextItemWidth(160 * Scale);
+                var gapFront = Math.Clamp(config.OralLickGap, -20f, 20f);
+                if(ImGui.SliderFloat("Distance, pussy##orallickgap", ref gapFront, -20f, 20f, "%.1f cm")) { config.OralLickGap = Math.Clamp(gapFront, -20f, 20f); changed = true; }
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Your mouth further off her pussy, or (below 0) pressed in closer. Right-click: back to 0.");
+                if(ImGui.IsItemClicked(ImGuiMouseButton.Right)) { config.OralLickGap = 0f; changed = true; }
+                ImGui.SetCursorPosX(130 * Scale);
+                ImGui.SetNextItemWidth(160 * Scale);
+                var gapBehind = Math.Clamp(config.OralRimGap, -20f, 20f);
+                if(ImGui.SliderFloat("Distance, anus##oralrimgap", ref gapBehind, -20f, 20f, "%.1f cm")) { config.OralRimGap = Math.Clamp(gapBehind, -20f, 20f); changed = true; }
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Your mouth further off their anus in a rimjob, or (below 0) pressed in closer. Right-click: back to 0.");
+                if(ImGui.IsItemClicked(ImGuiMouseButton.Right)) { config.OralRimGap = 0f; changed = true; }
                 ImGui.Unindent();
             }
             // (the butthole, the pussy: they open round it - each lit while something's in it)
@@ -543,6 +556,8 @@ public sealed partial class Plugin {
             }
             if(DpsSection(11, "Dangling limbs###dpsdangle", false)) {
                 ImGui.Indent();
+                changed |= ImGui.Checkbox("Perma Dangle##dpspermadangle", ref config.PermaDangle);
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Your loose limbs stay on: STOP ALL and /slappy stop leave them be.");
                 changed |= plugin.DrawDangleParts(110f);
                 ImGui.Unindent();
             }
@@ -936,7 +951,7 @@ public sealed partial class Plugin {
             if(ImGui.BeginCombo("Action##dpspose", PoseActions[poseAction].Label)) {
                 ImGui.TextDisabled("DPS");
                 for(var i = 0; i < PoseActions.Length; i++) {
-                    if(i > 0 && PoseActions[i].Type >= 2 && PoseActions[i - 1].Type < 2) { ImGui.Separator(); ImGui.TextDisabled("Other"); }
+                    if(i > 0 && PoseActions[i].Type is >= 2 and <= 5 && PoseActions[i - 1].Type is < 2 or 6) { ImGui.Separator(); ImGui.TextDisabled("Other"); }
                     if(ImGui.Selectable($"{PoseActions[i].Label}##poseaction{i}", i == poseAction)) poseAction = i;
                 }
                 ImGui.EndCombo();
@@ -952,6 +967,7 @@ public sealed partial class Plugin {
                     case 3: plugin.GposeHandHold(poseGiver, poseReceiver); break;
                     case 4: plugin.GposeLeashAdd(poseGiver, poseReceiver, false); break;
                     case 5: plugin.GposeLeashAdd(poseGiver, poseReceiver, true); break;
+                    case 6: plugin.DpsPoseAddRim(poseGiver, poseReceiver); break;                                 // (the giver's mouth, on the receiver's anus)
                 }
             }
             if(!ok) ImGui.EndDisabled();
