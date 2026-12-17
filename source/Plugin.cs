@@ -323,7 +323,8 @@ public sealed class Settings : IPluginConfiguration {
     public float PenisBendMost = 60f;   // degrees: the most a hard shaft bends off a body, base to tip (on your screen)
     public bool PenisCollides = true;    // a shaft in nobody bends off the bodies it meets (yours and everyone's, on your screen)
     public bool HolesFit = false;        // a pussy / butthole opens as wide as what's in it is thick (measured on the skin), not by guess
-    public int ForkDefaults = 0;         // (this fork's own one-time default changes: 1 = HolesFit off)
+    public int ForkDefaults = 0;         // (this fork's own one-time default changes: 1 = HolesFit off; 2 = arms kept out of the body, natural arms)
+    public bool NaturalArmsAll = true;   // (fork) every touch's arm posed inside a real arm's joint ranges (wrist, forearm roll, shoulder) - not just grips
     public bool PenisPhysicsOn;          // the shaft moves as the body does (hard a little, soft a lot)
     public float PenisStaysHard = 5f;           // ...after this long (minutes)
     public bool BallPhysics = true;             // ball physics: they swing and droop...
@@ -557,6 +558,8 @@ public sealed partial class Plugin : IDalamudPlugin {
         if(config.PenisDefaults < 7) { config.CumDroplets = true; config.PenisDefaults = 7; }
         // (fork: fitting openings to what's in them stretched people while lining up - off for everyone, once)
         if(config.ForkDefaults < 1) { config.HolesFit = false; config.ForkDefaults = 1; }
+        // (fork: arms kept out of your own body and inside their joints' ranges - on for everyone, once)
+        if(config.ForkDefaults < 2) { config.AvoidBody = true; config.NaturalArmsAll = true; config.ForkDefaults = 2; }
         // (once: ropes with droplets, as splats - everyone's, whatever they had picked; theirs to change again after)
         if(config.PenisDefaults < 8) { config.CumDroplets = true; config.CumSplats = true; config.PenisDefaults = 8; }
         // (how much, to start from: twice what it was - for whoever never changed it; once)

@@ -3038,7 +3038,8 @@ public sealed partial class Plugin {
             // (a lock held in front of you: the palm toward it took a wrist bent right back and the forearm rolled half round -
             // held at the forearm's limit on the wrong side of that, the palm went to the chest. Here the elbow swings out to
             // where the wrist can do it)
-            var natural = grip || fingering || looseGrip ? NaturalArmRest(body, pose, side, upper, fore, hand) : null;
+            // (fork: every touch on a body - not the hand holding, not a slap - inside the arm's joint ranges too, as the grips are)
+            var natural = grip || fingering || looseGrip || (config.NaturalArmsAll && def.Kind != ZoneKind.Hand && !hold.Slap) ? NaturalArmRest(body, pose, side, upper, fore, hand) : null;
             var handGoal = Quaternion.Identity;
             Quaternion? looseFlipGoal = null;   // (...the hand with its fingers round it the other way)
             var palmOnHand = Vector3.Zero;
@@ -3116,6 +3117,9 @@ public sealed partial class Plugin {
                 // points up, the palm has to face down) - past what a wrist does, the hand stops short, turned wrong. So
                 // the elbow goes where the forearm can lie along the palm instead (out / up), as little moved as will do
                 if(round == 0 && !grip && !fingering && def.Kind != ZoneKind.Hand) pole = PalmFriendlyPole(shoulder, dir, d, upperLength, foreLength, wristTarget, palmFace, pole);
+                // (fork) a hand on your own body, same side (your belly, your chest): the arm round your body, not into it
+                if(round == 0 && torsoOn && config.AvoidBody && !grip && !fingering && !byExamples && def.Kind != ZoneKind.Hand)
+                    pole = ClearPole(shoulder, shoulder + dir * d, upperLength, foreLength, dir, d, pole, lastPole);
                 // then out of both bodies - yours and theirs: an arm round someone, not through them (and across
                 // yourself, over your chest, not into it)
                 if(round == 0 && torsoOn && config.AvoidBody && byExamples)

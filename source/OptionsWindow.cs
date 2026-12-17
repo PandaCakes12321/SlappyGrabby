@@ -267,6 +267,10 @@ public sealed partial class Plugin {
             changed |= ImGui.Checkbox("Crouch and kneel to kiss##kisscrouch", ref config.KissCrouch);
             changed |= ImGui.Checkbox("Walk over to grab someone out of reach##grabapproach", ref config.GrabApproach);
             changed |= ImGui.Checkbox("Turn toward what you're grabbing##grabtwist", ref config.GrabTwist);
+            changed |= ImGui.Checkbox("Keep arms out of your body##avoidbody", ref config.AvoidBody);
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("The elbow goes round your body instead of the arm sinking into it\n(a hand on your belly: the arm stays off your chest and side).");
+            changed |= ImGui.Checkbox("Natural arm limits##naturalarms", ref config.NaturalArmsAll);
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("The arm only bends and twists as far as a real one does - the wrist, the forearm's roll, the shoulder.\nThe elbow swings round to where the hand can be turned right, instead of wringing the arm round.");
             changed |= ImGui.Checkbox("Ignore my hair##hairoff", ref config.HairOff);
             ImGui.TextDisabled("No one can grab or pull your hair - hands go to the head under it.");
             return changed;

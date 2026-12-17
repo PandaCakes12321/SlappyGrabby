@@ -805,7 +805,7 @@ public sealed partial class Plugin {
             var pole = Vector3.Transform(wanted, Quaternion.CreateFromAxisAngle(dir, degrees * MathF.PI / 180));
             // clear first; then the nearest to the wanted
             // (and sticking with last frame's choice when two are about as good - no hopping between them)
-            var stay = last == Vector3.Zero ? 0 : (1 - Vector3.Dot(SafeNormal(last - dir * Vector3.Dot(last, dir), pole), pole)) * 0.02f;
+            var stay = last == Vector3.Zero ? 0 : (1 - Vector3.Dot(SafeNormal(last - dir * Vector3.Dot(last, dir), pole), pole)) * 0.25f;   // (fork: stickier - it hopped between near ties)
             var cost = Sunk(pole) * 100 + MathF.Abs(degrees) * (wide ? 0.004f : 0.0005f) + stay;
             if(cost < bestCost) { bestCost = cost; best = pole; }
         }
