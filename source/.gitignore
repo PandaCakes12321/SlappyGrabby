@@ -1,2 +1,6 @@
 bin/
 obj/
+# assets taken from the official build - not in upstream source; kept local
+Sounds/
+LeashFiles/
+HeartUi/
