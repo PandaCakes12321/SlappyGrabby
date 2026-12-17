@@ -9,7 +9,7 @@ using Dalamud.Interface.Windowing;
 namespace GrabbySlappy;
 
 public sealed partial class Plugin {
-    internal sealed class SettingsWindow : Window {
+    internal sealed partial class SettingsWindow : Window {
         private readonly Plugin plugin;
 
         public SettingsWindow(Plugin plugin) : base($"Slappy & Grabby {BuildVersion}###GrabbySlappy") {
@@ -63,6 +63,9 @@ public sealed partial class Plugin {
         // (dragged bigger or smaller: the frame keeps the window's shape, from the smallest it's drawn to the biggest; a bit
         // under the smallest lets the full window fold to the compact one)
         public override void PreDraw() {
+            if(!plugin.config.ClassicMainWindow) { SimplePreDraw(); return; }
+            Flags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+            SizeConstraints = null;
             ZoomDrag.Constrain(fitChrome, fitNatural, compact || narrow ? MinZoom : MinZoom - 0.05f, MaxZoom);
             foldHoveredBefore = foldHovered;
             foldHovered = null;
@@ -92,6 +95,8 @@ public sealed partial class Plugin {
         }
 
         public override void Draw() {
+            if(!plugin.config.ClassicMainWindow) { DrawSimple(); return; }
+            drewClassic = true;
             var config = plugin.config;
             var changed = false;
             var style = ImGui.GetStyle();
@@ -166,7 +171,7 @@ public sealed partial class Plugin {
                 // (the round buttons: stats, keybinds, settings - Dev with the dev key - and Discord)
                 var round = 32 * Scale;
                 var discordWidth = MathF.Max(ImGui.CalcTextSize("Discord").X, ImGui.CalcTextSize("Ko-Fi").X) + 22 * Scale;
-                var count = plugin.IsDev() ? 4 : 3;
+                var count = plugin.IsDev() ? 5 : 4;
                 var x = top.X + layout - discordWidth - count * (round + 6 * Scale);
                 ImGui.SetCursorScreenPos(new Vector2(x, top.Y + (badge - round) / 2));
                 if(plugin.IsDev()) {
@@ -174,6 +179,9 @@ public sealed partial class Plugin {
                     Tip("Dev tools");
                     ImGui.SameLine(0, 6 * Scale);
                 }
+                if(RoundIcon("simple", FontAwesomeIcon.ListUl, round)) { config.ClassicMainWindow = false; changed = true; }
+                Tip("Simple view - plain buttons, no zooming");
+                ImGui.SameLine(0, 6 * Scale);
                 if(RoundIcon("stats", FontAwesomeIcon.ChartBar, round)) plugin.statsWindow.Toggle();
                 Tip("Your stats");
                 ImGui.SameLine(0, 6 * Scale);
@@ -232,19 +240,8 @@ public sealed partial class Plugin {
             {
                 var gap = 8 * Scale;
                 var top = ImGui.GetCursorScreenPos();
-                var tiles = new (string Id, FontAwesomeIcon Icon, string Label, bool Lit, Action Do, string Tip)[] {
-                    ("hold", FontAwesomeIcon.HandHoldingHeart, "Hold Hands", plugin.AnyHandHeld(), plugin.HoldCommand, "Your target's hand taken (within 5 m) - their hand again: let go. Nobody targeted: let go of everyone.  (/slappy hold)"),
-                    ("carry", FontAwesomeIcon.PeopleCarry, "Carry", plugin.carries.Count > 0, () => plugin.CarryCommand(), "Pick up your target (stand right by them) - a pair, who's asked first, or an NPC. Up to four at once.\nOn someone you carry: puts them down. Nobody targeted: the list of who you carry.  (/slappy carry)"),
-                    ("kiss", FontAwesomeIcon.Kiss, "Kiss Target", plugin.kissTimedOn != 0, plugin.KissTargetCommand, "A short kiss on your target, right by you - a pair is asked first, unless they always allow you.  (/slappy kiss target)"),
-                    ("hug", FontAwesomeIcon.Heart, "Hug", plugin.hugOn != 0, plugin.HugCommand, "Your arms round your target, from wherever you stand by them - again: let go.  (/slappy hug)"),
-                    ("leash", FontAwesomeIcon.Link, "Leash", plugin.leashLines.Count > 0 || plugin.leashCarry, () => plugin.LeashCommand(null), "Pick a leash and take it in your hands, then hold Ctrl or Alt and click someone close to clip it on.  (/slappy leash)"),
-                };
-                var fun = new (string Id, FontAwesomeIcon Icon, string Label, bool Lit, Action Do, string Tip)[] {
-                    ("fight", FontAwesomeIcon.FistRaised, "Fight", plugin.fightOn, () => plugin.FightCommand(string.Empty), "A fight with your target - or the fight's menu.  (/slappy fight)"),
-                    ("phone", FontAwesomeIcon.MobileAlt, "Phone", plugin.phoneUp, plugin.PhoneCommand, "A phone in your hand - selfies, the back camera, or watch yourself hold it. Very unfinished!  (/slappy phone)"),
-                    ("dangle", FontAwesomeIcon.Feather, "Dangle", (config.DangleParts & LooseAll) != 0, plugin.dangleWindow.Toggle, "Which of your limbs hang loose.  (/slappy dangle)"),
-                    ("balloon", BalloonIcon, "Balloon", plugin.leashLines.Exists(l => l.Balloon), plugin.BalloonButton, "Your target on a string, floating above your hand like a balloon - an NPC or a pair. Nobody targeted: the Balloons window.  (/slappy balloon)"),
-                };
+                var tiles = TogetherTiles();
+                var fun = FunTiles();
                 // (both unfolded: side by side, each as wide as its tiles; one: it across, the other a row of small buttons;
                 // folded: rows)
                 if(config.TogetherOpen && config.FunOpen && !narrow) {
@@ -452,13 +449,16 @@ public sealed partial class Plugin {
             // (the round buttons and the split link at the right)
             var round = 24 * Scale;
             var linkWidth = MathF.Max(ImGui.CalcTextSize("Discord").X, ImGui.CalcTextSize("Ko-Fi").X) + 22 * Scale;   // (as wide as the big header's)
-            var count = plugin.IsDev() ? 4 : 3;
+            var count = plugin.IsDev() ? 5 : 4;
             ImGui.SetCursorScreenPos(new Vector2(top.X + layout - linkWidth - count * (round + 5 * Scale), top.Y + (height - round) / 2));
             if(plugin.IsDev()) {
                 if(RoundIcon("dev", FontAwesomeIcon.Wrench, round)) plugin.devWindow.Toggle();
                 Tip("Dev tools");
                 ImGui.SameLine(0, 5 * Scale);
             }
+            if(RoundIcon("simple", FontAwesomeIcon.ListUl, round)) { config.ClassicMainWindow = false; changed = true; }
+            Tip("Simple view");
+            ImGui.SameLine(0, 5 * Scale);
             if(RoundIcon("stats", FontAwesomeIcon.ChartBar, round)) plugin.statsWindow.Toggle();
             Tip("Your stats");
             ImGui.SameLine(0, 5 * Scale);
