@@ -795,7 +795,7 @@ public sealed partial class Plugin {
                 // a light touch is fine; only really sinking in counts
                 return MathF.Max(0, radius - TorsoGap(p) - TouchAllowed);
             }
-            for(var k = 1; k <= 4; k++) sunk += Into(Vector3.Lerp(shoulder, elbow, 0.25f + k * 0.1875f), upperR);
+            for(var k = 0; k <= 4; k++) sunk += Into(Vector3.Lerp(shoulder, elbow, 0.25f + k * 0.1875f), upperR);   // (fork: from a quarter down, not 40%)
             for(var k = 0; k <= (wide ? 4 : 5); k++) sunk += Into(Vector3.Lerp(elbow, reached, k / 6f), foreR);
             return sunk;
         }
@@ -814,6 +814,6 @@ public sealed partial class Plugin {
 
     private static readonly float[] PoleTries = { 0, 10, -10, 20, -20, 30, -30, 45, -45, 60, -60, 75, -75 };   // never far from the elbow you set
     private static readonly float[] WidePoleTries = { 0, 15, -15, 30, -30, 45, -45, 60, -60, 75, -75, 90, -90 };
-    private const float ShoulderZone = 0.12f, TouchAllowed = 0.01f;
+    private const float ShoulderZone = 0.09f, TouchAllowed = 0.01f;   // (fork: 0.12 left the upper arm free to sink into the chest's side)
     private const float ArmRadius = 0.04f, ForearmRadius = 0.032f;   // model units
 }

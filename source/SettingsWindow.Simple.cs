@@ -43,7 +43,7 @@ public sealed partial class Plugin {
         private void DrawSimple() {
             var config = plugin.config;
             var changed = false;
-            zoom = 1f;
+            UiZoom = 1f;
             // (just switched from the classic layout, which sized the window itself: a sensible width, the height fitted below)
             if(drewClassic) { drewClassic = false; simpleContentHeight = -1f; ImGui.SetWindowSize(new Vector2(560 * S, ImGui.GetWindowSize().Y)); }
             var contentTop = ImGui.GetCursorPosY();
