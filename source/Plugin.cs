@@ -329,6 +329,8 @@ public sealed class Settings : IPluginConfiguration {
     public int ForkDefaults = 0;         // (this fork's own one-time default changes: 1 = HolesFit off; 2 = arms kept out of the body, natural arms)
     public bool NaturalArmsAll = true;   // (fork) every touch's arm posed inside a real arm's joint ranges (wrist, forearm roll, shoulder) - not just grips
     public bool PhantomShaft = true;     // (fork) a giver with no shaft bones gives with an unseen one: titjob, oral, the holes all still play
+    public bool IHavePussy;              // DPS, Pussy: counted as having a pussy (and no penis) whatever's read off the body - IHavePenis turned off with it
+    public bool IHavePenis;              // DPS, Penis: counted as having a penis whatever's read off the body (off: read off it, as ever)
     public bool PenisPhysicsOn;          // the shaft moves as the body does (hard a little, soft a lot)
     public float PenisStaysHard = 5f;           // ...after this long (minutes)
     public bool BallPhysics = true;             // ball physics: they swing and droop...
@@ -1220,8 +1222,9 @@ public sealed partial class Plugin : IDalamudPlugin {
             keysOff = !KeysAllowedNow();
             NoteCombos();
             KeepDevWindowsClosed();
-            // (the settings window closed while it waited for a key: not waiting any more - or no key of ours works)
-            if(CapturingKey != 0 && !settingsWindow.IsOpen) CapturingKey = 0;
+            // (every window with the keybinds in it closed while it waited for a key: not waiting any more - or no key of ours
+            // works. The options window (/slappy settings) and the introduction show them too, without the main window up)
+            if(CapturingKey != 0 && !settingsWindow.IsOpen && !optionsWindow.IsOpen && !introWindow.IsOpen) CapturingKey = 0;
             MoreArmExamples = config.MoreArmExamples;
             NaturalArm.Strictness = config.ArmRealism;   // (fork: the Arm realism slider)
         });
@@ -1338,6 +1341,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         Try(gposeHands.Clear);
         Try(ActorAnimsUnlisten);
         Try(ActorsRemoveAll);
+        Try(ClearDpsWatch);
         Try(dpsPose.Clear);
         Try(dpsPoseByIpc.Clear);
         Try(DropAllRemotes);
