@@ -2074,7 +2074,10 @@ public sealed partial class Plugin {
             cached.ForeBone == fore && cached.HandBone == hand && armBones &&
             MathF.Abs(Quaternion.Dot(cached.Fore, Turn(reference[fore]))) > 1 - 1e-6f && Vector3.DistanceSquared(cached.ForeOffset, ToVector(reference[hand].Translation)) < 1e-10f &&
             (cached.WristHelperBone < 0 || (cached.WristHelperBone < parents.Length && parents[cached.WristHelperBone] == fore)) &&
-            (cached.ElbowHelperBone < 0 || (cached.ElbowHelperBone < parents.Length && parents[cached.ElbowHelperBone] == fore)))) return cached;
+            (cached.ElbowHelperBone < 0 || (cached.ElbowHelperBone < parents.Length && parents[cached.ElbowHelperBone] == fore)))) {
+            if(cached != null) cached.Wrist = NaturalArm.Wrist(side);   // (fork: the Arm realism slider, live)
+            return cached;
+        }
         ArmRest? rest = null;
         var s = SideName[side];
         var entry = Array.FindIndex(JointLimitTable, e => e.Bone == $"j_ude_a_{s}");

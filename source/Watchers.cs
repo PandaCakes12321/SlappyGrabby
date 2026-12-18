@@ -146,7 +146,11 @@ public sealed partial class Plugin {
         var down = config.LetGoKey != 0 && CapturingKey == 0 && ComboDown(config.LetGoKey);
         var pressed = down && !letGoWas;
         letGoWas = down;
-        if(pressed) LetGoOfEverything("let go key");
+        if(!pressed) return;
+        // (fork: asked first - a stray key press doesn't end everything. Pressed again while asking: as OK)
+        if(config.ConfirmLetGo && !letGoAsking) { letGoAsking = true; letGoAskedFrame = Dalamud.Bindings.ImGui.ImGui.GetFrameCount(); return; }
+        letGoAsking = false;
+        LetGoOfEverything("let go key");
     }
 
     /// <summary>Every hand lets go, nobody led, no walking with anyone - and pairs are told (their hands on you let go,

@@ -438,7 +438,9 @@ public sealed class Settings : IPluginConfiguration {
     public bool SyncEnabled = true;
     public string SyncServer = string.Empty;    // empty: the default server
     public string DevKey = string.Empty;
-    public string OwnerKey = string.Empty;      // (fork) the fork owner's key - /slappy owner <word>: upstream build alerts (UpstreamWatch.cs)
+    public float ArmRealism = 0.8f;             // (fork) how strictly the wrist keeps to a real one's twist and bend: 0 the original's, 1 a real arm's
+    public bool ConfirmLetGo = true;            // (fork) the let go of all key asks first (a small OK / Cancel popup)
+    public string OwnerKey = string.Empty;     // (fork) the fork owner's key - /slappy owner <word>: upstream build alerts (UpstreamWatch.cs)
     public int UpstreamSeen = 0;                // (fork) the newest upstream build already announced
     public bool AutoPair = true;
     public System.Collections.Generic.List<AutoPairPref> AutoPairPrefs = new();   // (per auto pair: paused, no hand holding / leash requests)                       // auto-pair with people another sync plugin syncs you with (AutoPair.cs)        // (the dev's tools: unlocked by the dev key - /slappy devkey)
@@ -1211,7 +1213,9 @@ public sealed partial class Plugin : IDalamudPlugin {
             // (the settings window closed while it waited for a key: not waiting any more - or no key of ours works)
             if(CapturingKey != 0 && !settingsWindow.IsOpen) CapturingKey = 0;
             MoreArmExamples = config.MoreArmExamples;
+            NaturalArm.Strictness = config.ArmRealism;   // (fork: the Arm realism slider)
         });
+        Step("let go confirm", DrawLetGoConfirm);   // (fork)
         Step("server info bar", UpdateServerInfoBar);
         Step("toys", UpdateToys, StopToys);   // (on or off: toys off with the plugin)
         // (the plugin turned off: everything lets go, the pairs told - then sync disconnects and nothing more runs)

@@ -277,10 +277,32 @@ public sealed partial class Plugin {
             changed |= ImGui.Checkbox("Turn toward what you're grabbing##grabtwist", ref config.GrabTwist);
             changed |= ImGui.Checkbox("Keep arms out of your body##avoidbody", ref config.AvoidBody);
             if(ImGui.IsItemHovered()) ImGui.SetTooltip("The elbow goes round your body instead of the arm sinking into it\n(a hand on your belly: the arm stays off your chest and side).");
+            if(config.AvoidBody) {
+                ImGui.Indent();
+                ImGui.SetNextItemWidth(180 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
+                var clear = config.ArmClearance * 100f;
+                if(ImGui.SliderFloat("Arm clearance##armclear", ref clear, 30f, 250f, "%.0f%%")) { config.ArmClearance = clear / 100f; changed = true; }
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("How thick your arm counts as when keeping it off your body.\nHigher: less clipping, the elbow kept further out. Lower: the arm lies closer in.\n100% = about 8 cm upper arm, 6.5 cm forearm. Thick or muscly body mods: try 130-160%.");
+                ImGui.SameLine();
+                if(ImGui.SmallButton("Reset##armclearreset")) { config.ArmClearance = 1f; changed = true; }
+                ImGui.Unindent();
+            }
             changed |= ImGui.Checkbox("Natural arm limits##naturalarms", ref config.NaturalArmsAll);
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("The arm only bends and twists as far as a real one does - the wrist, the forearm's roll, the shoulder.\nThe elbow swings round to where the hand can be turned right, instead of wringing the arm round.");
+            if(config.NaturalArmsAll) {
+                ImGui.Indent();
+                ImGui.SetNextItemWidth(180 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
+                var real = config.ArmRealism * 100f;
+                if(ImGui.SliderFloat("Arm realism##armreal", ref real, 0f, 100f, "%.0f%%")) { config.ArmRealism = real / 100f; changed = true; }
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("How strictly the wrist keeps to a real one.\n0% = loose (the original: the hand can wring nearly half a turn).\n100% = a real wrist (barely twists, the forearm does the turning; the hand may stop a little short).\nDefault 80%.");
+                ImGui.SameLine();
+                if(ImGui.SmallButton("Reset##armrealreset")) { config.ArmRealism = 0.8f; changed = true; }
+                ImGui.Unindent();
+            }
             changed |= ImGui.Checkbox("Phantom penis##phantomshaft", ref config.PhantomShaft);
             if(ImGui.IsItemHovered()) ImGui.SetTooltip("DPS spots that need a penis (pussy, anus, titjob, a blowjob) work even when the giver's body has none:\nan unseen one is assumed where it would be, and everything else plays as usual.\nPairs see it only if they use this version too.");
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("The arm only bends and twists as far as a real one does - the wrist, the forearm's roll, the shoulder.\nThe elbow swings round to where the hand can be turned right, instead of wringing the arm round.");
+            changed |= ImGui.Checkbox("Ask before \"Let go of all\"##confirmletgo", ref config.ConfirmLetGo);
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("The let go of all key shows a small OK / Cancel bar first, so a stray key press doesn't end everything.\nPress the key again or click OK to let go. The STOP ALL button and /slappy stop never ask.");
             changed |= ImGui.Checkbox("Ignore my hair##hairoff", ref config.HairOff);
             ImGui.TextDisabled("No one can grab or pull your hair - hands go to the head under it.");
             return changed;

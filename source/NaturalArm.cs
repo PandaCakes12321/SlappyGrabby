@@ -54,9 +54,18 @@ internal struct ArmPose {
 
 internal static class NaturalArm {
     // degrees from the rest turn, the right arm's (Instant Edit's table); the left's mirrored
-    // (fork: the wrist's own twist cut from +-95 to +-35 - a real wrist hardly twists, the forearm does; with the forearm's
-    // roll that's about -80..105 in all, near a real arm's, instead of a hand wrung most of a half turn)
-    private static readonly JointLimit WristRight = new(new(-35, 35), new(-80, 80), new(-75, 70));
+    // (fork: how strict the wrist is, 0 to 1 - the "Arm realism" slider. 0: the original's loose wrist (twist +-95, bend
+    // +-90); 1: a real one's (twist +-20 - a real wrist hardly twists, the forearm does - bend +-70). 0.8, the default:
+    // twist +-35, bend about +-74)
+    internal static float Strictness = 0.8f;
+    private static JointLimit WristRight {
+        get {
+            var s = Math.Clamp(Strictness, 0f, 1f);
+            float Lerp(float loose, float real) => loose + (real - loose) * s;
+            var twist = Lerp(95, 20);
+            return new(new(-twist, twist), new(-Lerp(90, 70), Lerp(90, 70)), new(-Lerp(85, 70), Lerp(80, 65)));
+        }
+    }
     private static readonly JointRange ForeTwistRight = new(-45, 70);
 
     public static JointLimit Wrist(int side) => side == 0 ? WristRight.Mirrored : WristRight;
