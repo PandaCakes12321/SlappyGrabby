@@ -438,6 +438,8 @@ public sealed class Settings : IPluginConfiguration {
     public bool SyncEnabled = true;
     public string SyncServer = string.Empty;    // empty: the default server
     public string DevKey = string.Empty;
+    public string OwnerKey = string.Empty;      // (fork) the fork owner's key - /slappy owner <word>: upstream build alerts (UpstreamWatch.cs)
+    public int UpstreamSeen = 0;                // (fork) the newest upstream build already announced
     public bool AutoPair = true;
     public System.Collections.Generic.List<AutoPairPref> AutoPairPrefs = new();   // (per auto pair: paused, no hand holding / leash requests)                       // auto-pair with people another sync plugin syncs you with (AutoPair.cs)        // (the dev's tools: unlocked by the dev key - /slappy devkey)
     // the sync code is per character: these two are the character logged in now's (SyncOwner's) - the others' are kept
@@ -1016,6 +1018,7 @@ public sealed partial class Plugin : IDalamudPlugin {
                     else if(arg.Equals("soft", StringComparison.OrdinalIgnoreCase)) { PenisGoSoft(); Chat.Print("[Slappy & Grabby] soft - touching it (or /slappy hard) firms it up"); }
                     else { PenisGoHard(); Chat.Print("[Slappy & Grabby] hard"); }
                 }
+                else if(arg.Equals("owner", StringComparison.OrdinalIgnoreCase) || arg.StartsWith("owner ", StringComparison.OrdinalIgnoreCase)) OwnerCommand(arg.Length > 5 ? arg[6..] : string.Empty);
                 else if(arg.Equals("clean me", StringComparison.OrdinalIgnoreCase)) {
                     CleanSelfCum();
                     Chat.Print("[Slappy & Grabby] cleaned you up - /slappy clean for everything around");

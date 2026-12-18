@@ -60,6 +60,7 @@ public sealed partial class Plugin {
         FightKeysTick();      // (a fight's keys: read, and kept from the game, before it reads them)
         ComboKeysTick();      // (a key combo held: its key kept from the game - KeyCombos.cs)
         CheckBoneUpdatesPerFrame();
+        UpstreamWatchTick();  // (fork: the owner's copy only - upstream build alerts)
         try {
             if(!config.AutoPair || sync == null || (DateTime.UtcNow - autoQueriedAt).TotalSeconds < 2) return;
             autoQueriedAt = DateTime.UtcNow;
