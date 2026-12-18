@@ -46,6 +46,9 @@ public sealed partial class Plugin {
         return false;
     }
 
+    /// <summary>Your own hand on you now - fingering or stroking: your climax is built up to.</summary>
+    internal bool OnYourself() => FingeringYourself() || StrokingYourself() || GrabbedTitsNow(SelfActor()?.Address ?? 0);
+
     internal bool SoloSeqStart() {
         if(SelfLalafell || SelfActor() == null || SoloSeqOn || ClimaxOn || ReceiverClimaxOn || SequenceOn || Client.IsGPosing) return false;
         soloMine = new SoloRun { At = clock.Elapsed.TotalSeconds };
@@ -106,12 +109,15 @@ public sealed partial class Plugin {
         if(SoloSeqOn) {
             var t = now - soloMine.At;
             // (the hand taken away before you came - or the plugin off: over)
-            if(me == 0 || !config.Enabled || (!soloMineCame && t > 0.5 && !FingeringYourself())) SoloSeqStop();
+            if(me == 0 || !config.Enabled || (!soloMineCame && t > 0.5 && !OnYourself())) SoloSeqStop();
             else {
                 if(!soloMineCame && t >= SoloBuild) {
                     soloMineCame = true;
-                    ReceiverClimaxStart();
-                    if(MeHasPenis) ClimaxStart();   // (a shaft too - fingering your butthole: it shoots)
+                    // (fingered - or no shaft: your body comes; a shaft stroked or with your fingers in you: it shoots)
+                    // (your breasts played with, nothing else: your body comes - and the milk, if it's on)
+                    var shaftWorked = StrokingYourself() || FingeringYourself();
+                    if(FingeringYourself() || !MeHasPenis || !shaftWorked) ReceiverClimaxStart();
+                    if(MeHasPenis && shaftWorked) ClimaxStart();
                     CountClimax();
                 }
                 SoloMood(me, soloMine, t, now);

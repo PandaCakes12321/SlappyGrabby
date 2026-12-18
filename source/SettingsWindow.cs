@@ -517,7 +517,7 @@ public sealed partial class Plugin {
                     if(over >= 0 && ImGui.IsWindowHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)) ImGui.SetTooltip(over == 0 ? "Left hand" : "Right hand");
                     continue;
                 }
-                var lit = bottom ? plugin.ReceivingIn(which) : plugin.GivingIn(which);
+                var lit = (bottom ? plugin.ReceivingIn(which) : plugin.GivingIn(which)) || (which == DpsTits && plugin.GrabbingTits);
                 var spot = Array.Find(CompactSpots, s => s.Which == which);
                 if(names ? TextTile($"{key}{which}", DpsShortSpots[which], w, round, lit, wordLit) : RoundTile($"dps{key}{which}", null, spot.Letter, round, lit, Amber, AmberLit))
                     DpsSpotClicked(which, bottom);
@@ -609,7 +609,7 @@ public sealed partial class Plugin {
 
         /// <summary>A spot's tile clicked: the mouth and hands ask which part first - the rest start at once.</summary>
         private void DpsSpotClicked(int which, bool bottom) {
-            if(which != 2 && !DpsHand(which)) { plugin.DpsCommand(which, bottom); return; }
+            if(which != 2 && !DpsHand(which) && which != DpsTits) { plugin.DpsCommand(which, bottom); return; }
             partPickWhich = which;
             partPickBottom = bottom;
             partPickOpen = true;
@@ -620,6 +620,16 @@ public sealed partial class Plugin {
             if(partPickOpen) { ImGui.OpenPopup("##dpspart"); partPickOpen = false; }
             if(!ImGui.BeginPopup("##dpspart")) return;
             var which = partPickWhich;
+            // (the breasts: your hands on them - or a titjob)
+            if(which == DpsTits) {
+                ImGui.TextDisabled("Tits");
+                var titjob = partPickBottom ? plugin.ReceivingIn(DpsTits) : plugin.GivingIn(DpsTits);
+                if(ImGui.Selectable("Grab Tits##titsgrab", plugin.GrabbingTits)) { plugin.ToggleGrabTits(); ImGui.CloseCurrentPopup(); }
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip(plugin.GrabbingTits ? "Let go." : "Both your hands on your target's breasts - nobody targeted: your own -\nsqueezing, rolling, pulling and lifting them.");
+                if(ImGui.Selectable("Titjob##titsjob", titjob)) { plugin.DpsCommand(DpsTits, partPickBottom); ImGui.CloseCurrentPopup(); }
+                ImGui.EndPopup();
+                return;
+            }
             var going = plugin.DpsAnalGoing(which, partPickBottom);
             if(DpsHand(which)) { HandPartPicker(which, partPickBottom, going); ImGui.EndPopup(); return; }
             var front = plugin.DpsFrontWord(which, partPickBottom);
@@ -1076,6 +1086,7 @@ public sealed partial class Plugin {
                     changed |= KeyRow(19, "Climax", ref config.ClimaxKey, true, false, ref none, "As the climax heart: in a DPS, the climax for everyone in it with you - otherwise you come.  (/slappy dps climax)");
                     changed |= KeyRow(20, "Cum", ref config.CumKey, true, false, ref none, "As the heart's Cum: just you come.  (/slappy cum)");
                     changed |= KeyRow(21, "Aimed cum", ref config.CumAimKey, true, false, ref none, "As the heart's Aimed cum: then click where it goes.  (/slappy cum aim)");
+                    changed |= KeyRow(22, "Milk", ref config.MilkKey, true, false, ref none, "Hold it with a hand on a breast - yours or someone else's: it's squeezed and milk comes out of it, for as long as you hold.\nOnly the breasts held, and only if their owner has milk on (Liquids).");
                 ImGui.EndTable();
             }
             if(Group("Phone", "##keysphone")) {
@@ -1179,6 +1190,7 @@ public sealed partial class Plugin {
             else if(which == 19) config.ClimaxKey = combo;
             else if(which == 20) config.CumKey = combo;
             else if(which == 21) config.CumAimKey = combo;
+            else if(which == 22) config.MilkKey = combo;
             else config.Key = combo;
             plugin.Save();
         }
@@ -1193,6 +1205,7 @@ public sealed partial class Plugin {
 
         private readonly Dictionary<int, (string[] Names, int Current, Action<int> Set)> rowPicks = new();
         private readonly Dictionary<int, Action> rowCogs = new();
+        private readonly Dictionary<int, (string[] Names, int Current, Action<int> Set)> rowModes = new();   // (a row's modes: where the depth goes - Grab Tits)
         private static string[] CarryOrderNames => carryOrderNames ??= Array.ConvertAll(CarryData.Order, k => CarryData.Names[k]);
         private static string[]? carryOrderNames;
         private static readonly string[] DpsWindowSpots = { "Pussy", "Anus", "Oral", "Left hand", "Right hand", "Titjob" };
@@ -1406,6 +1419,12 @@ public sealed partial class Plugin {
             // (GPose: the other things posed there - one carried, a leash, a balloon: ended here too)
             rowPicks.Clear();
             rowCogs.Clear();
+            rowModes.Clear();
+            // (Grab Tits: your hands on them - what they do, picked where the depth would be)
+            if(plugin.GrabbingTits) {
+                rowModes[rows.Count] = (Plugin.GrabTitsModeNames, plugin.config.GrabTitsMode, to => { plugin.SetGrabTitsMode(to); });
+                rows.Add((plugin.GrabTitsWho, Amber, -1, null, null, null, () => plugin.ToggleGrabTits(), null, "Grab Tits"));
+            }
             if(Client.IsGPosing) {
                 foreach(var carry in plugin.sceneCarries.ToArray()) {
                     var (c, d, sc) = (carry.Carrier, carry.One.Target, carry);
@@ -1542,7 +1561,36 @@ public sealed partial class Plugin {
                 Tip("End this one");
                 // (how deep - a bar and the centimetres - or how fast)
                 var metricRight = closeAt.X - 12 * Scale;
-                if(slide is { } sliding && metricRight - x > 44 * Scale) {
+                if(rowModes.TryGetValue(i, out var modes) && metricRight - x > 44 * Scale) {
+                    // (its modes: picked right here)
+                    var comboWidth = 0f;
+                    foreach(var name in modes.Names) comboWidth = MathF.Max(comboWidth, ImGui.CalcTextSize(name).X);
+                    comboWidth = MathF.Min(comboWidth + ImGui.GetFrameHeight() + 28 * Scale, metricRight - x);
+                    ImGui.SetCursorScreenPos(new Vector2(metricRight - comboWidth, at.Y + (height - ImGui.GetFrameHeight()) / 2));
+                    DpsComboStyle(true);
+                    ImGui.SetNextItemWidth(comboWidth);
+                    var current = modes.Current;
+                    if(ImGui.Combo($"##dpsnowmode{i}", ref current, modes.Names, modes.Names.Length) && current != modes.Current) modes.Set(current);
+                    DpsComboStyle(false);
+                    Tip("What the hands do - Cycle: each in turn");
+                    // (how fast: in the room left of the modes)
+                    var speedRight = metricRight - comboWidth - 8 * Scale;
+                    if(speedRight - x > 40 * Scale) {
+                        var speedWidth = MathF.Min(speedRight - x, 170 * Scale);
+                        ImGui.SetCursorScreenPos(new Vector2(speedRight - speedWidth, at.Y + (height - ImGui.GetFrameHeight()) / 2));
+                        ImGui.SetNextItemWidth(speedWidth);
+                        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, ImGui.GetFrameHeight() / 2);
+                        ImGui.PushStyleVar(ImGuiStyleVar.GrabRounding, ImGui.GetFrameHeight() / 2);
+                        var speed = Math.Clamp(plugin.config.GrabTitsSpeed, 0.25f, 3f) * 100f;
+                        var speedFormat = ImGui.CalcTextSize("Speed 300%").X + 14 * Scale <= speedWidth ? "Speed %.0f%%" : "%.0f%%";
+                        if(ImGui.SliderFloat($"##dpsnowspeed{i}", ref speed, 25f, 300f, speedFormat)) plugin.config.GrabTitsSpeed = Math.Clamp(speed / 100f, 0.25f, 3f);
+                        if(ImGui.IsItemDeactivatedAfterEdit()) plugin.Save();
+                        if(ImGui.IsItemHovered() && ImGui.GetIO().MouseWheel != 0) { plugin.config.GrabTitsSpeed = Math.Clamp(MathF.Round((speed + ImGui.GetIO().MouseWheel * 5f) / 5f) * 5f / 100f, 0.25f, 3f); plugin.Save(); }
+                        if(ImGui.IsItemClicked(ImGuiMouseButton.Right)) { plugin.config.GrabTitsSpeed = 1f; plugin.Save(); }
+                        ImGui.PopStyleVar(2);
+                        Tip("How fast the hands go - right-click: back to 100%");
+                    }
+                } else if(slide is { } sliding && metricRight - x > 44 * Scale) {
                     // (its speed, set right here - by you or the one it's with: both see it)
                     var right = metricRight;
                     var sliderLeft = x;
@@ -1626,11 +1674,11 @@ public sealed partial class Plugin {
                 Tip("Lined up on your partner before it starts - SimpleHeels moves you; animations synced with them.");
                 if(rows.Count > 0) {
                     // (Stop all: between the switch and Auto align - only while something's going on)
-                    var stopSize = new Vector2(ImGui.CalcTextSize("Stop all").X + 20 * Scale, ImGui.GetTextLineHeight() + 4 * Scale);
+                    var stopSize = new Vector2(ImGui.CalcTextSize("STOP").X + 14 * Scale, ImGui.GetTextLineHeight() + 4 * Scale);
                     var alignWidth = ImGui.CalcTextSize("Auto align").X + 8 * Scale + 36 * Scale;
-                    var stopX = MathF.Max(segAt.X + segmentWidth + 8 * Scale, left + inner - alignWidth - 14 * Scale - stopSize.X);
+                    var stopX = MathF.Max(segAt.X + segmentWidth + 8 * Scale, left + inner - alignWidth - 22 * Scale - stopSize.X);
                     ImGui.SetCursorScreenPos(new Vector2(stopX, segAt.Y + (segment.Y - stopSize.Y) / 2));
-                    if(DpsPill("dpsstopall", "Stop all", stopSize, Stop)) { plugin.DpsStopAll(); plugin.dpsPropOn = false; }
+                    if(DpsPill("dpsstopall", "STOP", stopSize, Stop)) { plugin.DpsStopAll(); plugin.dpsPropOn = false; }
                     Tip("Ends every one going on with you - yours, and anyone's");
                 }
                 ImGui.SetCursorScreenPos(afterSwitch);
