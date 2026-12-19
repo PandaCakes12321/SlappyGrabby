@@ -1040,7 +1040,33 @@ public sealed partial class Plugin {
                 var key = ((nint)partial, index);
                 leashFaceWritten[key] = leashFaceWritten.TryGetValue(key, out var was) && was.Valid
                     ? new Written { Valid = true, Base = was.Base, Result = *bone } : new Written { Valid = false };
+                // (fork) the bones under the eye turned with it, about its centre: the eyeball you see hangs on those
+                // (j_f_eyeprm_02, j_f_eyepuru) - the eye bone alone turned, nothing visible moved
+                TurnEyeChildren(partial, index, eyeAt, turn);
             }
+        }
+    }
+
+    /// <summary>(fork) Every bone under <paramref name="eye"/> turned by <paramref name="turn"/> about <paramref name="pivot"/> (model space).</summary>
+    private unsafe void TurnEyeChildren(hkaPose* pose, int eye, Vector3 pivot, Quaternion turn) {
+        var parents = pose->Skeleton->ParentIndices;
+        var count = Math.Min(parents.Length, pose->Skeleton->Bones.Length);
+        var under = new bool[count];
+        if(eye < 0 || eye >= count) return;
+        under[eye] = true;
+        for(var i = eye + 1; i < count; i++) {
+            var parent = parents[i];
+            if(parent < 0 || parent >= count || !under[parent]) continue;
+            under[i] = true;
+            var child = BoneAt(pose, i, hkaPose.PropagateOrNot.DontPropagate);
+            if(child == null) continue;
+            var t = pivot + Vector3.Transform(ToVector(child->Translation) - pivot, turn);
+            var r = Quaternion.Normalize(turn * new Quaternion(child->Rotation.X, child->Rotation.Y, child->Rotation.Z, child->Rotation.W));
+            child->Translation.X = t.X; child->Translation.Y = t.Y; child->Translation.Z = t.Z;
+            child->Rotation.X = r.X; child->Rotation.Y = r.Y; child->Rotation.Z = r.Z; child->Rotation.W = r.W;
+            var key = ((nint)pose, i);
+            leashFaceWritten[key] = leashFaceWritten.TryGetValue(key, out var was) && was.Valid
+                ? new Written { Valid = true, Base = was.Base, Result = *child } : new Written { Valid = false };
         }
     }
 
