@@ -323,7 +323,8 @@ public sealed partial class Plugin {
         // (being lined up: pressed again - stopped)
         if(lineUp != null) { CancelLineUp(); return; }
         if(!config.DpsOn) { config.DpsOn = true; Save(); }   // (used: on)
-        if(NoFollowHere || Client.IsGPosing) { Say("[Slappy & Grabby] not in a duty, PvP or GPose."); return; }
+        if(Client.IsGPosing) { DpsCommandGpose(which, bottom); return; }
+        if(NoFollowHere) { Say("[Slappy & Grabby] not in a duty or PvP."); return; }
         if(SelfLalafell) return;
         // (a hand: on yourself too - nobody targeted, or yourself)
         if(DpsHand(which) && (Targets.Target == null || Targets.Target.Address == self.Address)) {
@@ -358,6 +359,25 @@ public sealed partial class Plugin {
         // (you're lined up with them first - SimpleHeels moves you: the shaft's bone on the spot's - then it starts)
         lineUpAnal = dpsAnalNext;
         LineUpThenDps(who, ident, which, bottom);
+    }
+
+    /// <summary>(GPose) The same commands there: your GPose self and the actor targeted, as GPose's own DPS (auto align
+    /// putting the one that can be moved there) - pressed again, it stops. A hand with nobody else targeted: on yourself.</summary>
+    private void DpsCommandGpose(int which, bool bottom) {
+        if(GposeSelfCopy() is not { } me) { Say("[Slappy & Grabby] your GPose self isn't there."); return; }
+        var target = Targets.GPoseTarget is { } t && t.ObjectIndex >= 200 && t.Address != me.Address ? t.Address : 0;
+        if(target == 0 && !DpsHand(which)) { Say("[Slappy & Grabby] target who first (in GPose)."); return; }
+        var other = target == 0 ? me.Address : target;
+        var giver = bottom ? other : me.Address;
+        var receiver = bottom ? me.Address : other;
+        if(dpsPose.Any(p => p.Giver == giver && p.Receiver == receiver && p.Hole == which)) {
+            dpsPose.RemoveAll(p => p.Giver == giver && p.Receiver == receiver && p.Hole == which);
+            Say("[Slappy & Grabby] DPS stopped.");
+            return;
+        }
+        DpsPoseAdd(giver, receiver, which);
+        Say($"[Slappy & Grabby] DPS (GPose): {ShownNameOf(giver)} into {ShownNameOf(receiver)}'s {DpsNames[which]}. Pressed again, it stops.");
+        if(config.DpsAutoOpen) dpsWindow.IsOpen = true;
     }
 
     /// <summary>One of yours (a top) that takes your shaft - not a mouth licking your pussy or anus, nor a hand fingering them.</summary>
