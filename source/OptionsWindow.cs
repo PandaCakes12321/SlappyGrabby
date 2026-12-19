@@ -163,6 +163,12 @@ public sealed partial class Plugin {
                 changed |= plugin.ResetIconMine("PovHeadSize");
                 ImGui.Unindent();
             }
+            ImGui.Spacing();
+            ImGui.TextDisabled("Lively eyes (testing) - needs the LivelyEyes plugin to send yours");
+            changed |= ImGui.Checkbox("Pairs see my eyes and head follow people", ref config.ShareGaze);
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("With LivelyEyes running, your pairs (on this testing version) see your eyes and head follow who you watch,\nand your eyes' small idle movements. Pairs on other Slappy versions see nothing different.");
+            changed |= ImGui.Checkbox("Show my pairs' lively eyes", ref config.ShowPairGaze);
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Pairs who run LivelyEyes: their eyes and head move as theirs do, on your screen.");
             return changed;
         }
 

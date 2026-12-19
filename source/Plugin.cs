@@ -435,6 +435,8 @@ public sealed class Settings : IPluginConfiguration {
     public int GrabTitsMode;
     public float GrabTitsSpeed = 1f;            // Grab Tits: how fast the hands go (1: as it comes)                    // Grab Tits (the DPS window's row): 0 cycle, 1 squeeze, 2 rotate, 3 pull, 4 bounce
     public bool PovHead;                        // POV (General tab): your head shrunk and moved down in first person - only on your screen
+    public bool ShareGaze = true;               // (fork, testing) LivelyEyes running: pairs see your eyes and head follow who you watch
+    public bool ShowPairGaze = true;            // (fork, testing) pairs' eyes and head as their LivelyEyes moves them
     public float PovHeadSink = 15f;             // ...moved down this far (cm)
     public float PovHeadSize = 1f;              // ...shrunk to this (% of its size)
     public bool SoundLeash = true, SoundSlaps = true, SoundKiss = true, SoundDps = true;   // leash / chain, slaps, kisses, DPS (moans, impacts, sucks, gags)
@@ -1390,6 +1392,7 @@ public sealed partial class Plugin : IDalamudPlugin {
             HeadTrace("carry");
             using(Time("kiss")) ApplyKiss();
             using(Time("pet")) ApplyPet();
+            using(Time("pair gaze")) ApplyPairGazes();
             LegTrace("kiss");
             HeadTrace("pet");
             using(Time("dangle")) ApplyDangle(false);

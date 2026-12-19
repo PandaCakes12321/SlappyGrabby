@@ -1001,12 +1001,15 @@ public sealed partial class Plugin {
 
     /// <summary>Each eyeball (the face's own skeleton - its bones in the body's model space) turned to look at
     /// <paramref name="at"/> (model space), as far as eyes go from where the head faces.</summary>
-    private unsafe void LookEyesAt(nint actor, Vector3 at, float weight, PhonePose held) {
+    private void LookEyesAt(nint actor, Vector3 at, float weight, PhonePose held) => LookEyesAtMost(actor, at, weight, held.EyesMost);
+
+    /// <summary>As <see cref="LookEyesAt"/>, at most <paramref name="mostDegrees"/> from where the eyes look now.</summary>
+    private unsafe void LookEyesAtMost(nint actor, Vector3 at, float weight, float mostDegrees) {
         var draw = ((GameCharacter*)actor)->GameObject.DrawObject;
         if(draw == null || draw->Object.GetObjectType() != FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType.CharacterBase) return;
         var skeleton = ((FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CharacterBase*)draw)->Skeleton;
         if(skeleton == null || skeleton->PartialSkeletons == null) return;
-        var most = Math.Clamp(held.EyesMost, 0, 45) * MathF.PI / 180;
+        var most = Math.Clamp(mostDegrees, 0, 45) * MathF.PI / 180;
         for(var p = 1; p < skeleton->PartialSkeletonCount; p++) {
             var partial = skeleton->PartialSkeletons[p].GetHavokPose(0);
             if(partial == null || partial->Skeleton == null || partial->ModelInSync == 0) continue;

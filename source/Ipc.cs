@@ -19,6 +19,7 @@ public sealed partial class Plugin {
     private ICallGateProvider<int, int, int, bool>? ipcDpsPoseAdd;
     private ICallGateProvider<int, int, int, bool>? ipcDpsPoseRemove;
     private ICallGateProvider<object>? ipcDpsPoseClear;
+    private ICallGateProvider<uint, float, float, object>? ipcGazeSet;   // (fork, testing: from LivelyEyes)
 
     private void StartIpc() {
         // (it failing: the plugin still loads - only the other plugin can't reach it)
@@ -43,6 +44,9 @@ public sealed partial class Plugin {
         ipcDpsPoseRemove.RegisterFunc((giver, receiver, spot) => IpcTry("remove", () => IpcDpsPoseRemove(giver, receiver, spot), false));
         ipcDpsPoseClear = Interface.GetIpcProvider<object>("GrabbySlappy.Dps.Pose.Clear");
         ipcDpsPoseClear.RegisterAction(() => IpcTry("clear", () => { dpsPose.Clear(); DpsPoseByIpcPrune(); }));
+        // (fork, testing) LivelyEyes: who your eyes are on (entity id, 0 nobody) and your head's turn (side, up - degrees)
+        ipcGazeSet = Interface.GetIpcProvider<uint, float, float, object>("GrabbySlappy.Gaze.Set");
+        ipcGazeSet.RegisterAction((target, side, up) => IpcTry("gaze", () => SetGaze(target, side, up)));
     }
 
     private void StopIpc() {
@@ -56,6 +60,7 @@ public sealed partial class Plugin {
         Off(() => ipcDpsPoseAdd?.UnregisterFunc());
         Off(() => ipcDpsPoseRemove?.UnregisterFunc());
         Off(() => ipcDpsPoseClear?.UnregisterAction());
+        Off(() => ipcGazeSet?.UnregisterAction());
     }
 
     /// <summary>An IPC call's body: what goes wrong logged, the safe answer given instead.</summary>
