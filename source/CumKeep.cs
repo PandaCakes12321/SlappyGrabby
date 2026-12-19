@@ -479,6 +479,7 @@ public sealed partial class Plugin {
                 foreach(var s in cumStrands) if(s.On && Array.Exists(s.P, x => x.State == 2 && x.Actor == whom)) s.On = false;
             }
         }
+        WipeByHands(self.Address);   // (a grab on your own body: wiped off where the palm goes - CumWipe.cs)
         if(keptGroups.Count == 0) {
             if(keptOwnersWanted.Length > 0) keptOwnersWanted = Array.Empty<uint>();
             keptMade = 0;
