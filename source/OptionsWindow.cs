@@ -820,6 +820,9 @@ public sealed partial class Plugin {
             if(ImGui.Checkbox("Eyes react to cum inside them##cum", ref config.CumEyeClose)) changed = true;
             if(ImGui.IsItemHovered()) ImGui.SetTooltip("Landing on or by an eye shuts that eye.");
             changed |= plugin.ResetIcon("CumEyeClose");
+            if(ImGui.Checkbox("Wipe off with your hand##cum", ref config.CumWipeByHand)) changed = true;
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Grab your own body and move the hand over it: it's wiped off wherever the palm goes. Pairs on this version see it wiped too.");
+            changed |= plugin.ResetIcon("CumWipeByHand");
             ImGui.SameLine();
             ImGui.BeginDisabled(plugin.KeptCount == 0);
             if(ImGui.Button("Clean up##cum")) plugin.CleanUpCum();

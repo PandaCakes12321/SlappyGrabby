@@ -276,6 +276,7 @@ public sealed class Settings : IPluginConfiguration {
     public float CumDistanceMin = 0.30f, CumDistanceMax = 1.0f;   // (...each throb somewhere between these)
     public bool HasPenis;                        // (the climax: taking it and coming, you shoot too)
     public bool CumEyeClose = true;
+    public bool CumWipeByHand = true;            // (a grab on your own body wipes the cum off where the palm goes - CumWipe.cs)
     public static readonly System.Numerics.Vector3 DefaultPenisTip = new(0.048520677f, -0.009503146f, 0.00013727626f);   // (the erect tip, against iv_ochinko_f)
     public int PenisDefaults = 0;               // (the soft penis's new defaults put on once: 1)
     public int CumDefaults = 0;                  // (the new cum defaults put on once: 1)
