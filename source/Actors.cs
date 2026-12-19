@@ -839,7 +839,7 @@ public sealed partial class Plugin {
         var picked = ActorPicked();
         var said = picked?.Note is { Length: > 0 } note ? note : actorSaid;
         // (as tall as what's in it: the title, the spawn row, each actor, what's said, the buttons, the two dropdowns)
-        var rows = 2 + actors.Count + (said.Length > 0 ? 2 : 0) + (picked != null ? 2 + (picked is { Look.FromYou: true } ? 1 : 0) + (actorOffsetOpen ? 5 : 0) : 0) +
+        var rows = 2 + (Client.IsGPosing ? DpsPoseActors().Count : actors.Count) + (said.Length > 0 ? 2 : 0) + (picked != null ? 2 + (picked is { Look.FromYou: true } ? 1 : 0) + (actorOffsetOpen ? 5 : 0) : 0) +
             (picked != null && !Client.IsGPosing ? 1 + (actorSceneOpen ? 5 + dpsPose.Count : 0) : 0);
         var height = pad + row * rows + gap * (rows - 1) + pad;
         var tab = 16f * scale;
@@ -908,7 +908,7 @@ public sealed partial class Plugin {
                 var yourself = GposeSelfCopy();
                 foreach(var (address, name) in DpsPoseActors()) {
                     var ours = ActorOfMine(address);
-                    if(ours == null) continue;   // (your own actors only - anyone else there is still in the giver / receiver lists)
+                    // (everyone in GPose - yours, and anyone else there: pose as whoever)
                     ImGui.SetCursorPosX(x);
                     var chosen = address == posedAs;
                     if(chosen) ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.6f, 0.85f, 1f));
