@@ -20,8 +20,26 @@ public sealed partial class Plugin {
         var read = PenisModeRead(actor);
         // ("I have a penis" ticked - yours, or an actor's: one, whatever's read off the skin - the shaft the body has the
         // bones of (erect if both, or none found); unticked: as read)
-        if(read != PenisNone || !SaysHasPenis(actor)) return read;
+        if(read != PenisNone) return read;
+        // (nothing read off the skin - a body mod whose penis mesh isn't read as one, or the skin not read yet (a GPose
+        // actor) - but its shaft is in a DPS right now: it has one, whatever the skin says)
+        if(!SaysHasPenis(actor) && !GivesShaftNow(actor)) return read;
         return DpsChain(actor, out _, out var whichChain) && whichChain == 1 ? PenisFlaccid : PenisErect;
+    }
+
+    /// <summary>Its shaft in a DPS right now (GPose's, or one of yours) - not a hand or a mouth on it.</summary>
+    private bool GivesShaftNow(nint actor) {
+        if(actor == 0 || !DpsChain(actor, out _)) return false;
+        try {
+            // (copies: asked from the bone update too, while the UI may change the lists)
+            foreach(var p in dpsPose.ToArray()) if(p.Giver == actor && !DpsHand(p.Hole)) return true;
+            var me = SelfActor()?.Address ?? 0;
+            foreach(var m in myDps.ToArray()) {
+                var giver = m.Bottom ? m.Target : me;
+                if(giver == actor && !DpsHand(m.Hole) && !m.Anal) return true;
+            }
+        } catch(Exception) { }
+        return false;
     }
 
     // (yours; an actor's own settings - never someone else's taken for yours)
