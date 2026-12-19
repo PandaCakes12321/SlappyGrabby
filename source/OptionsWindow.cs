@@ -827,6 +827,9 @@ public sealed partial class Plugin {
             ImGui.BeginDisabled(plugin.KeptCount == 0);
             if(ImGui.Button("Clean up##cum")) plugin.CleanUpCum();
             ImGui.EndDisabled();
+            ImGui.SameLine();
+            if(ImGui.Button("Test splat##cum")) plugin.TestSplat();
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Puts a little on your own skin, somewhere at random - to try wiping it off by hand. Your screen only.");
             ImGui.EndDisabled();
             return changed;
         }
