@@ -466,7 +466,8 @@ public sealed class Settings : IPluginConfiguration {
     public bool SyncEnabled = true;
     public string SyncServer = string.Empty;    // empty: the default server
     public string DevKey = string.Empty;
-    public float ArmRealism = 0.8f;             // (fork) how strictly the wrist keeps to a real one's twist and bend: 0 the original's, 1 a real arm's
+    public float HandSmooth = 0.5f;             // (fork) Smooth hands: how much the hand's turn is eased between frames (0 off .. 1 very smooth)
+    public float ArmRealism = 0.8f;            // (fork) how strictly the wrist keeps to a real one's twist and bend: 0 the original's, 1 a real arm's
     public bool ConfirmLetGo = true;            // (fork) the let go of all key asks first (a small OK / Cancel popup)
     public string OwnerKey = string.Empty;     // (fork) the fork owner's key - /slappy owner <word>: upstream build alerts (UpstreamWatch.cs)
     public int UpstreamSeen = 0;                // (fork) the newest upstream build already announced
