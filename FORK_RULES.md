@@ -101,3 +101,4 @@ After the merge, each of these must still be there and still be wired in:
 
 | Date | Upstream build | Notes |
 |------|----------------|-------|
+| 2026-12-20 | 0.1.1584 (42 commits: tails, toy remote, reactive faces, off-screen grabs, perf) | 3 conflicts (csproj, Plugin.cs, SettingsWindow.cs: upstream's new classic window, our Simple switch kept). New Lala checks all go through `LalaGuard`, so they're dead. `ExpressionCapture.cs` and `LeashActor.cs` switched to `Plugin.ConfigDirectory`. Simple window updated for upstream's `StopButton(size, busy)`; `layoutWidth` was removed upstream. Still live-only, not GPose: Grab Tits, toy remote, solo climax (built on LocalPlayer, Targets.Target and the pair network; a GPose version would be new work). Safety pass clean. |
