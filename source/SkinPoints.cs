@@ -1346,8 +1346,10 @@ public sealed partial class Plugin {
                     // (the hair: its locks taken anywhere on it - hands or not)
                     var hairLock = pickWhich[i].Area == TouchArea.Hair && config.ZoneOn(ZoneKind.Hair);
                     if(!touch && !hairLock && (partKind is ZoneKind.Body or ZoneKind.Skin || !config.ZoneOn(partKind))) continue;
-                    // (anywhere on the skin a hand can rest - the arms, the face, the hands, all of it; the belly's its own part)
-                    if(partKind == ZoneKind.Belly) continue;
+                    // (anywhere on the skin a hand can rest - the arms, the face, the hands, all of it. Fork: the belly too, as
+                    // plain body skin (it isn't a jiggle zone any more) - left out, it was a hole: a click on it took whatever
+                    // was near or behind it, and the arm went through you to get there)
+                    if(partKind == ZoneKind.Belly && !touch) continue;
                 }
                 if(distance >= wide) continue;
                 nearestDepth = MathF.Min(nearestDepth, depth);
@@ -1397,7 +1399,7 @@ public sealed partial class Plugin {
         if(pick is not { } found) return false;
         actor = found.Who;
         if(found.V == null) { kind = ZoneKind.Hand; side = found.HandSide; return true; }
-        kind = found.V.Kind;
+        kind = found.V.Kind == ZoneKind.Belly ? ZoneKind.Body : found.V.Kind;   // (fork: the belly - plain body skin, a hand rests there)
         vertex = found.V.Index;
         var bone = found.V.PartBone;
         side = bone.EndsWith("_l", StringComparison.Ordinal) ? 0 : bone.EndsWith("_r", StringComparison.Ordinal) ? 1 : -1;
