@@ -80,6 +80,8 @@ After the merge, each of these must still be there and still be wired in:
   body more than the cleared elbow does.
 - Grabs take the surface you see: `MeshPick` (`SkinPoints.cs`), the under-the-cursor pass, also rejects points with
   nearer skin in their own screen square by more than `PickCoveredThere` (2.5 cm). Upstream allowed up to 7 cm.
+- The belly can be grabbed: in `MeshPick`, belly skin points are candidates and come back as `ZoneKind.Body`, so the
+  hand rests there. Upstream dropped the belly zone (0.1.721) and made it a hole in the pick.
 - Wipe cum off by hand; the test splat button; squirt and clean (no cum button).
 - Pair eyes (gaze).
 - Both main windows, either one a toggle away: the simple layout (default) and upstream's original layout,
