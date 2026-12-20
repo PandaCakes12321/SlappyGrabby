@@ -60,7 +60,7 @@ public sealed partial class Plugin {
         // (dragged wider or narrower: between all of it as icons and all of it side by side; never taller than what's in it)
         public override void PreDraw() {
             if(!plugin.config.ClassicMainWindow) { SimplePreDraw(); return; }
-            Flags |= ImGuiWindowFlags.NoScrollbar;
+            Flags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;   // (as it's made - the simple layout changes them)
             SizeConstraints = null;
             // (the Dalamud theme's own window and title bar, as the other windows)
             if(sizeMost.X > 0f) ImGui.SetNextWindowSizeConstraints(sizeLeast, sizeMost);
@@ -334,7 +334,7 @@ public sealed partial class Plugin {
                 ImGui.SameLine(0, 5 * Scale);
             }
             if(RoundIcon("simple", FontAwesomeIcon.ListUl, round)) { plugin.config.ClassicMainWindow = false; plugin.Save(); }
-            Tip("Simple view - plain buttons, no zooming");
+            Tip("Simple view - plain buttons on one page (Settings > General: Original main window)");
             ImGui.SameLine(0, 5 * Scale);
             if(RoundIcon("stats", FontAwesomeIcon.ChartBar, round)) plugin.statsWindow.Toggle();
             if(ImGui.IsItemHovered()) PluginTip.Action("Your stats");

@@ -166,7 +166,7 @@ public sealed partial class Plugin {
 
             var buttons = new System.Collections.Generic.List<(string Id, FontAwesomeIcon Icon, Action Do, string Tip)>();
             if(plugin.IsDev()) buttons.Add(("dev", FontAwesomeIcon.Wrench, plugin.devWindow.Toggle, "Dev tools"));
-            buttons.Add(("classic", FontAwesomeIcon.ThLarge, () => { config.ClassicMainWindow = true; plugin.Save(); }, "Classic look - the original card layout (it zooms when you resize it)"));
+            buttons.Add(("classic", FontAwesomeIcon.ThLarge, () => { config.ClassicMainWindow = true; plugin.Save(); }, "Original main window - the Slappy & Grabby layout with its cards and tiles (Settings > General: Original main window)"));
             buttons.Add(("help", FontAwesomeIcon.QuestionCircle, () => plugin.introWindow.IsOpen = true, "Help - the introduction: how grabbing, slapping and the rest work  (/slappy intro)"));
             buttons.Add(("stats", FontAwesomeIcon.ChartBar, plugin.statsWindow.Toggle, "Your stats"));
             buttons.Add(("keys", FontAwesomeIcon.Keyboard, plugin.optionsWindow.ShowKeys, "Keybinds - your keys, and when they work"));

@@ -149,6 +149,8 @@ public sealed partial class Plugin {
             if(ImGui.Checkbox("Turn off Slappy chat messages", ref config.ChatMuted)) { ChatQuiet = config.ChatMuted; changed = true; }
             if(ImGui.IsItemHovered()) PluginTip.Text("The lines the plugin puts in chat - what a command did, who's asking, and so on.\nThe list of commands (an unknown /slappy ...) still shows.");
             changed |= ImGui.Checkbox("Show in the server info bar", ref config.ServerInfoBar);
+            changed |= ImGui.Checkbox("Original main window", ref config.ClassicMainWindow);
+            if(ImGui.IsItemHovered()) PluginTip.Text("On: the main window (/slappy) is the original Slappy & Grabby layout - its cards, tiles and header.\nOff: the simple layout - plain buttons on one page.\nThe icon in the main window's top row switches too.");
             changed |= ImGui.Checkbox("Dynamic penetration system (18+)", ref config.DpsOn);
             if(ImGui.IsItemHovered()) PluginTip.Text("Off: no DPS at all - nobody's goes into you, yours goes into nobody's, and you don't see your pairs'.");
             ImGui.Spacing();
