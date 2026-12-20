@@ -71,7 +71,11 @@ After the merge, each of these must still be there and still be wired in:
 - Arms kept out of your own body and inside real joint ranges, plus the arm clearance and realism sliders.
 - Wipe cum off by hand; the test splat button; squirt and clean (no cum button).
 - Pair eyes (gaze).
-- The simple main window layout on one page; DPS windows don't fight your window size.
+- Both main windows, either one a toggle away: the simple layout (default) and upstream's original layout,
+  however upstream redesigns it. The toggles are Settings > General "Original main window" (`ClassicMainWindow`)
+  and the icon in each window's top row. When upstream changes the original window, take their new version
+  whole and only re-add our switch (`SimplePreDraw` / `DrawSimple` at the top of `PreDraw` / `Draw`, plus the
+  extra round button and its slot in the header/footer width). DPS windows don't fight your window size.
 - Heart shown from a button, in front of the window, with the chat message.
 - Upstream build alerts for the fork owner.
 - `ExtractResources/` and the build with sounds, models and heart pictures.
