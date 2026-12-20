@@ -89,7 +89,7 @@ public sealed partial class Plugin {
         0 => new DpsHole { Set = true, At = new(0.18637f, -0.0107f, 0.00021f), Way = new(-0.99694f, 0.03958f, -0.06738f), StartBy = new(0f, 0f, -0.025f), MidAlong = 0.13f, Mid = new(0f, 0f, -0.006f) },
         1 => new DpsHole { Set = true, At = new(0.1739f, 0.04225f, -0.00756f), Way = new(-0.63795f, -0.18798f, -0.74678f), StartBy = new(0.007f, 0f, -0.005f), MidAlong = 0.13f, Mid = new(0f, 0f, 0.012f) },
         _ => new DpsHole { Set = true, At = new(0.06193f, 0.01775f, 0.00254f), Way = new(-0.13414f, -0.97653f, -0.16851f), InOut = 0f,
-            StartBy = new(0f, -0.014f, 0f), Inside = new(0.008f, 0.164f, 0.060f), MidAlong = 0.05f, Mid = new(0f, 0.023f, -0.052f) },
+            StartBy = new(0f, -0.014f, 0f), Inside = new(0.008f, 0.164f, 0.060f), MidAlong = 0.05f, Mid = new(0.0004f, 0.0312f, -0.049f) },
     };
 
     /// <summary>One of your spots - as it comes until you've set it up yourself.</summary>
@@ -873,22 +873,31 @@ public sealed partial class Plugin {
         if(hole.StartBy.LengthSquared() > 1e-10f) spot += Vector3.Transform(hole.StartBy, lean);
         var insideBone = BoneIndex(body, pose, DpsInside(which));
         var hasInside = Read(pose, insideBone, out var inside, out var insideTurn);
+        // (the end as it comes - without its own nudge: the middle is measured along this line, so moving the end moves
+        // only the end, not the middle with it)
+        var insideBase = inside;
+        var baseWay = modelWay;
         if(hasInside) {
             var insideLean = ReferenceModelTurn(pose, insideBone, out var insideRest) ? Quaternion.Normalize(insideTurn * Quaternion.Inverse(insideRest)) : lean;
             if(!float.IsFinite(insideLean.W)) insideLean = lean;
+            insideBase = inside + Vector3.Transform(DpsInsideAt(which), insideLean);
             inside += Vector3.Transform(DpsInsideAt(which) + hole.Inside, insideLean);
             if(Vector3.Distance(inside, spot) > 0.03f) modelWay = SafeNormal(inside - spot, modelWay);
+            if(Vector3.Distance(insideBase, spot) > 0.03f) baseWay = SafeNormal(insideBase - spot, baseWay);
         }
         // (tipped up / down, turned left / right - in the body's own axes)
         var tipped = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -hole.Tilt * deg) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, hole.Turn * deg);
-        modelWay = SafeNormal(Vector3.Transform(Vector3.Transform(Vector3.Transform(modelWay, Quaternion.Inverse(lean)), tipped), lean), modelWay);
+        Vector3 Tip(Vector3 w) => SafeNormal(Vector3.Transform(Vector3.Transform(Vector3.Transform(w, Quaternion.Inverse(lean)), tipped), lean), w);
+        modelWay = Tip(modelWay);
+        baseWay = Tip(baseWay);
         var model = spot + modelWay * (hole.InOut / MathF.Max(rootScale.Y, 0.01f));
         at = rootAt + Vector3.Transform(model * rootScale, rootTurn);
         // (the inside point as the tilt / turn leave it: as deep as it was, along the way in - and the point between:
-        // part of the way there, moved off the line as set)
+        // part of the way along the end's line as it comes, moved off it as set)
         var deep = hasInside ? MathF.Max(Vector3.Distance(inside, spot), 0.03f) : which == DpsTits ? 0.35f : 0.12f;
+        var baseDeep = hasInside ? MathF.Max(Vector3.Distance(insideBase, spot), 0.03f) : deep;
         var modelInside = model + modelWay * deep;
-        var modelMid = Vector3.Lerp(model, modelInside, Math.Clamp(hole.MidAlong, 0.05f, 0.95f)) + Vector3.Transform(hole.Mid, lean);
+        var modelMid = Vector3.Lerp(model, model + baseWay * baseDeep, Math.Clamp(hole.MidAlong, 0.05f, 0.95f)) + Vector3.Transform(hole.Mid, lean);
         insideAt = rootAt + Vector3.Transform(modelInside * rootScale, rootTurn);
         midAt = rootAt + Vector3.Transform(modelMid * rootScale, rootTurn);
         way = SafeNormal(Vector3.Transform(modelWay, rootTurn), Vector3.UnitZ);

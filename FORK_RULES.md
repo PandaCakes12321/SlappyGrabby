@@ -108,7 +108,7 @@ thinks those 42 upstream commits are already merged**. A plain `git merge origin
 
 When the user wants upstream again:
 1. Look at what upstream changed in the hands and picking first, and say what looks risky.
-2. Run `git revert <the rollback commit>` on a branch. That brings 0.1.1584 back with the fork changes made on it,
+2. Run `git revert 09c1a0f` (the rollback commit) on a branch. That brings 0.1.1584 back with the fork changes made on it,
    and lets later upstream commits merge normally.
 3. Then merge newer upstream as usual, and test in game before releasing.
 

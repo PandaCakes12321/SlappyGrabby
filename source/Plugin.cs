@@ -377,6 +377,7 @@ public sealed class Settings : IPluginConfiguration {
     public float BellyDepthFrom = 0.02f;        // DPS belly: starts to swell with this much of the shaft in (m)...
     public float BellyDepthTo = 0.15f;          // ...and is all the way out with this much
     public bool DpsDefaults4;                   // (the spots and the test prop's places as they now come: put in once)
+    public bool DpsMidOwn;                      // (the spots' middles kept where they were as the end stopped moving them: once)
     public float[]? DpsPropOffsets;
     public float DpsToySpeed = 80f, DpsToySize = 1f;   // the test toy: strokes a minute, its size
     public int DpsToyHole = -1;                 // ...the spot it goes into (-1: each in turn)              // the DPS test prop: each spot's own offset - pussy, butthole, mouth x (right, up, forward m; tilt, turn, roll deg)
@@ -624,10 +625,19 @@ public sealed partial class Plugin : IDalamudPlugin {
             config.DpsPropOffsets = null;
             config.DpsDefaults4 = true;
             config.DpsStartNudge = true;
+            config.DpsMidOwn = true;   // (the defaults are already the new way)
         }
         if(!config.DpsStartNudge) {
             if(config.DpsHoles != null) foreach(var h in config.DpsHoles) if(h != null) { h.Tilt = 0; h.Turn = 0; }
             config.DpsStartNudge = true;
+        }
+        // (a spot's middle is now measured along the end's line as it comes, not the nudged one: each saved middle moved
+        // by its share of the end's nudge, so it stays where it was - once)
+        if(!config.DpsMidOwn) {
+            static void Keep(DpsHole? h) { if(h is { Set: true }) h.Mid += Math.Clamp(h.MidAlong, 0.05f, 0.95f) * h.Inside; }
+            if(config.DpsHoles != null) foreach(var h in config.DpsHoles) Keep(h);
+            if(config.HolePresets != null) foreach(var p in config.HolePresets) if(p?.Holes != null) foreach(var h in p.Holes) Keep(h);
+            config.DpsMidOwn = true;
         }
         if(config.LeftHandKey == 0) config.LeftHandKey = 0x01;
         if(config.RightHandKey == 0) config.RightHandKey = 0x02;
