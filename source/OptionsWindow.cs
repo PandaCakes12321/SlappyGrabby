@@ -1074,15 +1074,15 @@ public sealed partial class Plugin {
                 ImGui.TextColored(new Vector4(0.8f, 0.8f, 0.8f, 1f), "Start (the opening)");
                 ImGui.SetNextItemWidth(width);
                 var centimetres = hole.InOut * 100;
-                if(ImGui.SliderFloat($"In / out##dps{i}", ref centimetres, -5f, 5f, "%.1f cm")) { hole.InOut = centimetres / 100; changed = true; }
+                if(ImGui.SliderFloat($"In / out##dps{i}", ref centimetres, -10f, 10f, "%.1f cm")) { hole.InOut = centimetres / 100; changed = true; }
                 // (the start moved a little: left / right, up / down, forward / back)
                 var start = hole.StartBy * 100;
                 ImGui.SetNextItemWidth(width);
-                if(ImGui.SliderFloat($"Left / right##dpsstart{i}", ref start.X, -5f, 5f, "%.1f cm")) { hole.StartBy = start / 100; changed = true; }
+                if(ImGui.SliderFloat($"Left / right##dpsstart{i}", ref start.X, -10f, 10f, "%.1f cm")) { hole.StartBy = start / 100; changed = true; }
                 ImGui.SetNextItemWidth(width);
-                if(ImGui.SliderFloat($"Up / down##dpsstart{i}", ref start.Y, -5f, 5f, "%.1f cm")) { hole.StartBy = start / 100; changed = true; }
+                if(ImGui.SliderFloat($"Up / down##dpsstart{i}", ref start.Y, -10f, 10f, "%.1f cm")) { hole.StartBy = start / 100; changed = true; }
                 ImGui.SetNextItemWidth(width);
-                if(ImGui.SliderFloat($"Forward / back##dpsstart{i}", ref start.Z, -5f, 5f, "%.1f cm")) { hole.StartBy = start / 100; changed = true; }
+                if(ImGui.SliderFloat($"Forward / back##dpsstart{i}", ref start.Z, -10f, 10f, "%.1f cm")) { hole.StartBy = start / 100; changed = true; }
 
                 // the middle: as deep as it goes - past it, it's pushed into itself
                 ImGui.TextColored(new Vector4(0.8f, 0.8f, 0.8f, 1f), "Middle (as deep as it goes - past it, it's pushed into itself)");
@@ -1091,21 +1091,21 @@ public sealed partial class Plugin {
                 if(ImGui.SliderFloat($"How far to the end##dpsmid{i}", ref along, 5f, 95f, "%.0f%%")) { hole.MidAlong = along / 100; changed = true; }
                 var off = hole.Mid * 100;
                 ImGui.SetNextItemWidth(width);
-                if(ImGui.SliderFloat($"Left / right##dpsmid{i}", ref off.X, -15f, 15f, "%.1f cm")) { hole.Mid = off / 100; changed = true; }
+                if(ImGui.SliderFloat($"Left / right##dpsmid{i}", ref off.X, -30f, 30f, "%.1f cm")) { hole.Mid = off / 100; changed = true; }
                 ImGui.SetNextItemWidth(width);
-                if(ImGui.SliderFloat($"Up / down##dpsmid{i}", ref off.Y, -15f, 15f, "%.1f cm")) { hole.Mid = off / 100; changed = true; }
+                if(ImGui.SliderFloat($"Up / down##dpsmid{i}", ref off.Y, -30f, 30f, "%.1f cm")) { hole.Mid = off / 100; changed = true; }
                 ImGui.SetNextItemWidth(width);
-                if(ImGui.SliderFloat($"Forward / back##dpsmid{i}", ref off.Z, -15f, 15f, "%.1f cm")) { hole.Mid = off / 100; changed = true; }
+                if(ImGui.SliderFloat($"Forward / back##dpsmid{i}", ref off.Z, -30f, 30f, "%.1f cm")) { hole.Mid = off / 100; changed = true; }
 
                 // the end: where inside the body it heads for
                 ImGui.TextColored(new Vector4(0.8f, 0.8f, 0.8f, 1f), i == 2 ? "End (where it heads for - from the neck)" : "End (where it heads for - from the spine's middle)");
                 var by = hole.Inside * 100;
                 ImGui.SetNextItemWidth(width);
-                if(ImGui.SliderFloat($"Left / right##dpsin{i}", ref by.X, -15f, 15f, "%.1f cm")) { hole.Inside = by / 100; changed = true; }
+                if(ImGui.SliderFloat($"Left / right##dpsin{i}", ref by.X, -30f, 30f, "%.1f cm")) { hole.Inside = by / 100; changed = true; }
                 ImGui.SetNextItemWidth(width);
-                if(ImGui.SliderFloat($"Up / down##dpsin{i}", ref by.Y, -25f, 25f, "%.1f cm")) { hole.Inside = by / 100; changed = true; }
+                if(ImGui.SliderFloat($"Up / down##dpsin{i}", ref by.Y, -30f, 30f, "%.1f cm")) { hole.Inside = by / 100; changed = true; }
                 ImGui.SetNextItemWidth(width);
-                if(ImGui.SliderFloat($"Forward / back##dpsin{i}", ref by.Z, -20f, 20f, "%.1f cm")) { hole.Inside = by / 100; changed = true; }
+                if(ImGui.SliderFloat($"Forward / back##dpsin{i}", ref by.Z, -30f, 30f, "%.1f cm")) { hole.Inside = by / 100; changed = true; }
                 ImGui.Unindent();
                 ImGui.Spacing();
             }

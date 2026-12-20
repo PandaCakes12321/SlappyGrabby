@@ -491,6 +491,16 @@ public sealed partial class Plugin {
         grow[u] = 1f;
         var result = start;
         result.Scale.X *= grow[0]; result.Scale.Y *= grow[1]; result.Scale.Z *= grow[2];
+        // (swollen from the back, not from the bone: the spine sits near the back, so a plain scale pushes the back out
+        // as well. Scaled about a point behind the bone - about where the back's skin is, a share of the spine's length
+        // so it fits any body - the back stays put: the bone moved forward by as much as that point would have moved)
+        var backBy = Vector3.Distance(restAbove.At, rest.At) * 0.35f;
+        var turnNow = Quaternion.Normalize(new Quaternion(start.Rotation.X, start.Rotation.Y, start.Rotation.Z, start.Rotation.W));
+        var forwardNow = SafeNormal(Vector3.Transform(Vector3.Transform(Vector3.UnitZ, back), turnNow), Vector3.UnitZ);
+        if(float.IsFinite(backBy) && backBy > 0f && float.IsFinite(forwardNow.X)) {
+            var push = forwardNow * (amount * backBy * MathF.Abs(start.Scale.X));
+            result.Translation.X += push.X; result.Translation.Y += push.Y; result.Translation.Z += push.Z;
+        }
         JiggleWrite(pose, spine, bone, start, result);
     }
 
