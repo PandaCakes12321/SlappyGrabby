@@ -25,6 +25,7 @@ public sealed partial class Plugin {
         public Vector3 SurfaceWorld, OutwardWorld, UpWorld;   // the part's spot, facing and its body's up
         public Quaternion SmoothTurn = Quaternion.Identity;   // (fork) the hand's turn against the chest as last drawn (Smooth hands)
         public int SmoothFrame = int.MinValue / 2;            // (fork) the frame it was - a gap: taken afresh
+        public float SwingShare = 1f;                         // (fork) how much of the natural arm's elbow swing is kept (less where it'd go into a body)
         public bool HasChain;                       // the penis: where the hand holds it on the shaft (world) and the body's size
         public Vector3 ChainBase, ChainTip;
         public float GripT = 0.279f, StartT;        // how far along the shaft the hand is (0 base .. 1 tip) - stroking moves it
@@ -3087,7 +3088,9 @@ public sealed partial class Plugin {
                 var shoulderFull = FromTo(shoulderNowWay, shoulderGoWay);
                 var shoulderWanted = Quaternion.Slerp(Quaternion.Identity, shoulderFull, config.ShoulderHelp);
                 var shoulderAngle = 2 * MathF.Acos(Math.Clamp(MathF.Abs(shoulderWanted.W), 0, 1));
-                if(shoulderAngle > MaxShoulderTurn) shoulderWanted = Quaternion.Slerp(Quaternion.Identity, shoulderWanted, MaxShoulderTurn / shoulderAngle);
+                // (fork: the Shoulder movement slider - turned up, the collarbone may turn further: 10 degrees as the original, to 30)
+                var shoulderMost = MathF.Max(MaxShoulderTurn, Math.Clamp(config.ShoulderHelp, 0f, 0.5f) * 60f * MathF.PI / 180);
+                if(shoulderAngle > shoulderMost) shoulderWanted = Quaternion.Slerp(Quaternion.Identity, shoulderWanted, shoulderMost / shoulderAngle);
                 // reaching up: the shoulder rises with the arm - as a real one does (the shoulder blade turning up), and the
                 // game's own arms (the collarbone up to 47 degrees): nothing below about chest height, then a third of
                 // the arm's rise past that, 40 degrees at most with the arm straight up
@@ -3155,6 +3158,10 @@ public sealed partial class Plugin {
             }
             Phase(ref phase, "set: 5 arm solve");
             // a few rounds: bend the arm so the palm (not the wrist) lands on the spot, with the hand posed as it'll end up
+            // (fork) whether the elbow was found a way round the body this frame (and how wide), and how much of the natural
+            // arm's swing is kept so it doesn't swing the arm back in (round 0 decides, the others use it)
+            bool? clearWide = null;
+            var swingShare = 1f;
             for(var round = 0; round < 3; round++) {
                 Read(pose, upper, out shoulder, out _);
                 Read(pose, fore, out var elbow, out _);
@@ -3206,22 +3213,38 @@ public sealed partial class Plugin {
                 // the wheel's correction: the elbow turned round the shoulder-to-hand line (mirrored for the left arm)
                 if(hold.ElbowTwist != 0) pole = Vector3.Transform(pole, Quaternion.CreateFromAxisAngle(dir, hold.ElbowTwist * MathF.PI / 180 * (side == 0 ? -1 : 1)));
                 // round your body, not through it (your torso's skin)
-                if(round == 0 && torsoOn && config.AvoidBody && (grip || fingering)) pole = ClearPole(shoulder, shoulder + dir * d, upperLength, foreLength, dir, d, pole, lastPole, wide: gripRound);
+                if(round == 0 && torsoOn && config.AvoidBody && (grip || fingering)) { pole = ClearPole(shoulder, shoulder + dir * d, upperLength, foreLength, dir, d, pole, lastPole, wide: gripRound); clearWide = gripRound; }
                 // the palm has to face the skin: with the elbow where it is, the forearm may come at the spot so that the
                 // wrist would have to bend right back (the top of a breast from an elbow down at the waist: the forearm
                 // points up, the palm has to face down) - past what a wrist does, the hand stops short, turned wrong. So
                 // the elbow goes where the forearm can lie along the palm instead (out / up), as little moved as will do
                 if(round == 0 && !grip && !fingering && def.Kind != ZoneKind.Hand) pole = PalmFriendlyPole(shoulder, dir, d, upperLength, foreLength, wristTarget, palmFace, pole);
                 // (fork) a hand on your own body, same side (your belly, your chest): the arm round your body, not into it
-                if(round == 0 && torsoOn && config.AvoidBody && !grip && !fingering && !byExamples && def.Kind != ZoneKind.Hand)
+                if(round == 0 && torsoOn && config.AvoidBody && !grip && !fingering && !byExamples && def.Kind != ZoneKind.Hand) {
                     pole = ClearPole(shoulder, shoulder + dir * d, upperLength, foreLength, dir, d, pole, lastPole);
+                    clearWide = false;
+                }
                 // then out of both bodies - yours and theirs: an arm round someone, not through them (and across
                 // yourself, over your chest, not into it)
-                if(round == 0 && torsoOn && config.AvoidBody && byExamples)
+                if(round == 0 && torsoOn && config.AvoidBody && byExamples) {
                     pole = ClearPole(shoulder, shoulder + dir * d, upperLength, foreLength, dir, d, pole, lastPole, wide: true);
+                    clearWide = true;
+                }
                 // eased between frames, so the elbow never flips over
                 if(round == 0) {
-                    if(lastPole != Vector3.Zero) pole = SafeNormal(Vector3.Lerp(lastPole, pole, 1 - MathF.Exp(-Math.Clamp(dt, 0, 0.1f) * config.ElbowEase)), pole);
+                    if(lastPole != Vector3.Zero) {
+                        var eased = SafeNormal(Vector3.Lerp(lastPole, pole, 1 - MathF.Exp(-Math.Clamp(dt, 0, 0.1f) * config.ElbowEase)), pole);
+                        // (fork) ...but not lingering inside the body on the way: where the eased elbow sinks in and the clear
+                        // one doesn't, the clear one at once
+                        if(clearWide is { } easeWide) {
+                            var easedFlat = SafeNormal(eased - dir * Vector3.Dot(eased, dir), eased);
+                            var clearFlat = SafeNormal(pole - dir * Vector3.Dot(pole, dir), pole);
+                            if(PoleSunk(shoulder, shoulder + dir * d, upperLength, foreLength, dir, d, easedFlat, easeWide) >
+                               PoleSunk(shoulder, shoulder + dir * d, upperLength, foreLength, dir, d, clearFlat, easeWide) + SunkSlack)
+                                eased = pole;
+                        }
+                        pole = eased;
+                    }
                     hold.Pole = pole;
                     hold.ChestPole = Vector3.Transform(pole, Quaternion.Inverse(chestTurn));
                 } else pole = hold.Pole;
@@ -3263,7 +3286,24 @@ public sealed partial class Plugin {
                     }
                     // (a pair's arm some way off: no search - but a hold's first one always, its elbow not left at no swing)
                     if(round == 0 && (!handsCheapNow || !hold.HasArmSwing)) PickArmSwing(pose, side, natural, dir, d, upperLength, foreLength, pole, handGoal, hold, dt, local);
-                    pole = NaturalArm.Swung(pole, dir, hold.ArmSwing);
+                    // (fork) the swing is for the wrist's comfort - never at the price of the arm going into a body: where it
+                    // would sink the arm in further than the elbow found round it, only as much of it as keeps it out
+                    // (cut back at once going in; given back eased as it clears - not stepping to and fro)
+                    if(round == 0) {
+                        var shareWanted = 1f;
+                        if(clearWide is { } swingWide && hold.ArmSwing != 0f) {
+                            var reachedHere = shoulder + dir * d;
+                            var baseSunk = PoleSunk(shoulder, reachedHere, upperLength, foreLength, dir, d, pole, swingWide);
+                            foreach(var share in SwingShares) {
+                                shareWanted = share;
+                                if(PoleSunk(shoulder, reachedHere, upperLength, foreLength, dir, d, NaturalArm.Swung(pole, dir, hold.ArmSwing * share), swingWide) <= baseSunk + SunkSlack) break;
+                            }
+                        }
+                        hold.SwingShare = shareWanted < hold.SwingShare ? shareWanted
+                            : hold.SwingShare + (shareWanted - hold.SwingShare) * (1 - MathF.Exp(-Math.Clamp(dt, 0, 0.1f) * config.ElbowEase));
+                        swingShare = hold.SwingShare;
+                    }
+                    pole = NaturalArm.Swung(pole, dir, hold.ArmSwing * swingShare);
                 }
                 var cos = Math.Clamp((upperLength * upperLength + d * d - foreLength * foreLength) / (2 * upperLength * d), -1, 1);
                 newElbow = shoulder + dir * upperLength * cos + pole * upperLength * MathF.Sqrt(1 - cos * cos);
@@ -3468,6 +3508,8 @@ public sealed partial class Plugin {
             // twist about the forearm as the hand is NOW - whatever turned the hand after the arm's solve (the last wrist
             // round, the smoothing, fingering's follow) used to leave it behind, and the wrist's skin wrung and tore
             WristHelperFollows(body, pose, side, upper, fore, hand, touched);
+            // (fork) ...and the shoulder's (n_hkata - the skin over the shoulder) halfway between the collarbone and the upper arm
+            ShoulderHelperFollows(body, pose, side, upper, touched);
             // blend in / out: between the animation's arm and ours
             // (a slap's swing speeds up into the hit - eased in, not out)
             var w = hold.Slap && !hold.SlapHit ? hold.Weight : SmoothStep(hold.Weight);
@@ -3579,6 +3621,42 @@ public sealed partial class Plugin {
         var turn = Quaternion.Normalize(want * Quaternion.Inverse(Quaternion.Normalize(helperNow)));
         if(!float.IsFinite(turn.W)) return;
         RotateSubtree(body, pose, rest.WristHelperBone, helperAt, turn, touched);
+    }
+
+    /// <summary>(Fork) The shoulder's helper bone (n_hkata, the skin over the shoulder) set from the upper arm as it is now,
+    /// on the skeleton's rest: hanging from the upper arm, half the upper arm's turn undone (as the elbow's helper);
+    /// hanging beside it from the collarbone, half of it taken. Left as it was on any other skeleton. Without this the
+    /// shoulder's skin stayed as the animation had it while the arm and collarbone moved - and tore.</summary>
+    private unsafe void ShoulderHelperFollows(Body body, hkaPose* pose, int side, int upper, HashSet<int> touched) {
+        if(upper < 0 || !touched.Contains(upper)) return;
+        var helper = BoneIndex(body, pose, $"n_hkata_{SideName[side]}");
+        var parents = pose->Skeleton->ParentIndices;
+        var reference = pose->Skeleton->ReferencePose;
+        if(helper < 0 || helper >= parents.Length || helper >= reference.Length || upper >= parents.Length || upper >= reference.Length) return;
+        var helperParent = parents[helper];
+        var upperParent = parents[upper];
+        if(upperParent < 0) return;
+        if(!Read(pose, upper, out _, out var upperNow) || !Read(pose, upperParent, out _, out var upperParentNow) ||
+           !Read(pose, helper, out var helperAt, out var helperNow)) return;
+        static Quaternion Turn(in hkQsTransformf t) => Quaternion.Normalize(new Quaternion(t.Rotation.X, t.Rotation.Y, t.Rotation.Z, t.Rotation.W));
+        upperNow = Quaternion.Normalize(upperNow);
+        upperParentNow = Quaternion.Normalize(upperParentNow);
+        var restUpper = Turn(reference[upper]);
+        var restHelper = Turn(reference[helper]);
+        var upperLocal = Quaternion.Normalize(Quaternion.Inverse(upperParentNow) * upperNow);
+        Quaternion want;
+        if(helperParent == upper) {
+            var local = Quaternion.Normalize(Quaternion.Slerp(Quaternion.Identity, Quaternion.Normalize(Quaternion.Inverse(upperLocal) * restUpper), 0.5f) * restHelper);
+            want = Quaternion.Normalize(upperNow * local);
+        } else if(helperParent == upperParent) {
+            var change = Quaternion.Normalize(upperLocal * Quaternion.Inverse(restUpper));
+            if(change.W < 0) change = new Quaternion(-change.X, -change.Y, -change.Z, -change.W);
+            var local = Quaternion.Normalize(Quaternion.Slerp(Quaternion.Identity, change, 0.5f) * restHelper);
+            want = Quaternion.Normalize(upperParentNow * local);
+        } else return;
+        var turn = Quaternion.Normalize(want * Quaternion.Inverse(Quaternion.Normalize(helperNow)));
+        if(!float.IsFinite(turn.W)) return;
+        RotateSubtree(body, pose, helper, helperAt, turn, touched);
     }
 
     private readonly Dictionary<nint, HashSet<int>> handsPosedNow = new();

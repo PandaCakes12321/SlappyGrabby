@@ -328,6 +328,12 @@ public sealed partial class Plugin {
             if(ImGui.IsItemHovered()) ImGui.SetTooltip("Eases the hand's turn between frames: no twitching, no palm flipping over in a frame.\nOnly the hand turns about the wrist - it stays where the arm puts it, and never lags behind your body.\nSlaps aren't smoothed; grips and fingering only half as much.\n0% = off (as before). Default 50%.");
             ImGui.SameLine();
             if(ImGui.SmallButton("Reset##handsmoothreset")) { config.HandSmooth = 0.5f; changed = true; }
+            ImGui.SetNextItemWidth(180 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
+            var shoulderMove = config.ShoulderHelp / 0.5f * 100f;
+            if(ImGui.SliderFloat("Shoulder movement##shouldermove", ref shoulderMove, 0f, 100f, "%.0f%%")) { config.ShoulderHelp = Math.Clamp(shoulderMove / 100f * 0.5f, 0f, 0.5f); changed = true; }
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("How much the collarbone turns toward where the hand reaches (forward, across, up) before the arm does the rest.\nMore: a fuller reach, the shoulder coming with the arm - up to 30 degrees. The shoulder's skin follows it.\n0% = the collarbone stays as the animation has it. Default 24% (the original's).");
+            ImGui.SameLine();
+            if(ImGui.SmallButton("Reset##shouldermovereset")) { config.ShoulderHelp = 0.12f; changed = true; }
             changed |= ImGui.Checkbox("Natural arm limits##naturalarms", ref config.NaturalArmsAll);
             if(ImGui.IsItemHovered()) ImGui.SetTooltip("The arm only bends and twists as far as a real one does - the wrist, the forearm's roll, the shoulder.\nThe elbow swings round to where the hand can be turned right, instead of wringing the arm round.");
             if(config.NaturalArmsAll) {

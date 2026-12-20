@@ -886,23 +886,7 @@ public sealed partial class Plugin {
     private Vector3 ClearPole(Vector3 shoulder, Vector3 reached, float upperLength, float foreLength, Vector3 dir, float d, Vector3 wanted, Vector3 last, bool wide = false) {
         using var timing = Time("hands: elbow clear");
         if(torsoAt.Count == 0) return wanted;
-        var cos = Math.Clamp((upperLength * upperLength + d * d - foreLength * foreLength) / (2 * upperLength * d), -1, 1);
-        var sin = MathF.Sqrt(1 - cos * cos);
-        float Sunk(Vector3 pole) {
-            var elbow = shoulder + dir * upperLength * cos + pole * upperLength * sin;
-            var sunk = 0f;
-            // (the upper arm's first third is always at the shoulder: not counted)
-            float upperR = ArmRadius * config.ArmClearance, foreR = ForearmRadius * config.ArmClearance;
-            float Into(Vector3 p, float radius) {
-                // the shoulder / armpit: the arm always touches the body there - not counted
-                if(Vector3.DistanceSquared(p, shoulder) < ShoulderZone * ShoulderZone) return 0;
-                // a light touch is fine; only really sinking in counts
-                return MathF.Max(0, radius - TorsoGap(p) - TouchAllowed);
-            }
-            for(var k = 0; k <= 4; k++) sunk += Into(Vector3.Lerp(shoulder, elbow, 0.25f + k * 0.1875f), upperR);   // (fork: from a quarter down, not 40%)
-            for(var k = 0; k <= (wide ? 4 : 5); k++) sunk += Into(Vector3.Lerp(elbow, reached, k / 6f), foreR);
-            return sunk;
-        }
+        float Sunk(Vector3 pole) => PoleSunk(shoulder, reached, upperLength, foreLength, dir, d, pole, wide);
         var best = wanted;
         var bestCost = float.MaxValue;
         foreach(var degrees in wide ? WidePoleTries : PoleTries) {
@@ -915,6 +899,29 @@ public sealed partial class Plugin {
         }
         return best;
     }
+
+    /// <summary>How far an arm with its elbow this way (round the shoulder-to-wrist line) sinks into your torso - and,
+    /// where they're added, the one you hold (0: clear). The shoulder / armpit and a light touch don't count.</summary>
+    private float PoleSunk(Vector3 shoulder, Vector3 reached, float upperLength, float foreLength, Vector3 dir, float d, Vector3 pole, bool wide = false) {
+        if(torsoAt.Count == 0 || upperLength <= 1e-5f || d <= 1e-5f) return 0f;
+        var cos = Math.Clamp((upperLength * upperLength + d * d - foreLength * foreLength) / (2 * upperLength * d), -1, 1);
+        var sin = MathF.Sqrt(1 - cos * cos);
+        var elbow = shoulder + dir * upperLength * cos + pole * upperLength * sin;
+        var sunk = 0f;
+        float upperR = ArmRadius * config.ArmClearance, foreR = ForearmRadius * config.ArmClearance;
+        float Into(Vector3 p, float radius) {
+            // the shoulder / armpit: the arm always touches the body there - not counted
+            if(Vector3.DistanceSquared(p, shoulder) < ShoulderZone * ShoulderZone) return 0;
+            // a light touch is fine; only really sinking in counts
+            return MathF.Max(0, radius - TorsoGap(p) - TouchAllowed);
+        }
+        for(var k = 0; k <= 4; k++) sunk += Into(Vector3.Lerp(shoulder, elbow, 0.25f + k * 0.1875f), upperR);   // (fork: from a quarter down, not 40%)
+        for(var k = 0; k <= (wide ? 4 : 5); k++) sunk += Into(Vector3.Lerp(elbow, reached, k / 6f), foreR);
+        return sunk;
+    }
+
+    private const float SunkSlack = 0.002f;                                       // (fork) how much more sinking in counts as "worse"
+    private static readonly float[] SwingShares = { 1f, 0.75f, 0.5f, 0.25f, 0f };   // (fork) the natural swing tried at these shares, most first
 
     private static readonly float[] PoleTries = { 0, 10, -10, 20, -20, 30, -30, 45, -45, 60, -60, 75, -75 };   // never far from the elbow you set
     private static readonly float[] WidePoleTries = { 0, 15, -15, 30, -30, 45, -45, 60, -60, 75, -75, 90, -90 };

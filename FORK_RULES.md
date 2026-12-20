@@ -73,6 +73,11 @@ After the merge, each of these must still be there and still be wired in:
   before the blend in/out. If upstream moves that blend, the call moves with it, after the arm solve and fingers.
 - Wrist bones kept together: `WristHelperFollows` runs right after `SmoothHandTurn`. It puts the wrist's skin
   helper (`n_hte`) on half the hand's (`j_te`) twist, from the hand as it finally is. Idea from Fei.
+  `ShoulderHelperFollows` does the same for the shoulder's skin (`n_hkata`) between the collarbone and the upper arm.
+- Shoulder movement slider (`ShoulderHelp`, 0–0.5; above 0.12 it lets the collarbone turn more than upstream's 10°, up to 30°).
+- Arms out of the body: `PoleSunk` (split out of `ClearPole`, `SkinTrack.cs`). The eased elbow never lingers inside
+  the body. The natural-arm swing is cut back (`HandHold.SwingShare`, eased) wherever it would sink the arm into a
+  body more than the cleared elbow does.
 - Wipe cum off by hand; the test splat button; squirt and clean (no cum button).
 - Pair eyes (gaze).
 - Both main windows, either one a toggle away: the simple layout (default) and upstream's original layout,
