@@ -3464,6 +3464,10 @@ public sealed partial class Plugin {
             // in a frame. Never a slap (snappy as it is); grips and fingering only half as much (on a moving shaft, in her)
             if(config.HandSmooth > 0.001f && !hold.Slap)
                 SmoothHandTurn(body, pose, side, hand, hold, dt, config.HandSmooth * (grip || fingering ? 0.5f : 1f), touched);
+            // (fork) the two wrist bones kept together: the wrist's helper (n_hte - the skin) put on half the hand's (j_te)
+            // twist about the forearm as the hand is NOW - whatever turned the hand after the arm's solve (the last wrist
+            // round, the smoothing, fingering's follow) used to leave it behind, and the wrist's skin wrung and tore
+            WristHelperFollows(body, pose, side, upper, fore, hand, touched);
             // blend in / out: between the animation's arm and ours
             // (a slap's swing speeds up into the hit - eased in, not out)
             var w = hold.Slap && !hold.SlapHit ? hold.Weight : SmoothStep(hold.Weight);
@@ -3559,6 +3563,22 @@ public sealed partial class Plugin {
         var turn = Quaternion.Normalize(want * Quaternion.Inverse(Quaternion.Normalize(handTurn)));
         if(!float.IsFinite(turn.W)) return;
         RotateSubtree(body, pose, hand, wrist, turn, touched);
+    }
+
+    /// <summary>(Fork) The wrist's helper bone (n_hte, the skin at the wrist - a child of the forearm, beside the hand) set to
+    /// half the hand's twist about the forearm, from the hand as it is now (NaturalArm.WristHelper - the natural arm's own
+    /// rule). Only where the helper hangs from the forearm as expected.</summary>
+    private unsafe void WristHelperFollows(Body body, hkaPose* pose, int side, int upper, int fore, int hand, HashSet<int> touched) {
+        if(!touched.Contains(hand)) return;
+        var rest = NaturalArmRest(body, pose, side, upper, fore, hand);
+        if(rest == null || rest.WristHelperBone < 0) return;
+        if(!Read(pose, fore, out _, out var foreNow) || !Read(pose, hand, out _, out var handNow) ||
+           !Read(pose, rest.WristHelperBone, out var helperAt, out var helperNow)) return;
+        foreNow = Quaternion.Normalize(foreNow);
+        var want = Quaternion.Normalize(foreNow * NaturalArm.WristHelper(rest, Quaternion.Normalize(Quaternion.Inverse(foreNow) * Quaternion.Normalize(handNow))));
+        var turn = Quaternion.Normalize(want * Quaternion.Inverse(Quaternion.Normalize(helperNow)));
+        if(!float.IsFinite(turn.W)) return;
+        RotateSubtree(body, pose, rest.WristHelperBone, helperAt, turn, touched);
     }
 
     private readonly Dictionary<nint, HashSet<int>> handsPosedNow = new();

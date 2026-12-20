@@ -71,6 +71,8 @@ After the merge, each of these must still be there and still be wired in:
 - Arms kept out of your own body and inside real joint ranges, plus the arm clearance and realism sliders.
 - Smooth hands (`HandSmooth`, Settings > Grab): `SmoothHandTurn` in `Hands.cs`, called in `ApplyHandSet` right
   before the blend in/out. If upstream moves that blend, the call moves with it, after the arm solve and fingers.
+- Wrist bones kept together: `WristHelperFollows` runs right after `SmoothHandTurn`. It puts the wrist's skin
+  helper (`n_hte`) on half the hand's (`j_te`) twist, from the hand as it finally is. Idea from Fei.
 - Wipe cum off by hand; the test splat button; squirt and clean (no cum button).
 - Pair eyes (gaze).
 - Both main windows, either one a toggle away: the simple layout (default) and upstream's original layout,
