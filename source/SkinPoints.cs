@@ -1059,6 +1059,7 @@ public sealed partial class Plugin {
     /// for that: some meshes have them inside out). Its character, part and side (-1: none, the penis).</summary>
     private const float PickThroughBody = 0.07f;     // (m: this far behind nearer skin - the body's other side: never picked)
     private const float PickHiddenBehind = 0.015f;   // (m: further back than nearer skin there by this - hidden)
+    private const float PickCoveredThere = 0.025f;   // (fork, m: further back than nearer skin in its very square by this - behind it, not picked)
 
     private readonly List<(nint Who, SkinCloud Cloud, Vector3 At, Quaternion Turn, Vector3 Scale, float Front, PickState State)> pickBodies = new();
 
@@ -1369,13 +1370,20 @@ public sealed partial class Plugin {
                     if(pickDepths.TryGetValue((kx + dx, ky + dy), out var front) && front < depth - behind) return true;
             return false;
         }
+        // (fork) hidden right there: nearer skin in its own little square of the screen - any skin, pickable or not (an arm,
+        // the belly, a hand) - by more than a finger's thickness. Its own square only: on a part seen edge-on the squares
+        // round it are nearer by more than that, on the same surface
+        bool HiddenRightThere(Vector2 screen, float depth) =>
+            pickDepths.TryGetValue(((int)MathF.Floor(screen.X / cell), (int)MathF.Floor(screen.Y / cell)), out var front) && front < depth - PickCoveredThere;
         (nint Who, SkinVertex? V, int HandSide)? pick = null;
         // right under the cursor: the nearest to the camera of the skin there - what you see at that spot (not the most
         // forward skin anywhere round it: your own shoulder, an arm in front, a breast's tip a few cm off took the pick)
-        // - but not one the whole body's in front of right by it (the far side, where the near side has no point this close)
+        // - but not one the whole body's in front of right by it (the far side, where the near side has no point this close),
+        // nor one with other skin in front of it right where it is (fork: a breast, a thigh, a body behind an arm - it was
+        // picked through anything less than 7 cm in front of it)
         var bestDepth = float.MaxValue;
         foreach(var (who, v, handSide, depth, distance, screen) in pickCandidates)
-            if(distance < under && depth < bestDepth && !Hidden(screen, depth, PickThroughBody)) { bestDepth = depth; pick = (who, v, handSide); }
+            if(distance < under && depth < bestDepth && !Hidden(screen, depth, PickThroughBody) && !HiddenRightThere(screen, depth)) { bestDepth = depth; pick = (who, v, handSide); }
         // none that close: of the skin near it, the front layer's nearest to the mouse
         var bestDistance = float.MaxValue;
         if(pick == null)
