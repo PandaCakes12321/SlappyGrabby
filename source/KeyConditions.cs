@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface;
 
 namespace GrabbySlappy;
 
@@ -52,11 +51,6 @@ public sealed partial class Plugin {
 
     private string keyJobFind = string.Empty;
 
-    private const string OverrideGameKeybindsTip =
-        "Slappy's keys no longer do what the game has them bound to.\n" +
-        "Example: Hand lock on L locks your hands, and Linkshells doesn't open.\n" +
-        "Only where Slappy's keys work, never while typing. Mouse buttons, Ctrl, Alt and Shift are never changed.";
-
     /// <summary>Above the keys: the jobs they work on, and the other conditions.</summary>
     private bool DrawKeyConditions(float scale) {
         var changed = false;
@@ -78,7 +72,7 @@ public sealed partial class Plugin {
             ImGui.EndCombo();
         }
         if(ImGui.Button("Extra conditions")) ImGui.OpenPopup("##keyconditions");
-        if(PluginTip.BeginPopup("##keyconditions")) {
+        if(ImGui.BeginPopup("##keyconditions")) {
             ImGui.AlignTextToFramePadding();
             ImGui.TextUnformatted("Only work in hudlayout:");
             for(var i = 0; i < 4; i++) {
@@ -89,9 +83,7 @@ public sealed partial class Plugin {
                 changed = true;
             }
             changed |= ImGui.Checkbox("Never work while weapon is out", ref config.KeybindNoWeapon);
-            changed |= PermissionCheck("Override game keybinds", FontAwesomeIcon.Keyboard, ref config.OverrideGameKeybinds);
-            if(ImGui.IsItemHovered()) PluginTip.Show("Override game keybinds", OverrideGameKeybindsTip, (config.OverrideGameKeybinds ? "Disable" : "Enable", "LMB"));
-            PluginTip.EndPopup();
+            ImGui.EndPopup();
         }
         return changed;
     }

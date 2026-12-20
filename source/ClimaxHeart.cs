@@ -320,9 +320,10 @@ public sealed partial class Plugin {
         }
         ImGui.End();
         ImGui.PopStyleVar(3);
-        // Audio follows the actor's actual wave or pulse timing.
+        // (the solo climax: its beats - faces and moans, harder)
         while(soloBeatNext < soloBeats.Length && now >= soloAt + soloBeats[soloBeatNext]) {
             FaceDrive(me, 1f, 1);
+            moanNow.Enqueue(me);
             soloBeatNext++;
         }
     }

@@ -78,7 +78,7 @@ After the merge, each of these must still be there and still be wired in:
 - Arms out of the body: `PoleSunk` (split out of `ClearPole`, `SkinTrack.cs`). The eased elbow never lingers inside
   the body. The natural-arm swing is cut back (`HandHold.SwingShare`, eased) wherever it would sink the arm into a
   body more than the cleared elbow does.
-- Grabs take the surface you see: `MeshPick` (`SkinPoints.cs`), the under-the-cursor pass, also rejects points with
+- (Only on upstream 0.1.1584+ picking, which has an under-the-cursor pass:) Grabs take the surface you see: `MeshPick` (`SkinPoints.cs`), the under-the-cursor pass, also rejects points with
   nearer skin in their own screen square by more than `PickCoveredThere` (2.5 cm). Upstream allowed up to 7 cm.
 - The belly can be grabbed: in `MeshPick`, belly skin points are candidates and come back as `ZoneKind.Body`, so the
   hand rests there. Upstream dropped the belly zone (0.1.721) and made it a hole in the pick.
@@ -100,6 +100,18 @@ After the merge, each of these must still be there and still be wired in:
 - Look for new network calls, telemetry, "phone home", kill switches, version or blocklist checks that could disable
   the fork, and code that reads other plugins' data beyond the sync gates. Remove kill switches; report the rest.
 
+## Rolled back: upstream 0.1.1584 (2026-12-20)
+
+The 0.1.1584 merge made the hands and grabs worse in game, so the fork went back to its pre-merge code (the tree of
+9f50cbd) with the fork's own changes put on top again. The merge commit (6280d76) is still in the history, so **git
+thinks those 42 upstream commits are already merged**. A plain `git merge original/main` will not bring them back.
+
+When the user wants upstream again:
+1. Look at what upstream changed in the hands and picking first, and say what looks risky.
+2. Run `git revert <the rollback commit>` on a branch. That brings 0.1.1584 back with the fork changes made on it,
+   and lets later upstream commits merge normally.
+3. Then merge newer upstream as usual, and test in game before releasing.
+
 ## 7. Steps
 
 1. `git fetch original`, then list the new commits: `git log --oneline main..original/main`.
@@ -118,4 +130,4 @@ After the merge, each of these must still be there and still be wired in:
 
 | Date | Upstream build | Notes |
 |------|----------------|-------|
-| 2026-12-20 | 0.1.1584 (42 commits: tails, toy remote, reactive faces, off-screen grabs, perf) | 3 conflicts (csproj, Plugin.cs, SettingsWindow.cs: upstream's new classic window, our Simple switch kept). New Lala checks all go through `LalaGuard`, so they're dead. `ExpressionCapture.cs` and `LeashActor.cs` switched to `Plugin.ConfigDirectory`. Simple window updated for upstream's `StopButton(size, busy)`; `layoutWidth` was removed upstream. Still live-only, not GPose: Grab Tits, toy remote, solo climax (built on LocalPlayer, Targets.Target and the pair network; a GPose version would be new work). Safety pass clean. |
+| 2026-12-20 | 0.1.1584, **rolled back the same day** (42 commits: tails, toy remote, reactive faces, off-screen grabs, perf) | 3 conflicts (csproj, Plugin.cs, SettingsWindow.cs: upstream's new classic window, our Simple switch kept). New Lala checks all go through `LalaGuard`, so they're dead. `ExpressionCapture.cs` and `LeashActor.cs` switched to `Plugin.ConfigDirectory`. Simple window updated for upstream's `StopButton(size, busy)`; `layoutWidth` was removed upstream. Still live-only, not GPose: Grab Tits, toy remote, solo climax (built on LocalPlayer, Targets.Target and the pair network; a GPose version would be new work). Safety pass clean. |

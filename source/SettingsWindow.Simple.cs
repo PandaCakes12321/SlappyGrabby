@@ -166,7 +166,7 @@ public sealed partial class Plugin {
 
             var buttons = new System.Collections.Generic.List<(string Id, FontAwesomeIcon Icon, Action Do, string Tip)>();
             if(plugin.IsDev()) buttons.Add(("dev", FontAwesomeIcon.Wrench, plugin.devWindow.Toggle, "Dev tools"));
-            buttons.Add(("classic", FontAwesomeIcon.ThLarge, () => { config.ClassicMainWindow = true; plugin.Save(); }, "Original main window - the Slappy & Grabby layout with its cards and tiles (Settings > General: Original main window)"));
+            buttons.Add(("classic", FontAwesomeIcon.ThLarge, () => { config.ClassicMainWindow = true; plugin.Save(); }, "Classic look - the original card layout (it zooms when you resize it)"));
             buttons.Add(("help", FontAwesomeIcon.QuestionCircle, () => plugin.introWindow.IsOpen = true, "Help - the introduction: how grabbing, slapping and the rest work  (/slappy intro)"));
             buttons.Add(("stats", FontAwesomeIcon.ChartBar, plugin.statsWindow.Toggle, "Your stats"));
             buttons.Add(("keys", FontAwesomeIcon.Keyboard, plugin.optionsWindow.ShowKeys, "Keybinds - your keys, and when they work"));
@@ -203,6 +203,7 @@ public sealed partial class Plugin {
             var startY = ImGui.GetCursorPosY();
             ImGui.TextColored(Coral, "RIGHT NOW");
             plugin.layoutLeft = startX - CardInset;
+            plugin.layoutWidth = width;
             nowRight = startX + width - stopWidth - 10 * S;
             var anything = false;
             anything |= NowHands();
@@ -222,7 +223,7 @@ public sealed partial class Plugin {
             var rowsEnd = ImGui.GetCursorPosY();
             var stopHeight = MathF.Max(rowsEnd - startY - ImGui.GetStyle().ItemSpacing.Y, 52 * S);
             ImGui.SetCursorPos(new Vector2(startX + width - stopWidth, startY));
-            if(StopButton(new Vector2(stopWidth, stopHeight), anything)) StopAll();
+            if(StopButton(new Vector2(stopWidth, stopHeight))) StopAll();
             Tip("Everything stops: every hand lets go, your leashes come back into your hands, you put down whoever you carry, all DPS ends,\nthe phone goes away, your limbs stop dangling, you leave a fight, nobody walks with you - and you slip off a pair's leash.\nSame as the let go of all key and /slappy stop.");
             ImGui.SetCursorPos(new Vector2(startX, MathF.Max(rowsEnd, startY + stopHeight + ImGui.GetStyle().ItemSpacing.Y)));
         }
