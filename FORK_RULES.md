@@ -69,6 +69,8 @@ After the merge, each of these must still be there and still be wired in:
   (`PenisMode.cs` `GivesShaftNow`).
 - Hand picker: Penis, Pussy and Butthole always offered; hole fitting off by default; picking Penis keeps stroking.
 - Arms kept out of your own body and inside real joint ranges, plus the arm clearance and realism sliders.
+- Smooth hands (`HandSmooth`, Settings > Grab): `SmoothHandTurn` in `Hands.cs`, called in `ApplyHandSet` right
+  before the blend in/out. If upstream moves that blend, the call moves with it, after the arm solve and fingers.
 - Wipe cum off by hand; the test splat button; squirt and clean (no cum button).
 - Pair eyes (gaze).
 - Both main windows, either one a toggle away: the simple layout (default) and upstream's original layout,

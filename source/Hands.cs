@@ -23,6 +23,8 @@ public sealed partial class Plugin {
         public nint Actor;                  // whose part
         public int Zone;
         public Vector3 SurfaceWorld, OutwardWorld, UpWorld;   // the part's spot, facing and its body's up
+        public Quaternion SmoothTurn = Quaternion.Identity;   // (fork) the hand's turn against the chest as last drawn (Smooth hands)
+        public int SmoothFrame = int.MinValue / 2;            // (fork) the frame it was - a gap: taken afresh
         public bool HasChain;                       // the penis: where the hand holds it on the shaft (world) and the body's size
         public Vector3 ChainBase, ChainTip;
         public float GripT = 0.279f, StartT;        // how far along the shaft the hand is (0 base .. 1 tip) - stroking moves it
@@ -3458,6 +3460,10 @@ public sealed partial class Plugin {
                         (MeasuredRadius(hold.Actor) > 0 ? string.Empty : $"\n{(measuring.ContainsKey(hold.Actor) ? "measuring..." : measureNote)}") : string.Empty,
                 };
             }
+            // (fork) Smooth hands: the hand's turn at the wrist eased between frames - no twitching, no palm flipping over
+            // in a frame. Never a slap (snappy as it is); grips and fingering only half as much (on a moving shaft, in her)
+            if(config.HandSmooth > 0.001f && !hold.Slap)
+                SmoothHandTurn(body, pose, side, hand, hold, dt, config.HandSmooth * (grip || fingering ? 0.5f : 1f), touched);
             // blend in / out: between the animation's arm and ours
             // (a slap's swing speeds up into the hit - eased in, not out)
             var w = hold.Slap && !hold.SlapHit ? hold.Weight : SmoothStep(hold.Weight);
@@ -3518,6 +3524,41 @@ public sealed partial class Plugin {
         posedNow.UnionWith(touched);
         if(!followed.Contains(actor)) followed.Add(actor);
         foreach(var h in hands) if(h != null && !followed.Contains(h.Actor)) followed.Add(h.Actor);
+    }
+
+    /// <summary>(Fork) Smooth hands: the hand (and its fingers) turned about the wrist toward how it was last frame - so
+    /// the wrist stays exactly where the arm put it, only the hand's turn is eased. Measured against the chest, so the
+    /// body walking or turning never makes the hand lag. Small fast changes (twitching) are eased the most; a real turn
+    /// is followed quicker; a palm flipping right round is spread over a few frames instead of snapping.</summary>
+    private unsafe void SmoothHandTurn(Body body, hkaPose* pose, int side, int hand, HandHold hold, float dt, float strength, HashSet<int> touched) {
+        var chestIndex = BoneIndex(body, pose, "j_sebo_c");
+        if(!Read(pose, hand, out var wrist, out var handTurn)) return;
+        var reference = Quaternion.Identity;
+        if(chestIndex >= 0 && Read(pose, chestIndex, out _, out var chestTurn)) reference = Quaternion.Normalize(chestTurn);
+        var local = Quaternion.Normalize(Quaternion.Inverse(reference) * Quaternion.Normalize(handTurn));
+        if(!float.IsFinite(local.W)) return;
+        // (a gap - a new hold, a frame or more not posed, a jump in time: taken as it is now, nothing eased from before)
+        if(hold.SmoothFrame < renderFrame - 2 || hold.SmoothFrame > renderFrame || dt <= 0f || dt > 0.25f) {
+            hold.SmoothTurn = local;
+            hold.SmoothFrame = renderFrame;
+            return;
+        }
+        hold.SmoothFrame = renderFrame;
+        var last = hold.SmoothTurn;
+        var dot = Quaternion.Dot(last, local);
+        if(dot < 0f) { local = new Quaternion(-local.X, -local.Y, -local.Z, -local.W); dot = -dot; }   // (the short way round)
+        var degrees = 2f * MathF.Acos(Math.Clamp(dot, 0f, 1f)) * 180f / MathF.PI;
+        strength = Math.Clamp(strength, 0f, 1f);
+        // (how fast it follows, per second: 40 barely eased .. 6 very smooth - up to twice that for a real turn)
+        var rate = (40f - 34f * strength) * (1f + MathF.Min(degrees, 30f) / 30f);
+        var follow = 1f - MathF.Exp(-dt * rate);
+        var smoothed = Quaternion.Normalize(Quaternion.Slerp(last, local, follow));
+        if(!float.IsFinite(smoothed.W)) { hold.SmoothTurn = local; return; }
+        hold.SmoothTurn = smoothed;
+        var want = Quaternion.Normalize(reference * smoothed);
+        var turn = Quaternion.Normalize(want * Quaternion.Inverse(Quaternion.Normalize(handTurn)));
+        if(!float.IsFinite(turn.W)) return;
+        RotateSubtree(body, pose, hand, wrist, turn, touched);
     }
 
     private readonly Dictionary<nint, HashSet<int>> handsPosedNow = new();

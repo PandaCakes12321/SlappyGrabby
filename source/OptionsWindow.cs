@@ -316,6 +316,12 @@ public sealed partial class Plugin {
                 if(ImGui.SmallButton("Reset##armclearreset")) { config.ArmClearance = 1f; changed = true; }
                 ImGui.Unindent();
             }
+            ImGui.SetNextItemWidth(180 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
+            var smooth = config.HandSmooth * 100f;
+            if(ImGui.SliderFloat("Smooth hands##handsmooth", ref smooth, 0f, 100f, "%.0f%%")) { config.HandSmooth = Math.Clamp(smooth / 100f, 0f, 1f); changed = true; }
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Eases the hand's turn between frames: no twitching, no palm flipping over in a frame.\nOnly the hand turns about the wrist - it stays where the arm puts it, and never lags behind your body.\nSlaps aren't smoothed; grips and fingering only half as much.\n0% = off (as before). Default 50%.");
+            ImGui.SameLine();
+            if(ImGui.SmallButton("Reset##handsmoothreset")) { config.HandSmooth = 0.5f; changed = true; }
             changed |= ImGui.Checkbox("Natural arm limits##naturalarms", ref config.NaturalArmsAll);
             if(ImGui.IsItemHovered()) ImGui.SetTooltip("The arm only bends and twists as far as a real one does - the wrist, the forearm's roll, the shoulder.\nThe elbow swings round to where the hand can be turned right, instead of wringing the arm round.");
             if(config.NaturalArmsAll) {
