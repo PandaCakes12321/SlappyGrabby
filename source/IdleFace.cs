@@ -141,14 +141,6 @@ public sealed partial class Plugin {
             ImGui.EndDisabled();
             if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 PluginTip.Text(SelfLalafell ? "No drool on Lalafell." : "Drips off your lips - off the tongue's tip with the tongue out.");
-            // (fork) Lalafell face mode
-            changed |= ImGui.Checkbox("Lalafell face mode##lalafaces", ref config.LalaFaces);
-            if(ImGui.IsItemHovered()) PluginTip.Text("Tones expressions down on Lalafell faces, so the eyes and mouth don't warp.\nApplies to every Lalafell face on your screen.");
-            if(config.LalaFaces) {
-                var lalaPercent = config.LalaFaceAmount * 100f;
-                if(ImGui.SliderFloat("Lalafell face strength##lalafaceamount", ref lalaPercent, 10f, 100f, "%.0f%%")) { config.LalaFaceAmount = Math.Clamp(lalaPercent / 100f, 0.1f, 1f); changed = true; }
-                if(ImGui.IsItemHovered()) PluginTip.Text("How much of each expression's movement a Lalafell face gets. 100% = as on other races.");
-            }
             if(config.IdleFaceDrool && !SelfLalafell) {
                 // (where it drips from: the same spots as the DPS face's drool)
                 plugin.droolPickShown = plugin.renderFrame;
@@ -157,6 +149,17 @@ public sealed partial class Plugin {
                 changed |= plugin.DrawDroolPick(true);
             }
             ImGui.EndDisabled();
+            // (fork) with no face picked the face's own settings above are greyed - said why
+            if(IdleLookFor(config.IdleFace) == null) ImGui.TextColored(SettingsWindow.Muted, "Pick a face above to change its strength, tongue and drool.");
+            // (fork) Lalafell face mode: every Lalafell face on your screen, idle face or not - never greyed
+            ImGui.Spacing();
+            changed |= ImGui.Checkbox("Lalafell face mode##lalafaces", ref config.LalaFaces);
+            if(ImGui.IsItemHovered()) PluginTip.Text("Tones expressions down on Lalafell faces, so the eyes and mouth don't warp.\nApplies to every Lalafell face on your screen.");
+            if(config.LalaFaces) {
+                var lalaPercent = config.LalaFaceAmount * 100f;
+                if(ImGui.SliderFloat("Lalafell face strength##lalafaceamount", ref lalaPercent, 10f, 100f, "%.0f%%")) { config.LalaFaceAmount = Math.Clamp(lalaPercent / 100f, 0.1f, 1f); changed = true; }
+                if(ImGui.IsItemHovered()) PluginTip.Text("How much of each expression's movement a Lalafell face gets. 100% = as on other races.");
+            }
             if(changed) plugin.Save();
 
             bool Choice(int id, FontAwesomeIcon icon, string name) {
