@@ -250,6 +250,8 @@ public sealed class Settings : IPluginConfiguration {
     public bool FacesOn = true;                 // reactive faces in a DPS (Faces.cs)...
     public float FaceStrength = 1f;             // ...this strong (0 to 1.5)
     public Dictionary<string, float[]> SignEdits = new();   // hand signs' edits: "sign:side" - a move (arm lengths) and a turn, in the body's frame (SignEdit.cs)
+    public bool LalaFaces = true;               // (fork) Lalafell face mode: expressions toned down on Lalafell faces (the poses were made on bigger faces)
+    public float LalaFaceAmount = 0.5f;         // (fork) ...to this much of their movement (0.1 .. 1)
     public int IdleFace;                        // an idle face: a face style worn out of a DPS too (IdleFace.cs) - 0: none
     public float IdleFaceStrength = 0.8f;       // ...this strong (0.05 to 5)
     public bool IdleFaceTongue, IdleFaceDrool;  // ...the tongue out; drool off the lips (or the tongue)

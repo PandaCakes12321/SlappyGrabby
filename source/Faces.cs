@@ -433,6 +433,9 @@ public sealed partial class Plugin {
         }
         // A redraw can swap to another face with precisely the same number of bones.
         var names = FaceBoneIndex(pose);
+        // (fork) Lalafell face mode: the poses were taken on bigger faces - moved as far on a Lalafell's small one, the eyes
+        // and mouth warped. Their moves, turns and sizes toned down there (a blink still closes the eyes all the way)
+        var lalaScale = mainConfig.LalaFaces && _DrawnLalafell(actor) ? Math.Clamp(mainConfig.LalaFaceAmount, 0.1f, 1f) : 1f;
         var tongueRoot = names.TryGetValue("j_f_bero_01", out var index) && (uint)index < (uint)count
             ? V(pose->Skeleton->ReferencePose[index].Translation) : Vector3.Zero;
         var knownRig = faceShapes.TryGetValue(actor, out var saved);
@@ -627,6 +630,8 @@ public sealed partial class Plugin {
             weight = Math.Clamp(weight, 0f, 1f);
             if(weight <= 0.001f) return;
             var push = guide ? 1f : 1f + over;
+            var turnPush = ReferenceEquals(deltas, FaceBlink) || ReferenceEquals(deltas, IdleLids.Left) || ReferenceEquals(deltas, IdleLids.Right) ? push : push * lalaScale;   // (fork: Lalafell face mode)
+            var movePush = push * lalaScale;
             foreach(var d in deltas) {
                 if(skip != null && skip.Contains(d.Bone)) continue;
                 if(!names.TryGetValue(d.Bone, out var i) || i >= count) continue;
@@ -641,11 +646,11 @@ public sealed partial class Plugin {
                 }
                 var rest = pose->Skeleton->ReferencePose[i];
                 var restTurn = Q(rest.Rotation);
-                var turn = push == 1f ? d.Turn : Quaternion.Slerp(Quaternion.Identity, d.Turn, push);
-                var scale = Vector3.One + (d.Size - Vector3.One) * push;
+                var turn = turnPush == 1f ? d.Turn : Quaternion.Slerp(Quaternion.Identity, d.Turn, turnPush);
+                var scale = Vector3.One + (d.Size - Vector3.One) * movePush;
                 // At high strength, shrinking a bone past zero would mirror its children.
                 if(m.Idle && push > 1f) scale = Vector3.Max(scale, new Vector3(.1f));
-                var wanted = (V(rest.Translation) + shape[i] + d.Move * push, Quaternion.Normalize(restTurn * turn), sizes[i] * scale);
+                var wanted = (V(rest.Translation) + shape[i] + d.Move * movePush, Quaternion.Normalize(restTurn * turn), sizes[i] * scale);
                 local[i] = (Vector3.Lerp(local[i].At, wanted.Item1, influence), Quaternion.Slerp(local[i].Turn, wanted.Item2, influence), Vector3.Lerp(local[i].Size, wanted.Item3, influence));
             }
         }
