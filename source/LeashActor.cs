@@ -20,6 +20,7 @@ public sealed partial class Plugin {
         public nint Address;
         public int ObjectIndex;
         public int Stage;             // 0 made, 1 assigned (drawn next), 2 drawn
+        public ObjectKind Kind;       // (what it is, put back in a moment - None: it's itself. KeepOutOfBrio)
         public uint Territory;
         public DateTime WantedAt;
         public DateTime DrawnAt;
@@ -325,7 +326,7 @@ public sealed partial class Plugin {
 
     /// <summary>A stand-in that's a prop of yours, not a leash on someone (the phone, the test toy, the drips): its "leashed" half
     /// a number of its own, not a character.</summary>
-    private static bool PropStandInSlot(nint leashed) => leashed == PhoneSlot || RemoteToySlot(leashed) || leashed == DpsPropSlot || leashed == DripSlot || leashed == PullRopeSlot || leashed == SquirtSlot || leashed == MilkSlot || leashed == DroolSlot || OtherLiveSlot(leashed) || Array.IndexOf(CumShotSlots, leashed) >= 0 || Array.IndexOf(CumStrandSlots, leashed) >= 0 || KeptSlot(leashed);
+    private static bool PropStandInSlot(nint leashed) => leashed == PhoneSlot || leashed == StickSlot || RemoteToySlot(leashed) || leashed == DpsPropSlot || leashed == DripSlot || leashed == PullRopeSlot || leashed == SquirtSlot || leashed == MilkSlot || leashed == DroolSlot || OtherLiveSlot(leashed) || Array.IndexOf(CumShotSlots, leashed) >= 0 || Array.IndexOf(CumStrandSlots, leashed) >= 0 || KeptSlot(leashed);
 
     /// <summary>Every frame (UI): leashes made for those who need one, and taken away when they don't any more.</summary>
     private unsafe void UpdateLeashActors() {
@@ -379,6 +380,7 @@ public sealed partial class Plugin {
             var obj = (GameObjectStruct*)a.Address;
             // (nameless and not targetable: it showed the name of the NPC it was copied from - "GATE Keeper")
             Nameless(a.Address);
+            if(a.Kind != ObjectKind.None) continue;   // (not itself yet: Penumbra goes by its kind)
             if(a.Stage == 0) {
                 // the leash's own files, for this object only - then it's drawn
                 if(!leashModAll && !config.LeashVanillaTest) {   // (the dev's crash test: left as the plain minion)
@@ -480,7 +482,7 @@ public sealed partial class Plugin {
         var holder = key.Holder;
         if(Objects.LocalPlayer is not { } you) return;   // (set up from you, below - logging out: no leash made)
         var com = ClientObjectManager.Instance();
-        var index = com->CreateBattleCharacter();
+        var index = MakeCharacter(com);
         if(index == 0xFFFFFFFF) { Log.Warning("[leash] no free object slot for a leash"); return; }
         cloneIndices.Add((ushort)index);
         var made = com->GetObjectByIndex((ushort)index);
@@ -501,10 +503,48 @@ public sealed partial class Plugin {
         lock(leashActorsLock)
             leashActors[key] = new LeashActor { Index = (ushort)index, Address = (nint)made, ObjectIndex = obj->ObjectIndex, Territory = territory, WantedAt = now, Skin = skin, Asked = asked, AskedAgainAt = now };
         Log.Warning($"[leash] leash object made (object {obj->ObjectIndex}, kind {obj->ObjectKind}/{obj->SubKind}, model {leashModelChara}) for {NameOf(holder)}");
+        if(BrioHere()) KeepOutOfBrio(leashActors[key]);   // (only with Brio loaded: nobody else lists them)
+    }
+
+    private static DateTime brioLookedAt;
+    private static bool brioHere;
+
+    /// <summary>Whether Brio's loaded (looked up every few seconds).</summary>
+    private static bool BrioHere() {
+        var now = DateTime.UtcNow;
+        if((now - brioLookedAt).TotalSeconds < 5) return brioHere;
+        brioLookedAt = now;
+        brioHere = false;
+        try {
+            foreach(var p in Interface.InstalledPlugins) if(p.IsLoaded && p.InternalName == "Brio") { brioHere = true; break; }
+        } catch(Exception) { }
+        return brioHere;
+    }
+
+    /// <summary>One just made isn't an actor to Brio: it lists every character made, looked at once - at the start of the next
+    /// tick - and an accessory is all it leaves out. So it's one till then, and itself again (StandInKindsBack) before the
+    /// game's own update that tick. (Not drawn yet all that time)</summary>
+    private static unsafe void KeepOutOfBrio(LeashActor a) {
+        var obj = (GameObjectStruct*)a.Address;
+        a.Kind = obj->ObjectKind;
+        obj->ObjectKind = ObjectKind.Ornament;
+    }
+
+    /// <summary>(Every tick - after Brio's look, before the game's own update) the ones just made: themselves again.</summary>
+    private void StandInKindsBack() {
+        lock(leashActorsLock) foreach(var a in leashActors.Values) KindBack(a);
+    }
+
+    private static unsafe void KindBack(LeashActor a) {
+        if(a.Kind == ObjectKind.None) return;
+        var com = ClientObjectManager.Instance();
+        if(com != null && (nint)com->GetObjectByIndex(a.Index) == a.Address) ((GameObjectStruct*)a.Address)->ObjectKind = a.Kind;
+        a.Kind = ObjectKind.None;
     }
 
     private unsafe void RemoveLeashActor((nint, nint) key, LeashActor a) {
         lock(leashActorsLock) leashActors.Remove(key);
+        KindBack(a);   // (the game takes it away by its kind)
         DeleteCloneIndex(a.Index);
         Log.Warning($"[leash] leash object {a.ObjectIndex} taken away");
     }
