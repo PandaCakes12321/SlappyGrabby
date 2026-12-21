@@ -1770,7 +1770,8 @@ public sealed partial class Plugin {
     }
 
     /// <summary>How far past your arm's length you can take hold (times its length): the let-go distance, a hair less.</summary>
-    private float GrabStretch => 1 + MathF.Max(0, config.LetGoPast / 100f - 0.05f);
+    // (fork: Arm stretch above the let-go distance - reaching as far as the arm can stretch to)
+    private float GrabStretch => 1 + MathF.Max(0, MathF.Max(config.LetGoPast / 100f, Math.Clamp(config.ArmStretch, 0f, 5f)) - 0.05f);
 
     // ---------------------------------------------------------------- posing (render hook)
 
@@ -3378,7 +3379,7 @@ public sealed partial class Plugin {
                 // (fork) Arm stretch: a spot past the arm's length - the arm made longer to get there (the upper arm and the
                 // forearm alike, up to the setting's share), instead of the joints wrenched straight and the hand short of it
                 if(round == 0 && config.ArmStretch > 0.001f && reach > 0.01f && distance > reach * 0.999f) {
-                    var k = MathF.Min(distance / (reach * 0.999f), 1f + Math.Clamp(config.ArmStretch, 0f, 0.5f));
+                    var k = MathF.Min(distance / (reach * 0.999f), 1f + Math.Clamp(config.ArmStretch, 0f, 5f));
                     if(k > 1.001f) {
                         var elbowBy = (elbow - shoulder) * (k - 1f);
                         var wristBy = (wrist - elbow) * (k - 1f);
