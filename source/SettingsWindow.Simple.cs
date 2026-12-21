@@ -23,6 +23,14 @@ public sealed partial class Plugin {
             ("leash", FontAwesomeIcon.Link, "Leash", plugin.leashLines.Count > 0 || plugin.leashCarry, () => plugin.LeashCommand(null), "Pick a leash and take it in your hands, then hold Ctrl or Alt and click someone close to clip it on.  (/slappy leash)"),
         };
 
+        /// <summary>(fork) The Character buttons for the simple layout: the idle face and hand signs.</summary>
+        private (string Id, FontAwesomeIcon Icon, string Label, bool Lit, Action Do, string Tip)[] CharacterTiles() => new (string, FontAwesomeIcon, string, bool, Action, string)[] {
+            ("face", FontAwesomeIcon.Smile, "Face", plugin.mainConfig.IdleFace != 0, plugin.idleFaceWindow.Toggle, "Pick an idle face - worn out of a DPS. Pairs near you see it too.  (/slappy face)"),
+            ("signs", FontAwesomeIcon.HandPaper, "Signs", plugin.characterSign.Kind != Gesture.None, plugin.signsWindow.Toggle, "Raise either hand or both and make a sign.  (/slappy signs)"),
+        };
+        private static readonly Vector4 Lilac = new(0.72f, 0.6f, 1f, 1f);
+        private static readonly Vector4 LilacLit = new(0.5f, 0.38f, 0.82f, 1f);
+
         /// <summary>The Fun buttons, shared by both layouts.</summary>
         private (string Id, FontAwesomeIcon Icon, string Label, bool Lit, Action Do, string Tip)[] FunTiles() => new (string, FontAwesomeIcon, string, bool, Action, string)[] {
             ("fight", FontAwesomeIcon.FistRaised, "Fight", plugin.fightOn, () => plugin.FightCommand(string.Empty), "A fight with your target - or the fight's menu.  (/slappy fight)"),
@@ -72,6 +80,10 @@ public sealed partial class Plugin {
                 ButtonGrid("fun", FunTiles(), Teal, TealLit);
                 ImGui.Spacing();
             }
+            if(Section("Character", "Character", CharacterSummary(), Lilac, ref config.CharacterOpen, ref changed)) {
+                ButtonGrid("character", CharacterTiles(), Lilac, LilacLit);
+                ImGui.Spacing();
+            }
             if(Section("DPS", "Dynamic Penetration System (18+)", DpsSummary(), Amber, ref config.DpsSectionOpen, ref changed)) {
                 changed |= SimpleDps();
                 ImGui.Spacing();
@@ -99,6 +111,12 @@ public sealed partial class Plugin {
         }
 
         /// <summary>A section's foldable header, in its colour, with a short summary at the right. True while open.</summary>
+        private string CharacterSummary() {
+            var face = plugin.mainConfig.IdleFace != 0;
+            var sign = plugin.characterSign.Kind != Gesture.None;
+            return face && sign ? "face and sign on" : face ? "face on" : sign ? "sign up" : "face, signs";
+        }
+
         private bool Section(string id, string title, string summary, Vector4 accent, ref bool open, ref bool changed) {
             ImGui.PushStyleColor(ImGuiCol.Header, accent * new Vector4(0.35f, 0.35f, 0.35f, 1f));
             ImGui.PushStyleColor(ImGuiCol.HeaderHovered, accent * new Vector4(0.5f, 0.5f, 0.5f, 1f));

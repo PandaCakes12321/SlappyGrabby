@@ -324,6 +324,7 @@ public sealed class Settings : IPluginConfiguration {
     public float CumTipAlongF, CumTipUpF, CumTipSideF;   // (...the flaccid shaft's opening, the same way)
     public float CumTipAlong, CumTipUp = 0.5f, CumTipSide;   // (...moved from where it's found: cm)               // (the drips: how solid - the game's own model fade, 1 not faded at all)
     public bool DpsAutoOpen = true;             // (a DPS starting opens the DPS window)
+    public bool CharacterOpen = true;           // (fork) the simple main window's Character section: unfolded
     public bool TogetherOpen = true, FunOpen = true;   // the main window's Together / Fun cards: unfolded (all folded: the compact window)
     public bool ClassicMainWindow;              // the main window: the original zooming card layout instead of the simple one
     public bool TogetherCollapsed, FunCollapsed, DpsCollapsed;
