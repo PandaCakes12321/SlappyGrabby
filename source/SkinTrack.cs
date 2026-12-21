@@ -681,7 +681,7 @@ public sealed partial class Plugin {
         var body = BodyFor(self);
         var middle = Vector3.Zero;
         foreach(var v in cloud.Vertices) {
-            if(v.Kind is not (ZoneKind.Body or ZoneKind.Breasts)) continue;   // (the breasts too: an arm across the chest goes over them)
+            if(!ArmAvoids(v.Kind)) continue;   // (the breasts too: an arm across the chest goes over them - fork: belly, butt, thighs too)
             if(!SkinPointNow(body, pose, cloud, v, out var at, out var normal) || normal == Vector3.Zero) continue;
             torsoAt.Add(at);
             torsoNormal.Add(normal);
@@ -700,6 +700,10 @@ public sealed partial class Plugin {
         return true;
     }
 
+    /// <summary>(fork) The skin an arm is kept out of: the torso and breasts, and the belly, butt and thighs (an arm
+    /// reaching down your front or side went straight through those - they weren't in it).</summary>
+    private static bool ArmAvoids(ZoneKind kind) => kind is ZoneKind.Body or ZoneKind.Breasts or ZoneKind.Belly or ZoneKind.Butt or ZoneKind.Thighs;
+
     /// <summary>What BuildTorso reads, without making the points (with the elbow's way round the body off nothing reads
     /// them): your torso's skin bones, each taken as it is now. A bone's first read in a frame is what the rest of the
     /// frame sees (the other hand, a pair's, a leash), so they're read here, just as making it did. True where it would
@@ -714,7 +718,7 @@ public sealed partial class Plugin {
         // order they're read in changes nothing, only which are)
         var made = 0;
         foreach(var v in cloud.Vertices) {
-            if(v.Kind is not (ZoneKind.Body or ZoneKind.Breasts)) continue;
+            if(!ArmAvoids(v.Kind)) continue;
             if(SkinPointNow(body, pose, cloud, v, out _, out var normal) && normal != Vector3.Zero && ++made >= 30) break;
         }
         foreach(var bone in cloud.TorsoBones ??= TorsoBonesOf(cloud, half: false)) SkinBoneNow(body, pose, cloud, bone, out _);
@@ -737,7 +741,7 @@ public sealed partial class Plugin {
         var bones = new List<int>();
         var n = 0;
         foreach(var v in cloud.Vertices) {
-            if(v.Kind is not (ZoneKind.Body or ZoneKind.Breasts) || half && (n++ & 1) == 1) continue;
+            if(!ArmAvoids(v.Kind) || half && (n++ & 1) == 1) continue;
             foreach(var bone in v.Bones) if(seen.Add(bone)) bones.Add(bone);
         }
         return bones.ToArray();
@@ -768,7 +772,7 @@ public sealed partial class Plugin {
         var middle = Vector3.Zero;
         var n = 0;
         foreach(var v in cloud.Vertices) {
-            if(v.Kind is not (ZoneKind.Body or ZoneKind.Breasts) || (n++ & 1) == 1) continue;
+            if(!ArmAvoids(v.Kind) || (n++ & 1) == 1) continue;
             if(!SkinPointNow(body, pose, cloud, v, out var at, out var normal) || normal == Vector3.Zero) continue;
             var world = theirAt + Vector3.Transform(at * theirScale, theirTurn);
             var mine = Vector3.Transform(world - myAt, toMine) / myScale;
