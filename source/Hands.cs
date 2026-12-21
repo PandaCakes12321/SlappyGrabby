@@ -25,6 +25,8 @@ public sealed partial class Plugin {
         public Vector3 SurfaceWorld, OutwardWorld, UpWorld;   // the part's spot, facing and its body's up
         public Quaternion SmoothTurn = Quaternion.Identity;   // (fork) the hand's turn against the chest as last drawn (Smooth hands)
         public int SmoothFrame = int.MinValue / 2;            // (fork) the frame it was - a gap: taken afresh
+        public Quaternion FkUpper = Quaternion.Identity, FkFore = Quaternion.Identity, FkHand = Quaternion.Identity;   // (fork) Follow-through arms: each joint's turn as last drawn
+        public int FkFrame = int.MinValue / 2;                // (fork) ...the frame it was - a gap: taken afresh
         public float SwingShare = 1f;                         // (fork) how much of the natural arm's elbow swing is kept (less where it'd go into a body)
         public bool HasChain;                       // the penis: where the hand holds it on the shaft (world) and the body's size
         public Vector3 ChainBase, ChainTip;
@@ -1685,7 +1687,9 @@ public sealed partial class Plugin {
     private const float ShoulderDrop = 0.2f;                        // how much of a downward reach the collarbone follows    // the collarbone turns at most this much
     private const float SlapWindTime = 0.16f, SlapSwingTime = 0.07f, SlapBackTime = 0.45f;   // a slap: the wind-up, the swing in, back to the animation
     private const float SlapWindBack = 0.24f, SlapWindUp = 0.10f;   // (wound up: the palm this far back off the spot, and up)
-    private const float ReachTime = 0.25f, ReleaseTime = 0.6f;     // seconds to take hold / to go back to the animation
+    // seconds to take hold / to go back to the animation (fork: the Grab speed and Let go speed settings)
+    private float ReachTime => Math.Clamp(config.GrabReachTime, 0.05f, 3f);
+    private float ReleaseTime => Math.Clamp(config.GrabReleaseTime, 0.1f, 3f);
     private const float PalmThickness = 0.013f, FingerThickness = 0.008f;   // palm / finger bone line to its skin, model units
     private const float SkinTouch = 0.002f;                                  // the hand's own skin this far off the part's
     private readonly HashSet<int> singleBone = new();
@@ -3776,6 +3780,10 @@ public sealed partial class Plugin {
                         (MeasuredRadius(hold.Actor) > 0 ? string.Empty : $"\n{(measuring.ContainsKey(hold.Actor) ? "measuring..." : measureNote)}") : string.Empty,
                 };
             }
+            // (fork) Follow-through arms: the joints eased toward the solved arm one after another down the chain - the
+            // shoulder leading, the elbow after it, the hand last - not the whole arm set at once. Never a slap
+            if(config.ArmFollowThrough && !hold.Slap)
+                FollowThroughArm(body, pose, upper, fore, hand, hold, dt, config.ArmFollowSpeed * (grip || fingering ? 2f : 1f), touched);
             // (fork) Smooth hands: the hand's turn at the wrist eased between frames - no twitching, no palm flipping over
             // in a frame. Never a slap (snappy as it is); grips and fingering only half as much (on a moving shaft, in her)
             if(config.HandSmooth > 0.001f && !hold.Slap)
@@ -3890,6 +3898,46 @@ public sealed partial class Plugin {
         var turn = Quaternion.Normalize(want * Quaternion.Inverse(Quaternion.Normalize(handTurn)));
         if(!float.IsFinite(turn.W)) return;
         RotateSubtree(body, pose, hand, wrist, turn, touched);
+    }
+
+    /// <summary>(Fork) Follow-through arms: the upper arm (against the chest), the forearm (against the upper arm) and the hand
+    /// (against the forearm) each eased toward where the solve put it - the shoulder fastest, the hand slowest - and put back
+    /// on top down, so the arm moves like one swung from the shoulder instead of snapping into place as a whole.</summary>
+    private unsafe void FollowThroughArm(Body body, hkaPose* pose, int upper, int fore, int hand, HandHold hold, float dt, float speed, HashSet<int> touched) {
+        var chestIndex = BoneIndex(body, pose, "j_sebo_c");
+        var chest = Quaternion.Identity;
+        if(chestIndex >= 0 && Read(pose, chestIndex, out _, out var chestNow)) chest = Quaternion.Normalize(chestNow);
+        if(!Read(pose, upper, out _, out var u) || !Read(pose, fore, out _, out var f) || !Read(pose, hand, out _, out var h)) return;
+        u = Quaternion.Normalize(u); f = Quaternion.Normalize(f); h = Quaternion.Normalize(h);
+        var wantU = Quaternion.Normalize(Quaternion.Inverse(chest) * u);
+        var wantF = Quaternion.Normalize(Quaternion.Inverse(u) * f);
+        var wantH = Quaternion.Normalize(Quaternion.Inverse(f) * h);
+        if(!float.IsFinite(wantU.W + wantF.W + wantH.W)) return;
+        // (a gap - a new hold, a frame or more not posed, a jump in time: taken as it is now, nothing eased from before)
+        var fresh = hold.FkFrame < renderFrame - 2 || hold.FkFrame > renderFrame || dt <= 0f || dt > 0.25f;
+        hold.FkFrame = renderFrame;
+        if(fresh) { hold.FkUpper = wantU; hold.FkFore = wantF; hold.FkHand = wantH; return; }
+        speed = Math.Clamp(speed, 1f, 60f);
+        Quaternion Ease(Quaternion last, Quaternion want, float rate) {
+            if(Quaternion.Dot(last, want) < 0f) want = new Quaternion(-want.X, -want.Y, -want.Z, -want.W);   // (the short way round)
+            return Quaternion.Normalize(Quaternion.Slerp(last, want, 1f - MathF.Exp(-dt * rate)));
+        }
+        var easedU = Ease(hold.FkUpper, wantU, speed);
+        var easedF = Ease(hold.FkFore, wantF, speed * 0.75f);
+        var easedH = Ease(hold.FkHand, wantH, speed * 0.55f);
+        if(!float.IsFinite(easedU.W + easedF.W + easedH.W)) { hold.FkUpper = wantU; hold.FkFore = wantF; hold.FkHand = wantH; return; }
+        hold.FkUpper = easedU; hold.FkFore = easedF; hold.FkHand = easedH;
+        // (put back from the shoulder down: each turn carries what hangs below it along)
+        void Put(int bone, Quaternion want) {
+            if(!Read(pose, bone, out var at, out var now)) return;
+            var turn = Quaternion.Normalize(want * Quaternion.Inverse(Quaternion.Normalize(now)));
+            if(float.IsFinite(turn.W)) RotateSubtree(body, pose, bone, at, turn, touched);
+        }
+        Put(upper, Quaternion.Normalize(chest * easedU));
+        if(!Read(pose, upper, out _, out var upperNow)) return;
+        Put(fore, Quaternion.Normalize(Quaternion.Normalize(upperNow) * easedF));
+        if(!Read(pose, fore, out _, out var foreNow)) return;
+        Put(hand, Quaternion.Normalize(Quaternion.Normalize(foreNow) * easedH));
     }
 
     /// <summary>(Fork) The wrist's helper bone (n_hte, the skin at the wrist - a child of the forearm, beside the hand) set to
