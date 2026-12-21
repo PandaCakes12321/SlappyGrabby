@@ -142,6 +142,8 @@ public sealed partial class Plugin {
             if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 PluginTip.Text(SelfLalafell ? "No drool on Lalafell." : "Drips off your lips - off the tongue's tip with the tongue out.");
             if(config.IdleFaceDrool && !SelfLalafell) {
+                // (fork) what your drool is doing right now - not updated for a second: not being drawn at all
+                ImGui.TextColored(SettingsWindow.Muted, "Drool: " + (plugin.renderFrame - plugin.droolStatusFrame < 60 ? plugin.droolStatus : "not running (no idle face worn on you right now?)"));
                 // (where it drips from: the same spots as the DPS face's drool)
                 plugin.droolPickShown = plugin.renderFrame;
                 changed |= plugin.DrawDroolPick(false);
