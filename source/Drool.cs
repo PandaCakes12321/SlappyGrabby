@@ -49,14 +49,23 @@ public sealed partial class Plugin {
         }
 
         void DrawDrool(nint who, FaceMood face, DroolPick? picker) {
+            // (fork) what your own drool is doing, for the Face window's status line
+            var mine = picker == null && SelfActor()?.Address == who;
+            void Say(string why) { if(mine) { droolStatus = why; droolStatusFrame = renderFrame; } }
             if(!config.Enabled || !face.DroolWanted || !face.FacePosed || face.Mouth || face.KissHide > .01f ||
-               !ObjectAlive(who) || DrawnLalafell(who)) { face.Drool = null; return; }
-            if(face.Drool == null && (!face.In && !face.Idle || face.Show < .45f)) return;   // (an idle face's drool too: IdleFace.cs)
+               !ObjectAlive(who) || DrawnLalafell(who)) {
+                Say(!face.DroolWanted ? "off" : !face.FacePosed ? "waiting for the face to be posed" : face.Mouth ? "the mouth is busy (DPS)" : face.KissHide > .01f ? "kissing" : "not drawn");
+                face.Drool = null; return;
+            }
+            if(face.Drool == null && (!face.In && !face.Idle || face.Show < .45f)) { Say("the face is still easing in"); return; }   // (an idle face's drool too: IdleFace.cs)
             // (only close by and on the screen: within 4 m of the camera to start - kept to 4.5 m once going, so it
             // doesn't flicker at the edge)
-            if(picker == null && !DroolSeen(who, face.Drool != null)) { face.Drool = null; return; }
+            if(picker == null && !DroolSeen(who, face.Drool != null)) {
+                Say(!Client.IsGPosing && SelfActor()?.Address == who && FirstPersonCamera() ? "hidden in first person" : "camera too far (over 4 m) or off screen");
+                face.Drool = null; return;
+            }
             var extended = face.Motion.TongueMix > .05f;
-            if(!DroolAnchor(who, extended, picker, out var tip)) { face.Drool = null; return; }
+            if(!DroolAnchor(who, extended, picker, out var tip)) { Say("no lip bones found on this face"); face.Drool = null; return; }
             var run = face.Drool ??= new DroolRun { NextStrand = now + .3, SimAt = now, LastAt = now, Anchor = tip, StepAnchor = tip };
             if(!face.In && !face.Idle && Array.TrueForAll(run.Strands, s => !s.On) && Array.TrueForAll(run.Drops, d => !d.On)) {
                 face.Drool = null;
@@ -67,6 +76,8 @@ public sealed partial class Plugin {
     }
 
     private const float DroolWithin = 4f, DroolKeptWithin = 4.5f;
+    internal string droolStatus = "";      // (fork) your own drool's state as last drawn - the Face window shows it
+    internal int droolStatusFrame = -1000;
 
     /// <summary>Drool is drawn: their head within 4 m of the camera (4.5 m once it's going) and them on the screen - never
     /// yours in first person.</summary>
@@ -88,11 +99,16 @@ public sealed partial class Plugin {
 
         // onto the stand-in
         WantLeashActor(who, DroolSlot, DroolLook);
+        var mine = SelfActor()?.Address == who;
+        void Say(string why) { if(mine) { droolStatus = why; droolStatusFrame = renderFrame; } }
         var actor = LeashActorOf(who, DroolSlot);
-        if(actor == 0) return;
+        if(actor == 0) { Say("making the drool's stand-in model..."); return; }
         var pose = MinionPose(actor, out var skeleton);
-        if(pose == null || skeleton == null) return;
+        if(pose == null || skeleton == null) { Say("the stand-in model is loading..."); return; }
         var ready = StandInChecked(who, DroolSlot);
+        var strands = 0;
+        foreach(var s in droolStrands) if(s.On) strands++;
+        Say(!ready ? "the stand-in model isn't ready (its liquid files not loaded - Penumbra?)" : strands == 0 ? "on - waiting for the next drip" : $"dripping ({strands} strand{(strands == 1 ? "" : "s")})");
         if(((GameObjectStruct*)actor)->DrawObject is var shown && shown != null) {
             if(shown->IsVisible != ready) shown->IsVisible = ready;
             var model = (FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CharacterBase*)shown;
