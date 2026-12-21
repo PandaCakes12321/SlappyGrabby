@@ -490,6 +490,10 @@ public sealed class Settings : IPluginConfiguration {
     public string SyncServer = string.Empty;    // empty: the default server
     public string DevKey = string.Empty;
     public float HandSmooth = 0.5f;             // (fork) Smooth hands: how much the hand's turn is eased between frames (0 off .. 1 very smooth)
+    public float GrabReachTime = 0.25f;         // (fork) seconds a hand takes to reach in and take hold (was fixed at 0.25)
+    public float GrabReleaseTime = 0.6f;        // (fork) seconds a hand takes to let go and go back to the animation (was fixed at 0.6)
+    public bool ArmFollowThrough;               // (fork) arm motion: off = instant (the solve as it is), on = follow-through (shoulder leads, hand trails)
+    public float ArmFollowSpeed = 10f;          // (fork) ...how fast the shoulder follows, per second (the elbow 75% of it, the hand 55%)
     public float ArmStretch;                    // (fork) Arm stretch: how much longer an arm may get to reach a spot past it (0 never .. 5 = 500%, six times its length - for fun)
     public float ArmRealism = 0.8f;            // (fork) how strictly the wrist keeps to a real one's twist and bend: 0 the original's, 1 a real arm's
     public bool ConfirmLetGo = true;            // (fork) the let go of all key asks first (a small OK / Cancel popup)
