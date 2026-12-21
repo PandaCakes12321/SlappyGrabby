@@ -44,11 +44,14 @@ public sealed partial class Plugin {
         private float low;
         public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(SoundRate, 1);
 
-        public SoundSend(float[] clip, int start, float gain, float smooth, SoundHush hush, bool voice) {
+        private readonly PairChannel? channel;
+        public SoundSend(float[] clip, int start, float gain, float smooth, SoundHush hush, bool voice, PairChannel? channel) {
+            this.channel = channel;
             this.clip = clip; at = Math.Clamp(start, 0, clip.Length); this.gain = gain; this.smooth = smooth; this.hush = hush; this.voice = voice;
         }
 
         public int Read(float[] buffer, int offset, int count) {
+            if(channel?.Stopped == true) return 0;
             var n = Math.Min(count, clip.Length - at);
             var g = (voice ? hush.Voice : hush.Se) ? 0f : gain;   // (hushed: nothing more into the room - its tail fades out)
             for(var i = 0; i < n; i++) { low += (clip[at + i] - low) * smooth; buffer[offset + i] = low * g; }
@@ -135,9 +138,9 @@ public sealed partial class Plugin {
     internal bool DrawSoundFx() {
         var changed = false;
         var scale = UiScale;
-        changed |= ImGui.Checkbox("Room echo (yours - the DPS window's)##sfx", ref config.RoomEcho);
+        changed |= UiToggle("Room echo (yours - the DPS window's)##sfx", ref config.RoomEcho);
         ImGui.SameLine(0, 16 * scale);
-        changed |= ImGui.Checkbox("All sounds, with it on##sfx", ref config.SfxAll);
+        changed |= UiToggle("All sounds, with it on##sfx", ref config.SfxAll);
         void Slide(string label, ref float value, float min, float max, string format) {
             ImGui.SetNextItemWidth(220 * scale);
             changed |= ImGui.SliderFloat(label, ref value, min, max, format);

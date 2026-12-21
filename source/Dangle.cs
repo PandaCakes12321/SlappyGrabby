@@ -388,7 +388,8 @@ public sealed partial class Plugin {
         var self = SelfActor()?.Address ?? 0;
         var remote = actor == self ? null : RemoteFor(actor);
         var handBusy = new bool[2];
-        for(var side = 0; side < 2; side++) handBusy[side] = actor == self ? hands[side] != null : remote?.Hands[side] != null;
+        for(var side = 0; side < 2; side++) handBusy[side] = signArms.ContainsKey((actor, side)) ||
+            (actor == self ? hands[side] != null : remote?.Hands[side] != null);
         bool Skip(in LooseSpec l) {
             var right = l.Bone.EndsWith("_r");
             // (one side only: the other as the animation has it)
@@ -590,7 +591,7 @@ public sealed partial class Plugin {
             if(ImGui.BeginCombo("##danglestyle", LooseStyles[at].Name)) {
                 for(var i = 0; i < LooseStyles.Length; i++) {
                     if(ImGui.Selectable(LooseStyles[i].Name + "##danglestyle" + i, i == at)) { config.DangleStyle = i; changed = true; }
-                    if(ImGui.IsItemHovered()) ImGui.SetTooltip(LooseStyles[i].Tip);
+                    if(ImGui.IsItemHovered()) PluginTip.Text(LooseStyles[i].Tip);
                 }
                 ImGui.EndCombo();
             }
@@ -616,7 +617,7 @@ public sealed partial class Plugin {
             var strengths = DangleStrengths(config);
             var percent = strengths[slot] * 100f;
             var result = false;
-            if(ImGui.Checkbox(label + "##dangle", ref on)) {
+            if(UiToggle(label + "##dangle", ref on)) {
                 config.DangleParts = on ? config.DangleParts | bit : config.DangleParts & ~bit;
                 result = true;
             }
@@ -644,7 +645,7 @@ public sealed partial class Plugin {
                         result = true;
                     }
                     if(lit) ImGui.PopStyleColor();
-                    if(ImGui.IsItemHovered()) ImGui.SetTooltip($"{(k == 0 ? "Left" : "Right")} {label.ToLowerInvariant()}: {(lit ? "loose" : "left as it is")}");
+                    if(ImGui.IsItemHovered()) PluginTip.Text($"{(k == 0 ? "Left" : "Right")} {label.ToLowerInvariant()}: {(lit ? "loose" : "left as it is")}");
                 }
                 ImGui.PopStyleVar(2);
             }
@@ -658,13 +659,13 @@ public sealed partial class Plugin {
         }
 
         protected override void DrawBody() {
-            var changed = ImGui.Checkbox("Perma Dangle##permadangle", ref plugin.config.PermaDangle);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Your loose limbs stay on: STOP ALL and /slappy stop leave them be.");
+            var changed = UiToggle("Perma Dangle##permadangle", ref plugin.config.PermaDangle);
+            if(ImGui.IsItemHovered()) PluginTip.Text("Your loose limbs stay on: STOP ALL and /slappy stop leave them be.");
             ImGui.Separator();
             changed |= plugin.DrawDangleParts();
             ImGui.Spacing();
-            changed |= ImGui.Checkbox("Enable for NPCs (Cutscenes too)##danglenpcs", ref plugin.config.DangleNpcs);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("The same loose limbs on the NPCs close to the camera - in a cutscene, everyone in it. Only on your screen.");
+            changed |= UiToggle("Enable for NPCs (Cutscenes too)##danglenpcs", ref plugin.config.DangleNpcs);
+            if(ImGui.IsItemHovered()) PluginTip.Text("The same loose limbs on the NPCs close to the camera - in a cutscene, everyone in it. Only on your screen.");
             if(changed) plugin.Save();
         }
     }

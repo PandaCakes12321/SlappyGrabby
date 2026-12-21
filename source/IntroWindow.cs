@@ -119,7 +119,7 @@ public sealed partial class Plugin {
             ImGui.TextColored(T.Muted, "Leave these off unless you want every pair to be able to do it.");
             changed |= Row("Hand hold", ref config.DefHandsOk, ref config.AutoDenyHands, "Others take your hand and you follow them");
             changed |= Row("Leash", ref config.DefLeashOk, ref config.AutoDenyLeash, "Like hand holding - on a leash");
-            changed |= Row("Carry", ref config.DefCarryOk, ref config.AutoDenyCarry, "Others pick you up and carry you along");
+            changed |= Row("Carry", ref config.DefCarryOk, ref config.AutoDenyCarry, "Others pick you up and carry you along - or drag you along by your tail");
             Heading("Kiss and touch", T.Teal);
             changed |= Row("Kiss", ref config.DefKissOk, ref config.AutoDenyKiss, "Others can kiss you");
             var noDeny = false;
@@ -134,10 +134,10 @@ public sealed partial class Plugin {
 
             // (ticked: allowed; unticked: asked first - or, auto deny, refused at once)
             bool Row(string label, ref bool on, ref bool deny, string what, bool denies = true) {
-                var result = ImGui.Checkbox($"{label}##introconsent", ref on);
+                var result = UiToggle($"{label}##introconsent", ref on);
                 if(denies && !on) {
                     ImGui.SameLine(115 * s);
-                    result |= ImGui.Checkbox($"Auto deny##introdeny{label}", ref deny);
+                    result |= UiToggle($"Auto deny##introdeny{label}", ref deny);
                 }
                 ImGui.SameLine(225 * s);
                 ImGui.TextColored(T.Muted, what);

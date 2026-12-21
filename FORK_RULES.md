@@ -68,6 +68,7 @@ After the merge, each of these must still be there and still be wired in:
 - Phantom penis (`PhantomShaft.cs`, Settings > Grab), and the penis read from an active DPS
   (`PenisMode.cs` `GivesShaftNow`).
 - Hand picker: Penis, Pussy and Butthole always offered; hole fitting off by default; picking Penis keeps stroking.
+  Upstream's `HandFingers(from, on, side, anal)` (`HandDps.cs`) must ask `HandFingerOf(...)` (the picker's choice), not `Fingered(from)`.
 - Arms kept out of your own body and inside real joint ranges, plus the arm clearance and realism sliders.
 - Smooth hands (`HandSmooth`, Settings > Grab): `SmoothHandTurn` in `Hands.cs`, called in `ApplyHandSet` right
   before the blend in/out. If upstream moves that blend, the call moves with it, after the arm solve and fingers.
@@ -75,6 +76,16 @@ After the merge, each of these must still be there and still be wired in:
   helper (`n_hte`) on half the hand's (`j_te`) twist, from the hand as it finally is. Idea from Fei.
   `ShoulderHelperFollows` does the same for the shoulder's skin (`n_hkata`) between the collarbone and the upper arm.
 - Shoulder movement slider (`ShoulderHelp`, 0–0.5; above 0.12 it lets the collarbone turn more than upstream's 10°, up to 30°).
+- Arm stretch (`ArmStretch`, 0–0.5, default 0): at the top of the arm solve's round 0 in `ApplyHandSet`, a spot past the arm's
+  length lengthens the upper arm and forearm (`MoveSubtree` on the forearm and hand, the `n_hhiji` / `n_hte` skin helpers moved with
+  their joint). Asked for by the owner to stop joints wrenching on far grabs.
+- The fork's settings live in upstream's settings catalog (`SettingsCatalog.cs`, since 0.1.1660): Grab > Arms (Keep arms out of
+  your body, Arm clearance, Smooth hands, Shoulder movement, Arm stretch, Natural arm limits, Arm realism), Grab > Hands (Ask before
+  letting go of all), Interface > Main window (Original main window), DPS > Behavior (Phantom penis). If upstream redesigns settings
+  again, every one of these needs a control again.
+- Upstream's kept elbow swing (`ElbowSwing.cs`) ships off (`PlainSwingOn = false`); the fork's own-body `ClearPole` runs on the
+  `!PlainSwingOn` path, and the eased elbow's `PoleSunk` check sits inside upstream's easing block. If upstream turns the swing on,
+  check the arms in game before releasing.
 - Arms out of the body: `PoleSunk` (split out of `ClearPole`, `SkinTrack.cs`). The eased elbow never lingers inside
   the body. The natural-arm swing is cut back (`HandHold.SwingShare`, eased) wherever it would sink the arm into a
   body more than the cleared elbow does.
@@ -100,7 +111,7 @@ After the merge, each of these must still be there and still be wired in:
 - Look for new network calls, telemetry, "phone home", kill switches, version or blocklist checks that could disable
   the fork, and code that reads other plugins' data beyond the sync gates. Remove kill switches; report the rest.
 
-## Rolled back: upstream 0.1.1584 (2026-12-20)
+## Rolled back, then brought back: upstream 0.1.1584 (2026-12-20)
 
 The 0.1.1584 merge made the hands and grabs worse in game, so the fork went back to its pre-merge code (the tree of
 9f50cbd) with the fork's own changes put on top again. The merge commit (6280d76) is still in the history, so **git
@@ -111,6 +122,9 @@ When the user wants upstream again:
 2. Run `git revert 09c1a0f` (the rollback commit) on a branch. That brings 0.1.1584 back with the fork changes made on it,
    and lets later upstream commits merge normally.
 3. Then merge newer upstream as usual, and test in game before releasing.
+
+Done on 2026-12-21: the rollback was reverted (084ae57) and 0.1.1660 merged on top, so this note is history now. Plain merges
+work again.
 
 ## 7. Steps
 
@@ -130,4 +144,5 @@ When the user wants upstream again:
 
 | Date | Upstream build | Notes |
 |------|----------------|-------|
+| 2026-12-21 | 0.1.1660 (71 commits past 1584: settings/main window redesign with a settings catalog, hands reworked - elbows keep their way, resting hand follows the forearm - hand signs, idle faces, kept cum synced) | Rollback reverted first. 13 hunks in 8 files. New Lala checks all go through `SelfLalafell` / `DrawnLalafell` / `LalaGuard` (dead); hand signs' `rig % 100 == 1` lets every race through. GPose: kept-cum sync not sent / shown in GPose (pairs' live bodies only - left). Fork settings re-added to the catalog; Arm stretch added. `FaceCapture.cs` to `Plugin.ConfigDirectory`; overview's repository link and provider list to the fork's. Safety pass clean (only a sync-server health check). Testing only - not tested in game. |
 | 2026-12-20 | 0.1.1584, **rolled back the same day** (42 commits: tails, toy remote, reactive faces, off-screen grabs, perf) | 3 conflicts (csproj, Plugin.cs, SettingsWindow.cs: upstream's new classic window, our Simple switch kept). New Lala checks all go through `LalaGuard`, so they're dead. `ExpressionCapture.cs` and `LeashActor.cs` switched to `Plugin.ConfigDirectory`. Simple window updated for upstream's `StopButton(size, busy)`; `layoutWidth` was removed upstream. Still live-only, not GPose: Grab Tits, toy remote, solo climax (built on LocalPlayer, Targets.Target and the pair network; a GPose version would be new work). Safety pass clean. |

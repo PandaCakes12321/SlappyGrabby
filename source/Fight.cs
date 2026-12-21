@@ -462,7 +462,7 @@ public sealed partial class Plugin {
         if(fightDummyOn && fightDummyComing.Count < 16) fightDummyComing.Add((which, now + move.Wind + move.Out));
     }
 
-    private void FightTakeHit(int kind, double now, bool crit) {
+    private void FightTakeHit(int kind, double now, bool crit, nint attacker = 0) {
         if(Objects.LocalPlayer is not { } self) return;
         var move = FightMoves[kind];
         var blocked = fightMe.Block;
@@ -476,7 +476,7 @@ public sealed partial class Plugin {
         fightLastHitFlags = (crit ? 1 : 0) | (blocked ? 2 : 0);
         fightMe.FlinchAt = now;
         fightMe.FlinchSize = blocked ? 0.35f : kind >= 2 ? 1.8f : 1f;
-        FightHitShown(self.Address, taken, crit, blocked, now);
+        FightHitShown(self.Address, taken, crit, blocked, now, attacker);
         if(fightMe.Hp <= 0) {
             fightMe.Down = true;
             fightMe.DownAt = now;
@@ -497,10 +497,10 @@ public sealed partial class Plugin {
     }
 
     /// <summary>A hit landing on someone, as seen here: the number over them and the smack.</summary>
-    private void FightHitShown(nint actor, int taken, bool crit, bool blocked, double now) {
+    private void FightHitShown(nint actor, int taken, bool crit, bool blocked, double now, nint source = 0) {
         FightNumber(actor, crit ? $"{taken}!" : taken.ToString(), blocked ? 0xFFB0B0B0 : crit ? 0xFF30D8FF : 0xFFFFFFFF, now, crit ? 1.5f : 1.1f);
         try {
-            if(SlapTakes() > 0 && Root(actor, out var at, out _, out _)) PlaySoundOf("slap", SlapTakes(), at + Vector3.UnitY, blocked ? 0.35f : crit ? 1f : 0.7f);
+            if(SlapTakes() > 0 && Root(actor, out var at, out _, out _)) PlaySoundOf("slap", SlapTakes(), at + Vector3.UnitY, blocked ? 0.35f : crit ? 1f : 0.7f, source);
         } catch(Exception) { }
     }
 
@@ -568,7 +568,7 @@ public sealed partial class Plugin {
 
         // a swing (the first heard: only remembered)
         if(g.TryGetProperty("a", out var a) && a.ValueKind == JsonValueKind.Array && a.GetArrayLength() >= 2 &&
-           a[0].ValueKind == JsonValueKind.Number && a[0].TryGetInt32(out var swings) && a[1].ValueKind == JsonValueKind.Number && a[1].TryGetInt32(out var kind)) {
+           a[0].ValueKind == JsonValueKind.Number && a[0].NumInt32(out var swings) && a[1].ValueKind == JsonValueKind.Number && a[1].NumInt32(out var kind)) {
             if(f.AttackCount >= 0 && swings > f.AttackCount && kind >= 0 && kind < FightMoves.Length && now - f.AttackAt > 0.05) {
                 f.AttackKind = kind;
                 f.AttackAt = now;
@@ -577,19 +577,19 @@ public sealed partial class Plugin {
         }
         // what a swing of theirs hit, as THEY saw it (the first heard: only remembered) - you among them: you take it
         if(g.TryGetProperty("x", out var x) && x.ValueKind == JsonValueKind.Array && x.GetArrayLength() >= 4 && x.GetArrayLength() <= 11 &&
-           x[0].ValueKind == JsonValueKind.Number && x[0].TryGetInt32(out var strikes) && x[1].ValueKind == JsonValueKind.Number && x[1].TryGetInt32(out var struck) &&
-           x[2].ValueKind == JsonValueKind.Number && x[2].TryGetInt32(out var strikeCrit)) {
+           x[0].ValueKind == JsonValueKind.Number && x[0].NumInt32(out var strikes) && x[1].ValueKind == JsonValueKind.Number && x[1].NumInt32(out var struck) &&
+           x[2].ValueKind == JsonValueKind.Number && x[2].NumInt32(out var strikeCrit)) {
             if(f.StrikeCount >= 0 && strikes > f.StrikeCount && struck >= 0 && struck < FightMoves.Length && inMine && !fightMe.Down && fightLeaveAt < 0 &&
                now - f.StruckAt > 0.15) {
                 for(var i = 3; i < x.GetArrayLength(); i++)
-                    if(x[i].ValueKind == JsonValueKind.String && x[i].GetString() == mine) { f.StruckAt = now; FightTakeHit(struck, now, strikeCrit == 1); break; }
+                    if(x[i].ValueKind == JsonValueKind.String && x[i].GetString() == mine) { f.StruckAt = now; FightTakeHit(struck, now, strikeCrit == 1, remote.Owner); break; }
             }
             f.StrikeCount = strikes;
         } else if(f.StrikeCount < 0) f.StrikeCount = 0;
         // knocked out / getting up
         var downState = 0;
         if(g.TryGetProperty("d", out var dn) && dn.ValueKind == JsonValueKind.Array && dn.GetArrayLength() == 3 &&
-           dn[0].TryGetInt32(out var ds) && dn[1].TryGetInt32(out var dp) && dn[2].TryGetInt32(out var dm)) {
+           dn[0].NumInt32(out var ds) && dn[1].NumInt32(out var dp) && dn[2].NumInt32(out var dm)) {
             downState = ds;
             if(ds == 1 && !f.Down) {
                 f.DownPose = Math.Clamp(dp, 0, FightData.Deaths.Length - 1);
@@ -605,7 +605,7 @@ public sealed partial class Plugin {
         if(downState != 1 && f.Down) { f.Down = false; f.UpAt = now; }
         // a hit they took (or a heal): the number over them
         if(g.TryGetProperty("h", out var h) && h.ValueKind == JsonValueKind.Array && h.GetArrayLength() == 3 &&
-           h[0].TryGetInt32(out var hits) && h[1].TryGetInt32(out var taken) && h[2].TryGetInt32(out var flags)) {
+           h[0].NumInt32(out var hits) && h[1].NumInt32(out var taken) && h[2].NumInt32(out var flags)) {
             if(f.HitCount >= 0 && hits > f.HitCount && remote.Owner != 0 && (inMine || fightOn)) {
                 taken = Math.Clamp(taken, -FightMaxHp, FightMaxHp);
                 if(taken < 0) FightNumber(remote.Owner, $"+{-taken}", 0xFF60E060, now, 1.2f);
@@ -614,14 +614,14 @@ public sealed partial class Plugin {
                     f.ShownHits = 0;
                     f.FlinchAt = now;
                     f.FlinchSize = (flags & 2) != 0 ? 0.35f : taken >= 15 ? 1.8f : 1f;
-                    FightHitShown(remote.Owner, taken, (flags & 1) != 0, (flags & 2) != 0, now);
+                    FightHitShown(remote.Owner, taken, (flags & 1) != 0, (flags & 2) != 0, now, remote.Owner);
                 }
             }
             f.HitCount = hits;
         }
         // an invite - for you, a new one: you're asked
         if(g.TryGetProperty("i", out var inv) && inv.ValueKind == JsonValueKind.Array && inv.GetArrayLength() == 2 &&
-           inv[0].TryGetInt32(out var invites) && inv[1].ValueKind == JsonValueKind.String) {
+           inv[0].NumInt32(out var invites) && inv[1].ValueKind == JsonValueKind.String) {
             var to = inv[1].GetString() ?? string.Empty;
             if(invites != f.InviteCount && to.Length > 0 && to == mine && !inMine && !fightMe.Down && fightLeaveAt < 0 &&
                !(fightDenied.TryGetValue(remote.Uid, out var until) && until > DateTime.UtcNow) &&

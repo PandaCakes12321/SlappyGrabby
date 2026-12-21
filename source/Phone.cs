@@ -39,11 +39,13 @@ public sealed partial class Plugin {
     private Vector2? phoneBarDrag;   // (the bars being dragged: where they are now)
 
     /// <summary>How your phone's held now - the mode's own set (Selfie, Back, Me). Pairs see you as "Me" whatever the mode.</summary>
-    internal PhonePose MyPhonePose => phoneCam == 0 ? config.PhoneSelfie : MeFromSelfie ? config.PhoneSeen : config.PhoneMe;   // (Back: you're held as in "Me" - you don't see yourself)
+    internal PhonePose MyPhonePose => phoneCam == 0 ? config.PhoneSelfie : PhoneForRemote ? config.PhoneRemote : MeFromSelfie ? config.PhoneSeen : config.PhoneMe;
+    /// <summary>Out for the toy remote (RemoteToy.cs): held as you'd use it - its own hold, not "Me" (nor a selfie's).</summary>
+    private bool PhoneForRemote => phoneCam == 2 && remotePhoneOut;   // (Back: you're held as in "Me" - you don't see yourself)
     // "Me" after a selfie: the phone left where it last was in the selfie - what pairs see (it's sent to them) - not
     // the "Me" spot. (Till you've taken one since the phone came out: the "Me" spot)
     private Vector3? lastSelfieOffset;
-    private bool MeFromSelfie => phoneCam == 2 && lastSelfieOffset != null;
+    private bool MeFromSelfie => phoneCam == 2 && lastSelfieOffset != null && !remotePhoneOut;
     /// <summary>"Others see": the phone moved from where the selfie has it (in the body's frame - side mirrored in the right hand).</summary>
     /// <summary>"Others see": the selfie's spot brought in / out from your face as its arm's stretched against Selfie's, then moved.</summary>
     private Vector3 SeenSpot(Vector3 selfieSpot) {
@@ -59,11 +61,10 @@ public sealed partial class Plugin {
     private float PhoneFar => PhoneFarOf(MyPhonePose);
 
     /// <summary>"Me": where the phone's held (from the head) - brought in toward the face by the distance setting.</summary>
-    private Vector3 MeSpot {
-        get {
-            var eyes = new Vector3(0, config.PhoneMe.HoldUp, config.PhoneMe.HoldForward);
-            return eyes + (new Vector3(config.PhoneMe.MeX * MyPhoneMirror, config.PhoneMe.MeY, config.PhoneMe.MeZ) - eyes) * PhoneFarOf(config.PhoneMe);
-        }
+    private Vector3 MeSpot => SpotOf(config.PhoneMe);
+    private Vector3 SpotOf(PhonePose p) {
+        var eyes = new Vector3(0, p.HoldUp, p.HoldForward);
+        return eyes + (new Vector3(p.MeX * MyPhoneMirror, p.MeY, p.MeZ) - eyes) * PhoneFarOf(p);
     }
 
     internal string PhoneLook => LookKey(PhoneType, "silver", config.PhoneCaseColor);
@@ -95,7 +96,7 @@ public sealed partial class Plugin {
             ImGui.Spacing();
             var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - 60 * scale;
             var off = config.PhoneNoticeOff;
-            if(ImGui.Checkbox("Don't show this again", ref off)) { config.PhoneNoticeOff = off; Save(); }
+            if(UiToggle("Don't show this again", ref off)) { config.PhoneNoticeOff = off; Save(); }
             ImGui.SameLine(right);
             if(ImGui.Button("Got it", new Vector2(60 * scale, 0))) open = false;
         }
@@ -281,7 +282,7 @@ public sealed partial class Plugin {
             EndSelfieCamera();
             backStarted = false;
             ShowGameUi(true);
-            wanted = lastSelfieOffset is { } left ? SeenSpot(left) : MeSpot;
+            wanted = PhoneForRemote ? SpotOf(config.PhoneRemote) : lastSelfieOffset is { } left ? SeenSpot(left) : MeSpot;
         }
         // (eased only just after a mode change - moving to its new spot; otherwise straight there, no lag behind the camera)
         if(phoneCam != phoneCamWas) { phoneCamWas = phoneCam; phoneCamChangedAt = DateTime.UtcNow; }
@@ -579,7 +580,7 @@ public sealed partial class Plugin {
         // ("Me" after a selfie: where the selfie left it, as it was sent)
         var selfie = phoneCam == 0 && myArmKnown && float.IsFinite(myLiveOffset.X);
         // (from a selfie: held as "Others see" sets it - your own selfie screen keeps Selfie's)
-        var me = selfie ? SeenSpot(myLiveOffset) : MeFromSelfie ? SeenSpot(lastSelfieOffset!.Value) : MeSpot;
+        var me = selfie ? SeenSpot(myLiveOffset) : PhoneForRemote ? SpotOf(config.PhoneRemote) : MeFromSelfie ? SeenSpot(lastSelfieOffset!.Value) : MeSpot;
         var holding = selfie || MeFromSelfie ? config.PhoneSeen : config.PhoneMe;
         var o = new Vector3(MathF.Round(me.X * 100) / 100, MathF.Round(me.Y * 100) / 100, MathF.Round(me.Z * 100) / 100);
         if(Vector3.Distance(o, phoneOffsetSent) > (selfie ? 0.04f : 0.015f)) phoneOffsetSent = o;   // (a selfie: only rough - not every wobble)
@@ -594,8 +595,16 @@ public sealed partial class Plugin {
             if(MathF.Abs(values[i] - defaults[i]) > 1e-4f)
                 diff.Append(diff.Length > 0 ? "," : string.Empty).Append(i).Append(',').Append(values[i].ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
         var text = new System.Text.StringBuilder(FormattableString.Invariant($",\"ph\":[{s.X:0.##},{s.Y:0.##},{s.Z:0.##}],\"phk\":\"{PhoneLook}\""));
-        if(seen) text.Append(",\"phw\":1");
-        if(diff.Length > 0) text.Append(",\"phd\":[").Append(diff).Append(']');
+        if(PhoneForRemote) {
+            // (the toy remote's hold: sent whole - a pair's plugin takes a whole set as it comes)
+            text.Append(",\"phm\":[");
+            var all = config.PhoneRemote.ToSync();
+            for(var i = 0; i < all.Length; i++) text.Append(i > 0 ? "," : string.Empty).Append(all[i].ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+            text.Append(']');
+        } else {
+            if(seen) text.Append(",\"phw\":1");
+            if(diff.Length > 0) text.Append(",\"phd\":[").Append(diff).Append(']');
+        }
         if(MathF.Abs(config.PhoneSize - 1) > 1e-4f) text.Append(FormattableString.Invariant($",\"phz\":{config.PhoneSize:0.###}"));
         if(config.PhoneRightHand) text.Append(",\"phs\":1");
         return text.ToString();
@@ -612,7 +621,7 @@ public sealed partial class Plugin {
     private void ReceivePhone(RemotePlayer remote, System.Text.Json.JsonElement d) {
         remote.PhoneUp = false;
         if(!d.TryGetProperty("ph", out var a) || a.ValueKind != System.Text.Json.JsonValueKind.Array || a.GetArrayLength() != 3) return;
-        if(!a[0].TryGetSingle(out var x) || !a[1].TryGetSingle(out var y) || !a[2].TryGetSingle(out var z)) return;
+        if(!a[0].NumSingle(out var x) || !a[1].NumSingle(out var y) || !a[2].NumSingle(out var z)) return;
         if(!float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z)) return;
         var spot = Vector3.Clamp(new Vector3(x, y, z), new Vector3(-1.6f), new Vector3(1.6f));   // (a selfie's at arm's length)
         if(Vector3.Distance(spot, remote.PhoneOffset) > 1e-4f) {
@@ -631,22 +640,22 @@ public sealed partial class Plugin {
         if(d.TryGetProperty("phm", out var held) && held.ValueKind == System.Text.Json.JsonValueKind.Array && held.GetArrayLength() <= 64) {
             var values = new float[held.GetArrayLength()];
             var i = 0;
-            foreach(var e in held.EnumerateArray()) values[i++] = e.TryGetSingle(out var f) ? f : float.NaN;
-            remote.PhoneHeld = PhonePose.FromSync(values, config.PhoneMe);
+            foreach(var e in held.EnumerateArray()) values[i++] = e.NumSingle(out var f) ? f : float.NaN;
+            remote.PhoneHeld = PhonePose.FromSync(values, baseSet);   // (a slot missing: as it comes - not as you have yours)
         } else {
             var values = baseSet.ToSync();
             if(d.TryGetProperty("phd", out var diff) && diff.ValueKind == System.Text.Json.JsonValueKind.Array && diff.GetArrayLength() <= 128) {
                 var at = -1;
                 foreach(var e in diff.EnumerateArray()) {
-                    if(at < 0) { at = e.TryGetInt32(out var slot) && slot >= 0 && slot < values.Length ? slot : int.MaxValue; continue; }
-                    if(at != int.MaxValue && e.TryGetSingle(out var v) && float.IsFinite(v)) values[at] = v;
+                    if(at < 0) { at = e.NumInt32(out var slot) && slot >= 0 && slot < values.Length ? slot : int.MaxValue; continue; }
+                    if(at != int.MaxValue && e.NumSingle(out var v) && float.IsFinite(v)) values[at] = v;
                     at = -1;
                 }
             }
             remote.PhoneHeld = PhonePose.FromSync(values, baseSet);
         }
         remote.PhoneHand = Int(d, "phs", 0) == 1 ? 1 : 0;
-        remote.PhoneSize = d.TryGetProperty("phz", out var z2) && z2.TryGetSingle(out var size) && float.IsFinite(size) ? Math.Clamp(size, 0.4f, 3f) : 1f;   // (not said: as it comes)
+        remote.PhoneSize = d.TryGetProperty("phz", out var z2) && z2.NumSingle(out var size) && float.IsFinite(size) ? Math.Clamp(size, 0.4f, 3f) : 1f;   // (not said: as it comes)
         remote.PhoneLook = TypePart(look) == PhoneType && HandlePart(look) is { } c ? LookKey(PhoneType, "silver", c) : LookKey(PhoneType, "silver", new Vector3(1f, 0.74545455f, 0.9884299f));
         remote.PhoneUp = true;
     }
@@ -1198,17 +1207,17 @@ public sealed partial class Plugin {
                 Save();
             }
             if(ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) { phoneBarDrag = null; config.PhoneBarAt = null; Save(); }
-            if(ImGui.IsItemHovered() && !ImGui.IsItemActive()) ImGui.SetTooltip("Drag to move the phone's bars. Double-click: back to the bottom middle.");
+            if(ImGui.IsItemHovered() && !ImGui.IsItemActive()) PluginTip.Show("Phone bars", null, ("Move", "Drag"), ("Reset to bottom center", "Double LMB"));
             ImGui.SameLine();
             // the case's colour (put on once you let go of the picker - each colour's a new phone made)
             var colour = phoneCaseDraft ?? config.PhoneCaseColor ?? new Vector3(1f, 0.74545455f, 0.9884299f);
             ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, swatch / 2);
             if(ImGui.ColorButton("##phonecase", new Vector4(colour, 1), ImGuiColorEditFlags.NoTooltip, new Vector2(swatch, swatch))) ImGui.OpenPopup("##phonecasepick");
             ImGui.PopStyleVar();
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("The case's colour");
-            if(ImGui.BeginPopup("##phonecasepick")) {
+            if(ImGui.IsItemHovered()) PluginTip.Text("The case's colour");
+            if(PluginTip.BeginPopup("##phonecasepick")) {
                 if(ImGui.ColorPicker3("##phonecasecolour", ref colour, ImGuiColorEditFlags.NoSidePreview | ImGuiColorEditFlags.NoSmallPreview)) phoneCaseDraft = colour;
-                ImGui.EndPopup();
+                PluginTip.EndPopup();
             }
             if(phoneCaseDraft is { } draft && !ImGui.IsMouseDown(ImGuiMouseButton.Left)) {
                 phoneCaseDraft = null;
@@ -1220,7 +1229,7 @@ public sealed partial class Plugin {
             ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, swatch / 2);
             if(ImGui.Button((config.PhoneRightHand ? "R" : "L") + "##phonehand", new Vector2(swatch, swatch))) { config.PhoneRightHand = !config.PhoneRightHand; Save(); }
             ImGui.PopStyleVar();
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip($"Held in your {(config.PhoneRightHand ? "right" : "left")} hand - click to swap (everything mirrored). In Selfie, a right click anywhere swaps it too.");
+            if(ImGui.IsItemHovered()) PluginTip.Show(null, $"Held in your {(config.PhoneRightHand ? "right" : "left")} hand. Switching mirrors the controls.", ("Switch hands", "LMB"), ("Switch anywhere in Selfie", "RMB"));
             ImGui.SameLine();
             void Mode(string label, int mode) {
                 var on = phoneCam == mode;
@@ -1230,20 +1239,20 @@ public sealed partial class Plugin {
                 ImGui.SameLine();
             }
             Mode("Selfie", 0);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("The camera on the phone, looking at you - turn the camera to move the phone round your face." +
+            if(ImGui.IsItemHovered()) PluginTip.Text("The camera on the phone, looking at you - turn the camera to move the phone round your face." +
                 (config.PhoneAimKey != 0 ? $"\nHold {ComboLabel(config.PhoneAimKey)} and turn: the phone stays put, only its view turns (down over your body). Tap it: back on your face." : ""));
             Mode("Back", 1);
             Mode("Me", 2);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("The camera back to normal - see yourself holding the phone.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("The camera back to normal - see yourself holding the phone.");
             if(ImGui.Button("Close", size)) PutPhoneAway();
             // the grid (and the black round the shot) - on / off, remembered
             ImGui.SameLine();
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() + MathF.Max(0, (swatch - ImGui.GetFrameHeight()) / 2));
             var grid = config.PhoneGrid;
             ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 3 * scale);
-            if(ImGui.Checkbox("Grid##phonegrid", ref grid)) { config.PhoneGrid = grid; Save(); }
+            if(UiToggle("Grid##phonegrid", ref grid)) { config.PhoneGrid = grid; Save(); }
             ImGui.PopStyleVar();
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Selfie / Back: the shot's grid (thirds), black outside it.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("Selfie / Back: the shot's grid (thirds), black outside it.");
         }
         ImGui.End();
         ImGui.PopStyleVar(2);

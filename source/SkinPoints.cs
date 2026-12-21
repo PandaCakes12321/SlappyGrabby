@@ -60,6 +60,7 @@ public sealed partial class Plugin {
     }
 
     private sealed class SkinCloud {
+        public readonly DroolSurface Lip = new(), Tongue = new();
         public readonly List<string> BoneNames = new();
         public readonly Dictionary<string, (Vector3 At, Quaternion Turn, Vector3 Scale)> Rest = new();   // every skeleton bone
         public readonly List<SkinVertex> Vertices = new();
@@ -75,6 +76,7 @@ public sealed partial class Plugin {
         // space, rest pose) and how far from it its furthest point is - to tell which of the skin is near the mouse
         // without working every point of it out
         public (int Bone, Vector3 Local, float Radius)[]? Patches;
+        public PickState? PickScratch;   // (the mouse's look over this skin: its lists, kept from frame to frame)
         public int[][] PatchPoints = Array.Empty<int[]>();   // (each patch's skin points: into Vertices)
         public int[] LoosePoints = Array.Empty<int>();       // (the points in no patch: always looked at)
         public int[][] BonePatches = Array.Empty<int[]>();   // (per bone: its patches - none: empty)
@@ -85,7 +87,9 @@ public sealed partial class Plugin {
         // the character's own hands: each hand / finger skin point in its bone's own space (rest pose), by side
         public readonly List<HandPoint>[] Hand = { new(), new() };
         public string Note = string.Empty;
-        public bool Done;
+        public volatile bool Done;
+        public bool HasTail;                      // (some of it follows the tail's bones - a tail drawn: set as it's read)
+        public TailFit? TailFit;                  // (its tail's middle and thickness along its bones - made when first held: TailFit.cs)
         public string Signature = string.Empty;   // race + model files it was read from (changes: read again)
         public long CheckedAt;                    // when that was last compared (ms)
         public float[] ChainLength = Array.Empty<float>();   // penis chains' rest lengths
@@ -93,6 +97,7 @@ public sealed partial class Plugin {
         public readonly float[] PalmDepth = { -1, -1 };
         // bone update: each skin bone's rest-to-now transform, cached for the frame
         public int[] FrameStamp = Array.Empty<int>();
+        public int ClimaxPosedFrame = -1;
         public Matrix4x4[] FrameMats = Array.Empty<Matrix4x4>(), RestUndo = Array.Empty<Matrix4x4>();
         public bool[] FrameOk = Array.Empty<bool>();
         public int[]? TorsoBones, TorsoBonesHalf;   // (the bones its torso's points hang off - all / every other one's - each once)
@@ -134,7 +139,7 @@ public sealed partial class Plugin {
         return name.Contains("_iri") || name.Contains("_etc") || name.Contains("eye") || name.Contains("teeth") || name.Contains("tongue");
     }
 
-    internal void ForgetSkins() { skins.Clear(); SkinNote = string.Empty; }
+    internal void ForgetSkins() { skins.Clear(); tailKnown.Clear(); SkinNote = string.Empty; }
 
     /// <summary>The bones whose skin we want: the butt, breast and penis parts and what they carry.</summary>
     private static Dictionary<string, ZoneKind> SkinBones() {
@@ -337,17 +342,24 @@ public sealed partial class Plugin {
                 try {
                     var bytes = ReadModelBytes(file);
                     if(bytes == null) { report.Add($"{shortName}: not found ({file})"); continue; }
-                    mdl = cloud.Masks.TryGetValue(file, out var mask) ? MdlReader.Read(bytes, shown: mask) : MdlReader.Read(bytes);
+                    mdl = cloud.Masks.TryGetValue(file, out var mask) ? MdlReader.Read(bytes, shown: mask, keepTriangles: IsDroolBone) : MdlReader.Read(bytes);
                 } catch(Exception ex) {
                     report.Add($"{shortName}: unreadable ({ex.GetType().Name}: {file})");
                     Log.Warning($"[skin] couldn't read {file}: {ex}");
                     continue;
                 }
+                // Include mouth materials here only. Other pickers still exclude them.
+                foreach(var mesh in mdl.Meshes)
+                    if(!mesh.Hidden && Array.Exists(mesh.Bones, IsDroolBone))
+                        CollectDroolMesh(cloud, mesh, reshape != null ? ReshapeFor : null);
                 int vertices = 0, handCount = 0;
                 // which slot it is: rings, bracelets, earrings... are worn on the body, they aren't its skin;
                 // the hands' skin is in the gloves / hands model (or a body model)
                 var slot = SlotOf(Path.GetFileName(Known(file)));
                 var handModel = slot is "glv" or "top" or "body";
+                // (the low-poly body every character has loaded and never drawn - b0003: its tail isn't one you see)
+                var hiddenBody = System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(Known(file)), @"c\d{4}b0003",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 var counts = new Dictionary<ZoneKind, int>();
                 // (hair: only the hair on the head - to rest a hand on it; eyes, lashes, the inside of the mouth: not skin)
                 var skinMeshes = mdl.Meshes.FindAll(m => !IsEyesOrMouth(m.Material));
@@ -379,7 +391,13 @@ public sealed partial class Plugin {
                             continue;
                         }
                         // hair: only on the head, as skin to rest a hand on (pubic hair, fur: nothing)
-                        if(hairMesh && (top < 0 || weights[top] < 0.5f || !HeadBone(mesh.Bones[slots[top]]))) continue;
+                        // (on the head: mostly following its bones - one, or a few where a lock's bones meet)
+                        if(hairMesh) {
+                            var onHead = 0f;
+                            for(var k = 0; k < n; k++)
+                                if(weights[k] > 0 && slots[k] < mesh.Bones.Length && HeadBone(mesh.Bones[slots[k]])) onHead += weights[k];
+                            if(top < 0 || onHead < 0.5f) continue;
+                        }
                         // how much this vertex follows each part: its weights on that part's bones
                         ZoneKind? kind = null;
                         var partBone = string.Empty;
@@ -391,6 +409,7 @@ public sealed partial class Plugin {
                         }
                         // ears / the tail: only what mostly follows them (not the head's or the hips' skin next to them)
                         if(kind is ZoneKind.Ears or ZoneKind.Tail && sum > 0 && best / sum < 0.4f) { kind = null; best = 0; }
+                        if(kind == ZoneKind.Tail && hiddenBody) { kind = null; best = 0; }
                         // the torso (waist, belly, hips, chest): for the arms to stay out of
                         if(kind == null || best < 0.05f) {
                             // the torso (for the arms to stay out of) and the rest of the body's skin (arms, legs, neck...):
@@ -540,6 +559,7 @@ public sealed partial class Plugin {
                 kept.Add($"{kind} from {(kind is ZoneKind.Penis or ZoneKind.Skin or ZoneKind.Body ? bestFile : groupNames.GetValueOrDefault(bestFile!, bestFile!))}");
             }
             MeasureAlongShaft(cloud);
+            cloud.HasTail = cloud.Vertices.Exists(v => v.Kind == ZoneKind.Tail);
             for(var i = 0; i < cloud.Vertices.Count; i++) cloud.Vertices[i].Index = i;
             cloud.RestGrid = MakeRestGrid(cloud);
             cloud.Note = $"Drawn as race {cloud.Race:0000} ({cloud.RaceFrom}).\nUsing: {(kept.Count > 0 ? string.Join(", ", kept) : "nothing")}.\n" + string.Join("\n", report);
@@ -1017,11 +1037,29 @@ public sealed partial class Plugin {
         return false;
     }
 
+    // (each one's tail as last read: kept while their skin's read again - an outfit / redraw - so a tail leash doesn't jump
+    // to the throat and the tail's circles don't go meanwhile)
+    private readonly ConcurrentDictionary<nint, bool> tailKnown = new();
+
+    /// <summary>Whether they have a tail to take hold of: their skin read (asked for here if it isn't), and some of it
+    /// follows the tail's bones. A tail hidden by a mod, or tail bones on a race without one (IVCS skeletons): none.
+    /// Being read again: as it was last read.</summary>
+    private bool HasTailMesh(nint actor) {
+        if(actor == 0 || IsCompanion(actor)) return false;   // (a minion: no skin of ours)
+        RequestSkin(actor);
+        if(skins.TryGetValue(actor, out var cloud) && cloud.Done) {
+            if(!tailKnown.TryGetValue(actor, out var was) || was != cloud.HasTail) tailKnown[actor] = cloud.HasTail;
+            return cloud.HasTail;
+        }
+        return tailKnown.TryGetValue(actor, out var last) && last;
+    }
+
     /// <summary>The part under the mouse, on the characters' real skin: of the skin points right under the mouse, the
     /// one nearest the camera - the surface you see, not the side facing away (the models' own facings can't be trusted
     /// for that: some meshes have them inside out). Its character, part and side (-1: none, the penis).</summary>
     private const float PickThroughBody = 0.07f;     // (m: this far behind nearer skin - the body's other side: never picked)
     private const float PickHiddenBehind = 0.015f;   // (m: further back than nearer skin there by this - hidden)
+    private const float PickCoveredThere = 0.025f;   // (fork, m: further back than nearer skin in its very square by this - behind it, not picked)
 
     private readonly List<(nint Who, SkinCloud Cloud, Vector3 At, Quaternion Turn, Vector3 Scale, float Front, PickState State)> pickBodies = new();
 
@@ -1131,16 +1169,18 @@ public sealed partial class Plugin {
             if(noHair && v.Area == TouchArea.Hair) return;   // (a kiss: the hair isn't there - the skin behind it is what's picked; or their hair's off)
             if(lala && (LalaOff(v.Kind) || v.Area == TouchArea.Hips)) return;   // (a Lalafell's - or yours one: not these)
             var sum = Vector3.Zero;
+            var facing = Vector3.Zero;   // (the skin's facing there as posed: the far side of the body told from the near one by it)
             var total = 0f;
             for(var k = 0; k < v.Bones.Length; k++) {
                 var b = v.Bones[k];
                 if(b < 0 || b >= state.Known.Length || !PickBone(who, body, cloud, state, b)) continue;
                 var local = Vector3.Transform(v.Rest - state.RestAt[b], state.RestUndo[b]);
                 sum += (state.At[b] + Vector3.Transform(local * state.Grow[b], state.Turn[b])) * v.Weights[k];
+                facing += Vector3.Transform(Vector3.Transform(v.RestNormal, state.RestUndo[b]), state.Turn[b]) * v.Weights[k];
                 total += v.Weights[k];
             }
             if(total <= 0.01f) return;
-            output.Add((sum / total, Vector3.Zero, v.Kind));
+            output.Add((sum / total, facing, v.Kind));
             which.Add(v);
         }
         for(var p = 0; p < state.Near.Length; p++) if(state.Near[p]) foreach(var n in cloud.PatchPoints[p]) One(n);
@@ -1194,6 +1234,7 @@ public sealed partial class Plugin {
     }
 
     private const float PickNearYou = 5f;
+    private const float PickUnderCursor = 9f;   // (px: skin this near the cursor is what's under it - the nearest of it to the camera is picked)
     private static readonly string[] OnScreenBones = { "j_kao", "j_sebo_c", "j_kosi", "j_te_l", "j_te_r", "j_asi_c_l", "j_asi_c_r", "j_asi_d_l", "j_asi_d_r" };
 
     /// <summary>Whether any of their body's main bones (head, chest, hips, hands, knees, feet) is on the screen.</summary>
@@ -1213,6 +1254,9 @@ public sealed partial class Plugin {
     private long pickPatchesAll, pickPatchesNear;
     private long pickPointsSeen, pickBodiesSeen, pickCalls;   // (for the timing log: how much a pick looks at)
 
+    /// <summary>The hand whose button is pressed now (0 left, 1 right - as a press takes it, Interaction.cs); none: -1.</summary>
+    private int PickHandNow => handClicked[1] || (handDown[1] && !handDown[0]) ? 1 : handClicked[0] || handDown[0] ? 0 : -1;
+
     private bool MeshPick(Vector2 mouse, Vector3 camera, IEnumerable<nint> actors, out nint actor, out ZoneKind kind, out int side, out int vertex) {
         actor = 0; kind = default; side = -1; vertex = -1;
         pickCalls++;
@@ -1227,6 +1271,8 @@ public sealed partial class Plugin {
             if(!pickDepths.TryGetValue(key, out var was) || depth < was) pickDepths[key] = depth;
         }
         var nearestDepth = float.MaxValue;
+        var under = PickUnderCursor * UiScale;
+        var nearestUnder = float.MaxValue;   // (the nearest to the camera of the skin right under the cursor, found so far)
         // whose skin could be under the mouse, and how near the camera the nearest of it could be - then looked at
         // nearest first: once one's skin is found there, in front of anything the ones behind could have, those aren't
         // looked at at all (the one in front is the one picked - two close together cost one, not two)
@@ -1257,7 +1303,11 @@ public sealed partial class Plugin {
             // (and of the one under the mouse, only the skin round the bones that are near it: each bone on the screen
             // with how far its skin reaches from it - the rest of the body's points not worked out at all)
             if(cloud.Patches == null) MakePatches(cloud);
-            var state = new PickState(cloud.BoneNames.Count, cloud.Patches!.Length);
+            // (its working lists kept with the skin - one skin per character - and only cleared: not made anew each frame)
+            var state = cloud.PickScratch;
+            if(state == null || state.Known.Length != cloud.BoneNames.Count || state.Near.Length != cloud.Patches!.Length)
+                cloud.PickScratch = state = new PickState(cloud.BoneNames.Count, cloud.Patches!.Length);
+            else { Array.Clear(state.Known); Array.Clear(state.Near); }
             float front;
             using(Time("pick: bones")) front = PickBonesNear(who, cloud, at, turn, scale, mouse, camera, wide + cell * 2, state);
             // (someone else's hands, to hold them: not by their bones' skin - looked at whatever)
@@ -1267,8 +1317,10 @@ public sealed partial class Plugin {
         }
         pickBodies.Sort((a, b) => a.Front.CompareTo(b.Front));
         foreach(var (who, cloud, at, turn, scale, front, state) in pickBodies) {
-            // (all this one could have is behind what's found already - by more than the front layer's depth: not it)
-            if(front > nearestDepth + 0.05f) break;
+            // (all this one could have is behind the skin found right under the cursor already: not it - skin in front a
+            // little way off the cursor doesn't rule out the one under it)
+            if(front > nearestUnder + 0.05f) break;
+            var firstCandidate = pickCandidates.Count;
             pickBodiesSeen++;
             pickPatchesAll += state.Near.Length;
             foreach(var isNear in state.Near) if(isNear) pickPatchesNear++;
@@ -1277,13 +1329,19 @@ public sealed partial class Plugin {
             if(!any) continue;
             pickPointsSeen += pickScratch.Count;
             using var onScreen = Time("pick: on screen");
-            // (your own arm and hand that's reaching or resting somewhere: not there to the mouse - what's under it is, so
-            // the same hand can be put again where it already lies, and never takes itself)
+            // (your own arm and hand that's reaching or resting somewhere: not there to that hand's own button - what's under
+            // it is, so the same hand can be put again where it already lies, and never takes itself. To the other hand's
+            // button, and with none pressed, it's there: your other hand can take it. It was gone to both)
             var ownBody = who == pickSelf;
-            var busyLeft = ownBody && hands[0] is { Releasing: false };
-            var busyRight = ownBody && hands[1] is { Releasing: false };
+            // (/slappy hand demo: an upright wall through the hips, turned to the camera - only the skin on the camera's side)
+            var wallOn = false;
+            Vector3 wallAt = default, wallWay = default;
+            if(handDemoPick >= 2) wallOn = HandDemoWall(who, at, turn, scale, camera, out wallAt, out wallWay, out _, out _);
+            var pickHand = PickHandNow;
+            var busyLeft = ownBody && pickHand == 0 && hands[0] is { Releasing: false };
+            var busyRight = ownBody && pickHand == 1 && hands[1] is { Releasing: false };
             for(var i = 0; i < pickScratch.Count; i++) {
-                var (model, _, partKind) = pickScratch[i];
+                var (model, facingModel, partKind) = pickScratch[i];
                 if((busyLeft || busyRight) && pickWhich[i] is { } own && ArmOrHandSide(own.PartBone) is var limb and >= 0 && (limb == 0 ? busyLeft : busyRight)) continue;
                 // (put on the screen once: near the mouse or not at all)
                 var world = at + Vector3.Transform(model * scale, turn);
@@ -1293,10 +1351,18 @@ public sealed partial class Plugin {
                 var depth = Vector3.Distance(camera, world);
                 // (every point near the mouse covers what's behind it - pickable or not)
                 Cover(screen, depth);
+                // (skin facing away from the camera - the body's far side: never under the mouse. Up close the near side's
+                // points are far apart on the screen: none right by the cursor to cover a far one that is, and a hand
+                // slid over the tummy jumped to the back. Not the thin parts - hair, ears, a tail are seen from both sides)
+                if(wallOn && Vector3.Dot(world - wallAt, wallWay) < -0.02f * MathF.Max(scale.Y, 0.3f)) continue;
+                if(handDemoPick is 0 or 3 && facingModel != Vector3.Zero && partKind is not (ZoneKind.Hair or ZoneKind.Ears or ZoneKind.Tail) && pickWhich[i].Area != TouchArea.Hair &&
+                   Vector3.Dot(SafeNormal(Vector3.Transform(facingModel, turn), Vector3.Zero), SafeNormal(camera - world, Vector3.Zero)) < -0.15f) continue;
                 // (a kiss: anywhere on the skin - the face, the belly, all of it; a hand: only the parts and the touch zones)
                 if(!pickNoHair) {
                     var touch = config.UseHands && ZoneDef.Touchable(partKind);
-                    if(!touch && (partKind is ZoneKind.Body or ZoneKind.Skin || !config.ZoneOn(partKind))) continue;
+                    // (the hair: its locks taken anywhere on it - hands or not)
+                    var hairLock = pickWhich[i].Area == TouchArea.Hair && config.ZoneOn(ZoneKind.Hair);
+                    if(!touch && !hairLock && (partKind is ZoneKind.Body or ZoneKind.Skin || !config.ZoneOn(partKind))) continue;
                     // (anywhere on the skin a hand can rest - the arms, the face, the hands, all of it. Fork: the belly too, as
                     // plain body skin (it isn't a jiggle zone any more) - left out, it was a hole: a click on it took whatever
                     // was near or behind it, and the arm went through you to get there)
@@ -1308,6 +1374,8 @@ public sealed partial class Plugin {
             }
             // someone else's hands: picked too - grabbed at the wrist (holding hands is the hold hands key's only)
             if(SelfActor() is { } me && who != me.Address) PickHands(who, cloud, at, turn, scale, mouse, camera, wide, ref nearestDepth);
+            for(var c = firstCandidate; c < pickCandidates.Count; c++)
+                if(pickCandidates[c].Distance < under) nearestUnder = MathF.Min(nearestUnder, pickCandidates[c].Depth);
         }
         // (hands: they cover what's behind them too)
         foreach(var c in pickCandidates) if(c.V == null) Cover(c.Screen, c.Depth);
@@ -1321,10 +1389,25 @@ public sealed partial class Plugin {
                     if(pickDepths.TryGetValue((kx + dx, ky + dy), out var front) && front < depth - behind) return true;
             return false;
         }
+        // (fork) hidden right there: nearer skin in its own little square of the screen - any skin, pickable or not (an arm,
+        // the belly, a hand) - by more than a finger's thickness. Its own square only: on a part seen edge-on the squares
+        // round it are nearer by more than that, on the same surface
+        bool HiddenRightThere(Vector2 screen, float depth) =>
+            pickDepths.TryGetValue(((int)MathF.Floor(screen.X / cell), (int)MathF.Floor(screen.Y / cell)), out var front) && front < depth - PickCoveredThere;
         (nint Who, SkinVertex? V, int HandSide)? pick = null;
-        var bestDistance = float.MaxValue;
+        // right under the cursor: the nearest to the camera of the skin there - what you see at that spot (not the most
+        // forward skin anywhere round it: your own shoulder, an arm in front, a breast's tip a few cm off took the pick)
+        // - but not one the whole body's in front of right by it (the far side, where the near side has no point this close),
+        // nor one with other skin in front of it right where it is (fork: a breast, a thigh, a body behind an arm - it was
+        // picked through anything less than 7 cm in front of it)
+        var bestDepth = float.MaxValue;
         foreach(var (who, v, handSide, depth, distance, screen) in pickCandidates)
-            if(depth <= nearestDepth + 0.035f && distance < bestDistance && !Hidden(screen, depth)) { bestDistance = distance; pick = (who, v, handSide); }
+            if(distance < under && depth < bestDepth && !Hidden(screen, depth, PickThroughBody) && !HiddenRightThere(screen, depth)) { bestDepth = depth; pick = (who, v, handSide); }
+        // none that close: of the skin near it, the front layer's nearest to the mouse
+        var bestDistance = float.MaxValue;
+        if(pick == null)
+            foreach(var (who, v, handSide, depth, distance, screen) in pickCandidates)
+                if(depth <= nearestDepth + 0.035f && distance < bestDistance && !Hidden(screen, depth)) { bestDistance = distance; pick = (who, v, handSide); }
         // (all of them hidden - something just in front of every one: the nearest to the camera, as before - but not one
         // the whole body's in front of: the breasts from behind aren't under the mouse on the back)
         if(pick == null)

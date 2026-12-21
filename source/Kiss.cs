@@ -42,7 +42,7 @@ public sealed partial class Plugin {
             ImGui.PushItemWidth(ImGui.GetFontSize() * 16f);
             try {
                 KissSoundChoice("w");
-                if(ImGui.Checkbox("Crouch and kneel##kisscrouch", ref config.KissCrouch)) Save();
+                if(UiToggle("Crouch and kneel##kisscrouch", ref config.KissCrouch)) Save();
                 KissLipsButtons("w");
                 ImGui.Separator();
                 ImGui.Button("Kiss their lips (hold)##kisslips");
@@ -71,7 +71,7 @@ public sealed partial class Plugin {
     internal bool KissLipsButtons(string id) {
         var started = false;
         if(ImGui.Button(lipsPicking ? $"Click your lips...##lipsset{id}" : $"Set my lips##lipsset{id}")) { lipsPicking = !lipsPicking; started = lipsPicking; }
-        if(ImGui.IsItemHovered()) ImGui.SetTooltip("If kisses miss your lips: click the middle of your lips on your character.");
+        if(ImGui.IsItemHovered()) PluginTip.Show(null, "If kisses miss, select the center of your lips on your character.", ("Set lip position", "LMB"));
         if(config.LipsOffsetSet) {
             ImGui.SameLine();
             if(ImGui.Button($"Reset##lipsreset{id}")) { config.LipsOffsetSet = false; config.LipsOffset = Vector3.Zero; Save(); }
@@ -430,11 +430,11 @@ public sealed partial class Plugin {
                     if(one.ValueKind == JsonValueKind.String && one.GetString() is { Length: > 0 and <= 96 } who && into.Count < 8) into.Add(who);
         if(d.TryGetProperty("ks", out var ks) && ks.ValueKind == JsonValueKind.Array && ks.GetArrayLength() is 2 or 4 or 5 &&
            ks[0].ValueKind == JsonValueKind.String && ks[0].GetString() is { Length: > 0 and <= 96 } to &&
-           ks[1].ValueKind == JsonValueKind.Number && ks[1].TryGetInt32(out var vertex) && (vertex >= 0 || vertex == KissLipsVertex) && vertex < 1000000) {
+           ks[1].ValueKind == JsonValueKind.Number && ks[1].NumInt32(out var vertex) && (vertex >= 0 || vertex == KissLipsVertex) && vertex < 1000000) {
             remote.KissTo = to;
             remote.KissVertex = vertex;
-            if(ks.GetArrayLength() == 5 && ks[4].ValueKind == JsonValueKind.Number && ks[4].TryGetInt32(out var sounds)) remote.KissSounds = Math.Clamp(sounds & 15, 0, KissPacks.Length) | (sounds & 16);
-            if(ks.GetArrayLength() >= 4 && ks[2].TryGetSingle(out var tx) && ks[3].TryGetSingle(out var ty) && float.IsFinite(tx) && float.IsFinite(ty))
+            if(ks.GetArrayLength() == 5 && ks[4].ValueKind == JsonValueKind.Number && ks[4].NumInt32(out var sounds)) remote.KissSounds = Math.Clamp(sounds & 15, 0, KissPacks.Length) | (sounds & 16);
+            if(ks.GetArrayLength() >= 4 && ks[2].NumSingle(out var tx) && ks[3].NumSingle(out var ty) && float.IsFinite(tx) && float.IsFinite(ty))
                 remote.KissTilt = new Vector2(Math.Clamp(tx, -24f, 24f), Math.Clamp(ty, -15f, 15f));
         }
     }
@@ -499,7 +499,7 @@ public sealed partial class Plugin {
                 // (held on: a wet one every second - whatever's picked for the one as the lips come off; no sound picked: none)
                 else if(kissPosed && heard.On && held - heard.At >= 1.0 && (to.Sounds & 15) > 0) {
                     kissSound[who] = (true, held, default);
-                    PlaySoundOf(KissPacks[KissHeldPack].Family, KissPacks[KissHeldPack].Takes, kissSpotWorld, 0.8f);
+                    PlaySoundOf(KissPacks[KissHeldPack].Family, KissPacks[KissHeldPack].Takes, kissSpotWorld, 0.8f, who);
                 }
                 continue;
             }
@@ -507,7 +507,7 @@ public sealed partial class Plugin {
             kissSound.Remove(who);
             if(kissPosed && (to.Sounds & 15) > 0 && (to.Sounds & 15) <= KissPacks.Length) {
                 var pack = KissPacks[(to.Sounds & 15) - 1];
-                PlaySoundOf(pack.Family, pack.Takes, kissSpotWorld, 0.9f);
+                PlaySoundOf(pack.Family, pack.Takes, kissSpotWorld, 0.9f, who);
             }
         }
         HeadTrace("kiss");
@@ -517,19 +517,17 @@ public sealed partial class Plugin {
     /// <summary>After the kisses (or none): the DPS mouth's own leans - bobbing, licking: as a kiss's, all that comes after
     /// a kiss goes for them too.</summary>
     private void KissAfter() {
-        ApplyOral();
+        using(Time("kiss: oral")) ApplyOral();
         HeadTrace("oral");
-        ApplyCrouch();
+        using(Time("kiss: crouch")) ApplyCrouch();
         HeadTrace("crouch");
-        ApplyTits();   // (after the crouch: its bob on top of it - the crouch would set the back and head again)
+        using(Time("kiss: tits")) ApplyTits();   // (after the crouch: its bob on top of it - the crouch would set the back and head again)
         HeadTrace("tits");
-        HandsBowsLeft();
-        KissStancesHold();
+        using(Time("kiss: stances held")) { HandsBowsLeft(); KissStancesHold(); }
         HeadTrace("legs");
-        CarryHandsAfterKiss(kissDone);
-        HandsAfterKiss();
+        using(Time("kiss: hands after")) { CarryHandsAfterKiss(kissDone); HandsAfterKiss(); }
         HeadTrace("hands-after");
-        KissRecord();
+        using(Time("kiss: record")) KissRecord();
     }
 
     private readonly HashSet<nint> kissDone = new();   // (whose bones a kiss - or its legs - changed this frame)
@@ -1069,7 +1067,7 @@ public sealed partial class Plugin {
     private static void ReceiveLips(RemotePlayer remote, JsonElement d) {
         remote.LipsOffset = null;
         if(!d.TryGetProperty("lpo", out var l) || l.ValueKind != JsonValueKind.Array || l.GetArrayLength() != 3) return;
-        if(!l[0].TryGetSingle(out var x) || !l[1].TryGetSingle(out var y) || !l[2].TryGetSingle(out var z) || !float.IsFinite(x + y + z)) return;
+        if(!l[0].NumSingle(out var x) || !l[1].NumSingle(out var y) || !l[2].NumSingle(out var z) || !float.IsFinite(x + y + z)) return;
         var v = new Vector3(x, y, z);
         remote.LipsOffset = v.Length() > 0.06f ? Vector3.Normalize(v) * 0.06f : v;
     }
@@ -1086,6 +1084,8 @@ public sealed partial class Plugin {
     /// head nodded by <see cref="kissLickNod"/> (not by <paramref name="tilt"/>).</summary>
     private unsafe bool KissLean(nint actor, Vector3 worldSpot, Vector3 worldFacing, float w, Vector2 tilt, float amount, bool legs) {
         if(Seated(actor)) legs = false;   // (sat down: only the upper body leans to it)
+        using var timing = Time("kiss: lean");
+        var leanPhase = Time("lean: 1 before");
         var pose = Pose(actor, out _);
         kissLeanMiss = "";
         if(pose == null || pose->ModelInSync == 0 || pose->Skeleton == null || !Root(actor, out var rootAt, out var rootTurn, out var rootScale)) { kissLeanMiss = "not posed"; return false; }
@@ -1143,6 +1143,7 @@ public sealed partial class Plugin {
             }
         }
 
+        Phase(ref leanPhase, "lean: 2 legs");
         // the legs first: stepped in, knees bent - or down on both knees, sat back as far as the spot's low (KissLegs.cs);
         // not for someone carried or carrying (their body's somewhere else already)
         kissFirstMost = KissMost[0];
@@ -1207,6 +1208,7 @@ public sealed partial class Plugin {
             if(LoggingOn && (DateTime.UtcNow - kissFarLogged).TotalSeconds > 1) { kissFarLogged = DateTime.UtcNow; Log.Warning($"[kiss] too far to lean to: {Vector3.Distance(from, goal) / unit:0.00} of a body away (0.75 at most), legs {legs}"); }
             return false;
         }
+        Phase(ref leanPhase, "lean: 3 reach, head");
         var aim = Vector3.Lerp(from, goal - hipsToGo - facing * (0.003f * unit), w);   // (the lips on the skin, pressed in a hair - eased there)
 
         // (a lick - kissLegsLick, Oral.cs: a lean of its own instead, its nod (kissLickNod) in this one's own axes)
@@ -1238,6 +1240,7 @@ public sealed partial class Plugin {
                 for(var pass = 0; pass < 3; pass++) KissReach(body, pose, head, restHead, lips, aim, w, KissChain.Length - 1, pass < 2 ? 0.5f : 1f, 10f);
             }
         }
+        Phase(ref leanPhase, "lean: 4 rock, arms");
         // (a bob: all of the above for the middle of it, the face down the shaft - then the body rocked for where it is now)
         if(!lick && kissBobStroke != Vector3.Zero) KissBobRock(body, pose, head, restHead, lips, Vector3.Transform(kissBobStroke, toMine) / rootScale * w);
 
@@ -1257,7 +1260,9 @@ public sealed partial class Plugin {
             CarryReachOnce(pose, body, kissArm, upper, foreBone[side], handBone[side], side, palmWas[side]);
             foreach(var index in kissArm.Touched) kissTouched.Add(index);
         }
+        Phase(ref leanPhase, "lean: 5 done");
         KissDone(actor, body, pose, count);
+        PhaseEnd(ref leanPhase);
         return true;
     }
 

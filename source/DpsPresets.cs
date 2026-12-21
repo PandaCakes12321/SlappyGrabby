@@ -30,7 +30,8 @@ public sealed partial class Plugin {
         "BellyDepthFrom", "BellyDepthTo", "MouthOpens", "MouthJaw", "ThroatOn", "ThroatStrength", "ThroatDepthFrom", "ThroatDepthTo",
         "BjSucks", "BjGags", "BjVolume", "BjGagVolume", "BjSuckSound", "BjGagSound", "ButtholeOpens", "ButtholeStrength", "PussyOpens", "PussyStrength", "PussyGapes", "ButtholeGapes", "BellyFills", "PenisSoftens", "PenisRests", "PenisPhysicsOn", "BallPhysics", "BallDroop", "BallDroopMost", "BallLower", "PenisStaysHard", "PenisSoftAfterCums", "BallsShrink", "PenisSwingUp", "PenisSwingDown", "PenisSwingSides", "PenisSoftOut", "PenisSoftUp",
         "TitsMove", "TitsBob", "TitsDepth", "TitsMirror", "TitsCrouch", "OralBob", "OralBobSpeed", "OralBobFrom", "OralBobTo", "OralLick", "OralLickSpeed", "OralLickLength", "OralLickGap", "OralRimGap", "OralTongue", "OralLickVolume",
-        "FacesOn", "FaceStrength", "MoanOn", "MoanVoice", "MoanVoiceMale", "MoanGender", "MoanVolume", "MoanRate",
+        "FacesOn", "FaceStrength", "FaceStyle", "FaceTongue", "FaceTongueLift", "FaceGiverStyle", "FaceGiverTongue", "FaceDrool", "FaceLipRest", "FaceTongueRest",
+        "MoanOn", "MoanVoice", "MoanVoiceMale", "MoanGender", "MoanVolume", "MoanRate",
         "KnotOn", "KnotAtCm", "KnotGiveCm", "DangleParts", "DangleNoLeft", "DangleNoRight", "DangleStrength", "DangleStyle", "HandStrokes", "DpsHoles",
         "CumColor", "CumGlow", "CumThickness", "CumRopeThickMin", "CumRopeThickMax", "CumDistanceMin", "CumDistanceMax", "CumEyeClose", "CumDroplets", "CumSplats", "CumAmount", "CumSpread", "DpsSpeed",
         // (sounds: on and how loud - how far they're heard is yours alone, not in it)
@@ -42,6 +43,8 @@ public sealed partial class Plugin {
         "SquirtAim", "MilkAim", "SquirtAimSide", "MilkAimSide", "SquirtPower", "MilkPower",
         // (penis, dangling, Grab Tits, the test toy)
         "PenisPermaSoft", "PermaDangle", "GrabTitsMode", "GrabTitsSpeed", "DpsToySpeed", "DpsToySize",
+        // (cages: squirting in them - which cages are on is kept apart, "CagesOn")
+        "CageSquirt", "CageSquirtStyle",
     };
     private static readonly JsonSerializerOptions DpsPresetJson = new() { IncludeFields = true };
 
@@ -54,6 +57,8 @@ public sealed partial class Plugin {
         var values = new Dictionary<string, object?>();
         foreach(var name in DpsPresetFields)
             if(typeof(Settings).GetField(name, BindingFlags.Public | BindingFlags.Instance) is { } field) values[name] = field.GetValue(EditingSettings);
+        // (the cages switched on: by their ids - the cages themselves stay in your settings)
+        values["CagesOn"] = (EditingSettings.Cages ?? new List<CageSetup>()).Where(c => c.On).Select(c => c.Id).ToList();
         return JsonSerializer.Serialize(values, DpsPresetJson);
     }
 
@@ -70,6 +75,11 @@ public sealed partial class Plugin {
                     try { if(value.Deserialize(field.FieldType, DpsPresetJson) is { } got) { field.SetValue(target, got); read = true; } } catch(Exception) { }
                 if(!read) ResetPut(target, SettingsDefaults, name);
             }
+            // (the cages: on as the preset saved them - one saved before cages, or not in it: off)
+            var cagesOn = new HashSet<string>();
+            if(doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("CagesOn", out var on) && on.ValueKind == JsonValueKind.Array)
+                foreach(var id in on.EnumerateArray()) if(id.ValueKind == JsonValueKind.String && id.GetString() is { } s) cagesOn.Add(s);
+            foreach(var cage in target.Cages ?? new List<CageSetup>()) cage.On = cagesOn.Contains(cage.Id);
         } catch(Exception ex) { Log.Warning($"[dps presets] {preset.Name} couldn't be read: {ex.Message}"); }
         if(target != mainConfig && gposeEditing != 0) RebuildStyle(gposeEditing);
         // (in GPose: its pairs, found again by name among the actors here)
@@ -117,7 +127,7 @@ public sealed partial class Plugin {
         }
         ImGui.SameLine();
         if(ImGui.Button((big ? "SAVE" : "Save") + "##dpspresetsave")) { if(dpsPresetName.Length == 0) dpsPresetName = $"Preset {presets.Count + 1}"; ImGui.OpenPopup("##dpspresetname"); }
-        if(ImGui.BeginPopup("##dpspresetname")) {
+        if(PluginTip.BeginPopup("##dpspresetname")) {
             ImGui.TextUnformatted(Client.IsGPosing && dpsPose.Count > 0 ? "Save the DPS settings - and who's posed into whom here - as:" : "Save the DPS settings as:");
             ImGui.SetNextItemWidth(220 * scale);
             if(ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
@@ -143,11 +153,11 @@ public sealed partial class Plugin {
             if(name.Length == 0) ImGui.EndDisabled();
             ImGui.SameLine();
             if(ImGui.Button("Cancel##dpspresetcancel")) ImGui.CloseCurrentPopup();
-            ImGui.EndPopup();
+            PluginTip.EndPopup();
         }
         // deleting one: asked first
         if(dpsPresetDeleteAsk) { dpsPresetDeleteAsk = false; ImGui.OpenPopup("##dpspresetdelete"); }
-        if(ImGui.BeginPopup("##dpspresetdelete")) {
+        if(PluginTip.BeginPopup("##dpspresetdelete")) {
             if(dpsPresetDelete < 0 || dpsPresetDelete >= presets.Count) ImGui.CloseCurrentPopup();
             else {
                 ImGui.TextUnformatted($"Delete the preset \"{presets[dpsPresetDelete].Name}\"? This can't be undone.");
@@ -165,7 +175,7 @@ public sealed partial class Plugin {
                 ImGui.SameLine();
                 if(ImGui.Button("Cancel##dpspresetno", new Vector2(90 * scale, 0))) { dpsPresetDelete = -1; ImGui.CloseCurrentPopup(); }
             }
-            ImGui.EndPopup();
+            PluginTip.EndPopup();
         } else if(!dpsPresetDeleteAsk) dpsPresetDelete = -1;   // (clicked away: not deleted)
         return changed;
     }

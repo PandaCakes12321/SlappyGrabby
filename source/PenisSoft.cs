@@ -134,6 +134,7 @@ public sealed partial class Plugin {
         var now = clock.Elapsed.TotalSeconds;
         var dt = Math.Clamp(lastDt, 0.001f, 0.1f);
         var me = SelfActor()?.Address ?? 0;
+        var phase = Time("soft: 1 who, touches");
         if(Client.TerritoryType != softTerritory) {
             softTerritory = Client.TerritoryType;
             softStates.Clear();
@@ -190,7 +191,7 @@ public sealed partial class Plugin {
         // (each hand on a shaft - yours or anyone's: a stroke's worth of sliding along it, or a slap, makes it harder)
         var touches = new Dictionary<nint, float>();
         void Hand(HandHold? hold) {
-            if(hold == null || hold.Releasing || hold.Finger || hold.Zone < 0 || hold.Zone >= ZoneDef.All.Length || ZoneDef.All[hold.Zone].Kind != ZoneKind.Penis) return;
+            if(hold == null || hold.Releasing || hold.Finger || hold.Pat || hold.Zone < 0 || hold.Zone >= ZoneDef.All.Length || ZoneDef.All[hold.Zone].Kind != ZoneKind.Penis) return;
             softHands.TryGetValue(hold, out var was);
             var gain = 0.03f * dt * FirmByStrokes;   // (just held: slowly)
             if(hold.Slap) { if(!was.Slapped) gain += 0.12f * FirmBySlaps; }
@@ -237,6 +238,7 @@ public sealed partial class Plugin {
         foreach(var remote in remotes.Values) foreach(var h in remote.Hands) Breast(h, remote.Owner);
         foreach(var (holder, set) in gposeHands) foreach(var h in set) Breast(h, holder);
         List<nint>? gone = null;
+        Phase(ref phase, "soft: 2 each shaft");
         foreach(var (actor, s) in softStates) {
             if(!ObjectAlive(actor) || DrawnLalafell(actor)) { (gone ??= new()).Add(actor); continue; }
             // (GPose: an actor's only while it has it on - its own, or yours on your own character there)
@@ -301,7 +303,10 @@ public sealed partial class Plugin {
                 }
                 s.RestsWas = rests;
             }
-            var want = s.Held || (MineFor(actor) ? mainConfig.PenisPermaSoft : ActorPermaSoft(actor)) ? 1f : 1f - s.Hard;
+            var permaSoft = MineFor(actor) ? mainConfig.PenisPermaSoft : ActorPermaSoft(actor);
+            var want = s.Held || permaSoft ? 1f : 1f - s.Hard;
+            // (tapped - a hand picked to tap it: with dynamic or perma soft on, it goes all soft for it and stays so)
+            if(PatTapped(actor) && (permaSoft || SettingsFor(actor).PenisRests)) { want = 1f; s.Hard = 0f; }
             // (...and first seen - just made: as it is from the start, not easing over from hard)
             if(ownActor && !s.Seen) s.Soft = want;
             if(actor == me) penisSoftSent = want;
@@ -318,7 +323,8 @@ public sealed partial class Plugin {
             s.InBlend += ((inside ? 1f : 0f) - s.InBlend) * (1 - MathF.Exp(-dt * 6f));
             var shrinkWant = !shrinks || after < 0f ? 0f : after < 10f ? after / 10f : MathF.Max(0f, 1f - (after - 10f) / (BallsBackAfter - 10f));
             s.Shrink += (shrinkWant - s.Shrink) * (1 - MathF.Exp(-dt * 0.6f));
-            if(FarFromCamera(actor)) { s.HipsOn = false; continue; }
+            // (far off, off the screen - or no penis on them at all: nothing to pose)
+            if(FarFromCamera(actor) || PenisModeOf(actor) == PenisNone) { s.HipsOn = false; continue; }
             HipsAccel(actor, s, dt);
             try { SoftPose(actor, s, s.Soft * (1f - s.InBlend), s.Shrink, dt, 1f - s.InBlend); if(s.Soft > 0.01f) SoftGrips(actor); }
             catch(Exception ex) { Log.Warning($"[soft] {ex.Message}"); (gone ??= new()).Add(actor); }
@@ -326,6 +332,7 @@ public sealed partial class Plugin {
             catch(Exception ex) { Log.Warning($"[soft] {ex.Message}"); (gone ??= new()).Add(actor); }
         }
         if(gone != null) foreach(var who in gone) softStates.Remove(who);
+        PhaseEnd(ref phase);
     }
 
     private readonly List<Vector3> softGripPoints = new();

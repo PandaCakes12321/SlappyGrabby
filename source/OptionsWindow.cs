@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Windowing;
 
 namespace GrabbySlappy;
@@ -15,6 +16,12 @@ public sealed class HandStroke {
     public float FingerLeft, FingerHigh, FingerForward;   // fingering, moved off her pussy: toward her left / right, up / down her, her front / her back (metres, 5 cm at most)
     public float Thick;           // the shaft taken as this much thicker for the grip (metres, on its radius)
     public int Thumb;             // the thumb toward: 0 the tip, 1 the base
+    public int Motion;                // on a penis: 0 by itself (tapped if it's the flaccid one), 1 always stroked, 2 always tapped
+    public float PatSpeed = 60f;      // a flaccid penis: pats a minute
+    public float PatStrength = 0.5f;  // ...how hard (0.1 - 1)
+    public float PatTurn, PatTilt, PatRoll;    // ...the hand turned round them (from their left / right), tilted, rolled (degrees)
+    public float PatLeft, PatUp, PatForward;   // ...the hand moved: toward their left / up / out in front (metres)
+    public float ElbowStroke, ElbowFinger, ElbowPat;   // the elbow swung round the arm's line - stroking, fingering, tapping (degrees; HandDpsEdit.cs)
 }
 
 /// <summary>What a piece of clothing turns into when it's taken off (nothing, unless picked) - and its dyes.</summary>
@@ -100,83 +107,32 @@ public sealed partial class Plugin {
         dyes = dyeList;
     }
 
-    private sealed class OptionsWindow : Window {
+    private sealed partial class OptionsWindow : Window {
         private readonly Plugin plugin;
         private string itemFind = string.Empty, dyeFind = string.Empty;
         private const int MostShown = 250;
 
-        // (an ordinary window: one size for every tab, dragged bigger or smaller like any other - it scrolls when it's
-        // smaller than what's in it)
         public OptionsWindow(Plugin plugin) : base("Slappy & Grabby - Settings###GrabbySlappyOptions") {
             this.plugin = plugin;
-            Size = new System.Numerics.Vector2(640, 620);
+            Size = new Vector2(1040, 620);
             SizeCondition = ImGuiCond.FirstUseEver;
-            SizeConstraints = new WindowSizeConstraints { MinimumSize = new System.Numerics.Vector2(360, 240), MaximumSize = new System.Numerics.Vector2(4000, 4000) };
+            SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(360, 240), MaximumSize = new Vector2(4000, 4000) };
+            Flags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
         }
 
         private static float Scale => UiScale;
-
         internal bool collapseSpots = true;
-        private bool selectDps;
-        public override void OnOpen() { collapseSpots = true; }
-
-        /// <summary>(/slappy dps) The window up, on its DPS tab.</summary>
-        public void ShowDps() { IsOpen = true; selectDps = true; }
-
-        private bool selectGeneral;
-        /// <summary>(The main window's "Settings":) the window up, on its General tab.</summary>
-        public void ShowGeneral() { IsOpen = true; selectGeneral = true; }
-
-        /// <summary>The General tab: on or off, where, and the plugin's chat lines.</summary>
-        private bool General(Settings config) {
-            var changed = false;
-            ImGui.Spacing();
-            changed |= ImGui.Checkbox("On", ref config.Enabled);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Grabbing, slapping, hand holding and pairs' hands on you.\nOff: the whole plugin stops - everything lets go and sync disconnects.\nNever in combat or PvP.");
-            ImGui.SameLine(0, 16 * Scale);
-            ImGui.BeginDisabled(!config.Enabled);
-            changed |= ImGui.Checkbox("In GPose", ref config.InGpose);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Grabbing and slapping in GPose too.");
-            ImGui.SameLine(0, 16 * Scale);
-            changed |= ImGui.Checkbox("In Duty", ref config.InDuty);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Grabbing and slapping in duties too (never in combat).\nBeing led by the hand or on a leash never works in a duty or PvP.");
-            ImGui.EndDisabled();
-            ImGui.Spacing();
-            if(ImGui.Checkbox("Turn off Slappy chat messages", ref config.ChatMuted)) { ChatQuiet = config.ChatMuted; changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("The lines the plugin puts in chat - what a command did, who's asking, and so on.\nThe list of commands (an unknown /slappy ...) still shows.");
-            changed |= ImGui.Checkbox("Show in the server info bar", ref config.ServerInfoBar);
-            changed |= ImGui.Checkbox("Original main window", ref config.ClassicMainWindow);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("On: the main window (/slappy) is the original Slappy & Grabby layout - its cards and tiles (it zooms when you resize it).\nOff: the simple layout - plain buttons on one page.\nThe icon in the main window's top row switches too.");
-            changed |= ImGui.Checkbox("Dynamic penetration system (18+)", ref config.DpsOn);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Off: no DPS at all - nobody's goes into you, yours goes into nobody's, and you don't see your pairs'.");
-            ImGui.Spacing();
-            ImGui.Separator();
-            ImGui.Spacing();
-            ImGui.TextDisabled("Idk the first person POV+ plugin i could still see parts of my head so made this optional here haha");
-            changed |= ImGui.Checkbox("POV+ Tweak (Hides your head in first person)", ref config.PovHead);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("In first person your own head (hair, face, ears, hat) is shrunk and moved down into your neck,\nso a first-person body view doesn't show the inside of your head. Only on your screen.");
-            if(config.PovHead) {
-                ImGui.Indent();
-                ImGui.SetNextItemWidth(200 * Scale);
-                changed |= ImGui.SliderFloat("Move head down##povsink", ref config.PovHeadSink, -50f, 100f, "%.0f cm");
-                changed |= plugin.ResetIconMine("PovHeadSink");
-                ImGui.SetNextItemWidth(200 * Scale);
-                changed |= ImGui.SliderFloat("Head size##povsize", ref config.PovHeadSize, 1f, 100f, "%.0f%%");
-                changed |= plugin.ResetIconMine("PovHeadSize");
-                ImGui.Unindent();
-            }
-            ImGui.Spacing();
-            ImGui.TextDisabled("Lively eyes (testing) - needs the LivelyEyes plugin to send yours");
-            changed |= ImGui.Checkbox("Pairs see my eyes and head follow people", ref config.ShareGaze);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("With LivelyEyes running, your pairs (on this testing version) see your eyes and head follow who you watch,\nand your eyes' small idle movements. Pairs on other Slappy versions see nothing different.");
-            changed |= ImGui.Checkbox("Show my pairs' lively eyes", ref config.ShowPairGaze);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Pairs who run LivelyEyes: their eyes and head move as theirs do, on your screen.");
-            return changed;
+        public override void OnOpen() {
+            collapseSpots = true;
+            search = indexed = string.Empty;
+            resetPage = null;
+            drawer = modified = false;
+            pendingReset = null;
+            detailChanges.Clear();
+            scrollTop = true;
         }
 
-        private bool selectKeys;
-        /// <summary>(The main window's "Keybind configurations":) the window up, on its Keybinds tab.</summary>
-        public void ShowKeys() { IsOpen = true; selectKeys = true; }
+        public void ShowKeys() { IsOpen = true; Navigate(Page.Keybinds); }
 
         // (GPose: who's picked as the giver / the receiver, and the spot)
         private nint poseGiver, poseReceiver;
@@ -189,166 +145,97 @@ public sealed partial class Plugin {
             ("Carry", 2, 0, 0), ("Hand hold", 3, 0, 0), ("Leash", 4, 0, 0), ("Balloon", 5, 0, 0),
         };
 
-        public override void Draw() {
-            var config = plugin.config;
-            var changed = false;
-            if(ImGui.BeginTabBar("##slappyoptions")) {
-                var keysFlags = selectKeys ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-                selectKeys = false;
-                var generalFlags = selectGeneral ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-                selectGeneral = false;
-                if(ImGui.BeginTabItem("General", generalFlags)) { changed |= General(config); ImGui.EndTabItem(); }
-                if(ImGui.BeginTabItem("Keybinds", keysFlags)) { ImGui.BeginDisabled(!config.Enabled); changed |= plugin.settingsWindow.DrawKeys(config); ImGui.EndDisabled(); ImGui.EndTabItem(); }
-                if(ImGui.BeginTabItem("Grab")) { ImGui.BeginDisabled(!config.Enabled); changed |= Grab(config); ImGui.EndDisabled(); ImGui.EndTabItem(); }
-                if(ImGui.BeginTabItem("Consent")) { ImGui.BeginDisabled(!config.Enabled); changed |= Consent(config); ImGui.EndDisabled(); ImGui.EndTabItem(); }
-                if(ImGui.BeginTabItem("Undress")) { ImGui.BeginDisabled(!config.Enabled); changed |= Undress(config); ImGui.EndDisabled(); ImGui.EndTabItem(); }
-                var dpsFlags = selectDps ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-                selectDps = false;
-                if(ImGui.BeginTabItem("DPS", dpsFlags)) { ImGui.BeginDisabled(!config.Enabled); changed |= Dps(config); ImGui.EndDisabled(); ImGui.EndTabItem(); }
-                if(ImGui.BeginTabItem("Toys")) { ImGui.BeginDisabled(!config.Enabled); changed |= plugin.DrawToys(); ImGui.EndDisabled(); ImGui.EndTabItem(); }
-                if(ImGui.BeginTabItem("Walking")) { ImGui.BeginDisabled(!config.Enabled); changed |= Walking(config); ImGui.EndDisabled(); ImGui.EndTabItem(); }
-                if(ImGui.BeginTabItem("Sound")) {
-                    ImGui.BeginDisabled(!config.Enabled);
-                    changed |= Sound(config);
-                    // (the DPS's own, all of them - as in the DPS settings' Sounds)
-                    ImGui.Spacing();
-                    ImGui.TextColored(new Vector4(0.95f, 0.55f, 0.85f, 1f), "DPS");
-                    ImGui.Separator();
-                    ImGui.BeginDisabled(!config.SoundDps);
-                    changed |= DpsSoundsBody(config);
-                    ImGui.EndDisabled();
-                    ImGui.EndDisabled();
-                    ImGui.EndTabItem();
-                }
-                if(ImGui.BeginTabItem("Stats")) { changed |= Stats(); ImGui.EndTabItem(); } else statsResetStep = 0;
-                ImGui.EndTabBar();
-            }
-            if(changed) plugin.Save();
-        }
 
         // ---------------------------------------------------------------- stats
 
         private int statsResetStep;   // (the reset: 0 not asked, 1 asked once, 2 asked twice)
 
-        private bool Stats() {
-            var main = plugin.mainConfig;
-            var changed = ImGui.Checkbox("Track stats (Tracked locally, never sent anywhere)##statson", ref main.StatsOn);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Off: nothing is counted.");
-            if(ImGui.Button("Show stats##statsshow")) plugin.statsWindow.Toggle();
+        private bool showAdultStats;
+        private void OpenStats() {
+            plugin.requestedStatsTab = showAdultStats;
+            plugin.statsWindow.IsOpen = true;
+        }
+        private readonly (int Value, string? Text)[] statNumbers = new (int, string?)[12];
+
+        private string StatNumber(int slot, int value) {
+            ref var entry = ref statNumbers[slot];
+            if(entry.Text == null || entry.Value != value) entry = (value,value.ToString("N0"));
+            return entry.Text;
+        }
+
+        private void Stats(Settings c) {
+            var width = ImGui.GetContentRegionAvail().X;
+            var gap = ImGui.GetStyle().ItemSpacing.X;
+            var half = (width-gap)/2;
+            if(ToolButton("SFW",FontAwesomeIcon.HandHoldingHeart,half,PageColour(Page.Walking),active: !showAdultStats)) showAdultStats = false;
+            ImGui.SameLine();
+            if(ToolButton("NSFW",FontAwesomeIcon.Fire,half,PageColour(Page.DPS),active: showAdultStats)) showAdultStats = true;
+
+            var rows = showAdultStats ? StatsWindow.nsfw : StatsWindow.sfw;
+            var draw = ImGui.GetWindowDrawList();
+            var labelWidth = 0f;
+            var numberWidth = 0f;
+            for(var i=0; i<rows.Length; i++) {
+                var row = rows[i];
+                labelWidth = MathF.Max(labelWidth,ImGui.CalcTextSize(row.What).X + 2.6f*Em);
+                Measure(StatNumber(2*i,row.Given(c)),row.GivenLabel);
+                var taken = row.Taken(c);
+                if(taken >= 0) Measure(StatNumber(2*i+1,taken),row.TakenLabel);
+            }
+            void Measure(string value, string caption) {
+                numberWidth = MathF.Max(numberWidth,MathF.Max(ImGui.CalcTextSize(value).X,ImGui.CalcTextSize(caption).X)+Em);
+            }
+            var stacked = width < labelWidth + 2*numberWidth;
+            var size = new Vector2(width,(stacked ? 4.3f : 3.0f)*Em);
+            for(var i=0; i<rows.Length; i++) {
+                var row = rows[i];
+                var top = ImGui.GetCursorScreenPos();
+                ImGui.Dummy(size);
+                if(!ImGui.IsItemVisible()) continue;
+                draw.AddRectFilled(top,top+size,ImGui.GetColorU32(Theme(ImGuiCol.FrameBg) with { W = 0.32f }),0.35f*Em);
+                var y = stacked ? 0.9f*Em : size.Y/2;
+                SettingsWindow.IconText(draw,top+new Vector2(Em,y),row.Icon,row.Colour,1f);
+                draw.AddText(top+new Vector2(2*Em,y-Em/2),ImGui.GetColorU32(TextColour),row.What);
+                var start = stacked ? 0 : labelWidth;
+                var cell = (width-start)/2;
+                var taken = row.Taken(c) >= 0;
+                Number(start + cell*(taken ? 0.5f : 1),statNumbers[2*i].Text!,row.GivenLabel);
+                if(taken) Number(start + cell*1.5f,statNumbers[2*i+1].Text!,row.TakenLabel);
+
+                void Number(float x,string text,string label) {
+                    var baseline = size.Y-2.4f*Em;
+                    draw.AddText(top+new Vector2(x-ImGui.CalcTextSize(text).X/2,baseline),ImGui.GetColorU32(TextColour),text);
+                    draw.AddText(top+new Vector2(x-ImGui.CalcTextSize(label).X/2,baseline+1.12f*Em),ImGui.GetColorU32(Secondary),label);
+                }
+            }
+
             ImGui.Spacing();
             ImGui.Separator();
-            ImGui.Spacing();
-            switch(statsResetStep) {
-                case 0:
-                    if(ImGui.Button("Reset stats##statsreset")) statsResetStep = 1;
-                    break;
-                case 1:
-                    ImGui.TextColored(new Vector4(1f, 0.75f, 0.3f, 1f), "Reset all your stats to 0?");
-                    if(ImGui.Button("Yes, reset##statsreset1")) statsResetStep = 2;
-                    ImGui.SameLine();
-                    if(ImGui.Button("Cancel##statscancel1")) statsResetStep = 0;
-                    break;
-                default:
-                    ImGui.TextColored(new Vector4(1f, 0.4f, 0.4f, 1f), "Are you really sure? This can't be undone.");
-                    if(ImGui.Button("Reset everything##statsreset2")) { plugin.ResetStats(); statsResetStep = 0; Say("[Slappy & Grabby] stats reset."); }
-                    ImGui.SameLine();
-                    if(ImGui.Button("Cancel##statscancel2")) statsResetStep = 0;
-                    break;
+            if(statsResetStep == 0) {
+                if(ToolButton("Reset stats",FontAwesomeIcon.Redo,width,SettingsWindow.Coral)) statsResetStep = 1;
+            } else {
+                ImGui.TextWrapped(statsResetStep == 1 ? "Reset both SFW and NSFW counts to zero?" : "This permanently clears all counts. Continue?");
+                if(ConfirmReset(statsResetStep == 1 ? "Yes, reset" : "Reset all",out var cancel)) {
+                    if(statsResetStep == 1) statsResetStep = 2;
+                    else { plugin.ResetStats(); statsResetStep = 0; Say("[Slappy & Grabby] stats reset."); }
+                }
+                if(cancel) statsResetStep = 0;
             }
-            return changed;
         }
 
         // ---------------------------------------------------------------- consent
 
         private static readonly string[] ConsentModes = { "Dalamud Toast", "Centered Window" };
+        private static readonly string[] ConsentSounds = { "None", "Sound 1", "Sound 2", "Sound 3", "Sound 4", "Sound 5", "Sound 6", "Sound 7", "Sound 8",
+                                                           "Sound 9", "Sound 10", "Sound 11", "Sound 12", "Sound 13", "Sound 14", "Sound 15", "Sound 16" };
 
-        private static bool Consent(Settings config) {
-            var mode = (int)config.ConsentNotifications;
-            var changed = ImGui.Combo("Permission requests", ref mode, ConsentModes, ConsentModes.Length);
-            if(changed) config.ConsentNotifications = (Settings.ConsentDisplay)mode;
-            if(config.ConsentNotifications == Settings.ConsentDisplay.DalamudToast)
-                ImGui.TextDisabled("Closing a toast declines the request.");
-            ImGui.Separator();
-            ImGui.TextUnformatted("Default consent setting for everyone");
-            ImGui.TextDisabled("Ticked: allowed without asking. Used for anyone you haven't set anything for yet.");
-            ImGui.Spacing();
-            changed |= ImGui.Checkbox("Hands##defconsent", ref config.DefHandsOk); ConsentTip("Hands"); changed |= AutoDeny(config.DefHandsOk, "hands", ref config.AutoDenyHands);
-            changed |= ImGui.Checkbox("Leash##defconsent", ref config.DefLeashOk); ConsentTip("Leash"); changed |= AutoDeny(config.DefLeashOk, "leash", ref config.AutoDenyLeash);
-            changed |= ImGui.Checkbox("Carry##defconsent", ref config.DefCarryOk); ConsentTip("Carry"); changed |= AutoDeny(config.DefCarryOk, "carry", ref config.AutoDenyCarry);
-            changed |= ImGui.Checkbox("Kiss##defconsent", ref config.DefKissOk); ConsentTip("Kiss"); changed |= AutoDeny(config.DefKissOk, "kiss", ref config.AutoDenyKiss);
-            changed |= ImGui.Checkbox("Undress##defconsent", ref config.DefUndressOk); ConsentTip("Undress"); changed |= AutoDeny(config.DefUndressOk, "undress", ref config.AutoDenyUndress);
-            changed |= ImGui.Checkbox("DPS##defconsent", ref config.DefDpsOk); ConsentTip("DPS"); changed |= AutoDeny(config.DefDpsOk, "dps", ref config.AutoDenyDps);
-            changed |= ImGui.Checkbox("Touch##defconsent", ref config.DefTouchOk); ConsentTip("Touch");
-            return changed;
-        }
-
-        /// <summary>On the right of an unticked default: its requests said no to at once, no prompt shown.</summary>
-        private static bool AutoDeny(bool allowed, string id, ref bool on) {
-            if(allowed) return false;
-            ImGui.SameLine(110 * Scale);
-            return ImGui.Checkbox($"Auto deny##autodeny{id}", ref on);
-        }
-
-        // ---------------------------------------------------------------- grabbing
-
-        private static bool Grab(Settings config) {
-            var changed = ImGui.Checkbox("Crouch and kneel to reach##grabcrouch", ref config.GrabCrouchOn);
-            ImGui.SameLine();
-            ImGui.TextColored(new System.Numerics.Vector4(1f, 0.25f, 0.25f, 1f), "(Experimental)");
-            ImGui.TextDisabled("A grab too low or too far for the arms: the body steps in, crouches\nor goes down on its knees to get there.");
-            changed |= ImGui.Checkbox("Crouch and kneel to kiss##kisscrouch", ref config.KissCrouch);
-            changed |= ImGui.Checkbox("Walk over to grab someone out of reach##grabapproach", ref config.GrabApproach);
-            changed |= ImGui.Checkbox("Turn toward what you're grabbing##grabtwist", ref config.GrabTwist);
-            changed |= ImGui.Checkbox("Keep arms out of your body##avoidbody", ref config.AvoidBody);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("The elbow goes round your body instead of the arm sinking into it\n(a hand on your belly: the arm stays off your chest and side).");
-            if(config.AvoidBody) {
-                ImGui.Indent();
-                ImGui.SetNextItemWidth(180 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
-                var clear = config.ArmClearance * 100f;
-                if(ImGui.SliderFloat("Arm clearance##armclear", ref clear, 30f, 250f, "%.0f%%")) { config.ArmClearance = clear / 100f; changed = true; }
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("How thick your arm counts as when keeping it off your body.\nHigher: less clipping, the elbow kept further out. Lower: the arm lies closer in.\n100% = about 8 cm upper arm, 6.5 cm forearm. Thick or muscly body mods: try 130-160%.");
-                ImGui.SameLine();
-                if(ImGui.SmallButton("Reset##armclearreset")) { config.ArmClearance = 1f; changed = true; }
-                ImGui.Unindent();
-            }
-            ImGui.SetNextItemWidth(180 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
-            var smooth = config.HandSmooth * 100f;
-            if(ImGui.SliderFloat("Smooth hands##handsmooth", ref smooth, 0f, 100f, "%.0f%%")) { config.HandSmooth = Math.Clamp(smooth / 100f, 0f, 1f); changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Eases the hand's turn between frames: no twitching, no palm flipping over in a frame.\nOnly the hand turns about the wrist - it stays where the arm puts it, and never lags behind your body.\nSlaps aren't smoothed; grips and fingering only half as much.\n0% = off (as before). Default 50%.");
-            ImGui.SameLine();
-            if(ImGui.SmallButton("Reset##handsmoothreset")) { config.HandSmooth = 0.5f; changed = true; }
-            ImGui.SetNextItemWidth(180 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
-            var shoulderMove = config.ShoulderHelp / 0.5f * 100f;
-            if(ImGui.SliderFloat("Shoulder movement##shouldermove", ref shoulderMove, 0f, 100f, "%.0f%%")) { config.ShoulderHelp = Math.Clamp(shoulderMove / 100f * 0.5f, 0f, 0.5f); changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("How much the collarbone turns toward where the hand reaches (forward, across, up) before the arm does the rest.\nMore: a fuller reach, the shoulder coming with the arm - up to 30 degrees. The shoulder's skin follows it.\n0% = the collarbone stays as the animation has it. Default 24% (the original's).");
-            ImGui.SameLine();
-            if(ImGui.SmallButton("Reset##shouldermovereset")) { config.ShoulderHelp = 0.12f; changed = true; }
-            changed |= ImGui.Checkbox("Natural arm limits##naturalarms", ref config.NaturalArmsAll);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("The arm only bends and twists as far as a real one does - the wrist, the forearm's roll, the shoulder.\nThe elbow swings round to where the hand can be turned right, instead of wringing the arm round.");
-            if(config.NaturalArmsAll) {
-                ImGui.Indent();
-                ImGui.SetNextItemWidth(180 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
-                var real = config.ArmRealism * 100f;
-                if(ImGui.SliderFloat("Arm realism##armreal", ref real, 0f, 100f, "%.0f%%")) { config.ArmRealism = real / 100f; changed = true; }
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("How strictly the wrist keeps to a real one.\n0% = loose (the original: the hand can wring nearly half a turn).\n100% = a real wrist (barely twists, the forearm does the turning; the hand may stop a little short).\nDefault 80%.");
-                ImGui.SameLine();
-                if(ImGui.SmallButton("Reset##armrealreset")) { config.ArmRealism = 0.8f; changed = true; }
-                ImGui.Unindent();
-            }
-            changed |= ImGui.Checkbox("Phantom penis##phantomshaft", ref config.PhantomShaft);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("DPS spots that need a penis (pussy, anus, titjob, a blowjob) work even when the giver's body has none:\nan unseen one is assumed where it would be, and everything else plays as usual.\nPairs see it only if they use this version too.");
-            changed |= ImGui.Checkbox("Ask before \"Let go of all\"##confirmletgo", ref config.ConfirmLetGo);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("The let go of all key shows a small OK / Cancel bar first, so a stray key press doesn't end everything.\nPress the key again or click OK to let go. The STOP ALL button and /slappy stop never ask.");
-            changed |= ImGui.Checkbox("Ignore my hair##hairoff", ref config.HairOff);
-            ImGui.TextDisabled("No one can grab or pull your hair - hands go to the head under it.");
-            return changed;
-        }
 
         // ---------------------------------------------------------------- DPS (the dynamic penetration system)
 
         // (the order they're listed in)
         private static readonly int[] DpsOrder = { 0, 2, 1 };
         private static readonly int[] DpsGoOrder = { 0, 2, 1, DpsTits, DpsLeftHand, DpsRightHand };
+        private static readonly string[] SpotNames = { "Pussy", "Anus", "Oral", "L Hand", "R Hand", "Breasts" };
 
         internal bool Dps(Settings config) {
             var changed = false;
@@ -360,46 +247,44 @@ public sealed partial class Plugin {
                 ImGui.TextDisabled("The dynamic penetration system isn't available to Lalafell.");
                 return false;
             }
-            // (top left: lining up on Give / Receive; top right: the configurations - your spots, the test prop)
-            changed |= ImGui.Checkbox("Auto align", ref config.AutoAlign);
-            ImGui.SameLine();
-            const string configLabel = "DPS configurations";
-            var configWidth = ImGui.CalcTextSize(configLabel).X + ImGui.GetStyle().FramePadding.X * 2;
-            ImGui.SetCursorPosX(MathF.Max(ImGui.GetCursorPosX(), ImGui.GetWindowContentRegionMax().X - configWidth));
-            if(ImGui.Button(configLabel + "##dpsconfig")) plugin.dpsConfigWindow.Toggle();
-            // with your target: yours into theirs (top), theirs into yours (bottom) - the same as the commands (not in GPose)
+            var available = ImGui.GetContentRegionAvail().X;
+            var gap = ImGui.GetStyle().ItemSpacing.X;
             if(!Client.IsGPosing) {
-                ImGui.TextColored(new Vector4(1f, 0.6f, 0.85f, 1f), "With your target");
-                ImGui.Separator();
+                GroupHeading("With your target", Page.DPS);
+                var lead = 3.2f * Em;
+                var columns = available - lead >= 6 * (4.8f * Em + gap) ? 6 : 3;
+                var cell = (available - lead - (columns - 1) * gap) / columns;
+                var row = ImGui.GetFrameHeight();
+                var left = ImGui.GetCursorPosX();
                 for(var role = 0; role < 2; role++) {
+                    ImGui.PushID(role);
                     ImGui.AlignTextToFramePadding();
-                    ImGui.TextUnformatted(role == 0 ? "Top" : "Bot");
-                    if(ImGui.IsItemHovered()) ImGui.SetTooltip(role == 0 ? "Yours into your target's - /slappy top <spot>" : "Your target's into yours - /slappy bot <spot>");
-                    foreach(var i in DpsGoOrder) {
-                        ImGui.SameLine(i == DpsGoOrder[0] ? 50 * Scale : 0);
-                        var goLabel = char.ToUpperInvariant(DpsNames[i][0]) + DpsNames[i][1..];
-                        if(ImGui.Button($"{goLabel}##dpsgo{role}{i}", new Vector2(ImGui.CalcTextSize(goLabel).X + 16 * Scale, 0))) plugin.DpsCommand(i, role == 1);
+                    ImGui.TextColored(PageColour(Page.DPS),role == 0 ? "Top" : "Bot");
+                    if(ImGui.IsItemHovered()) PluginTip.Text(role == 0 ? "You give. Your target receives." : "Your target gives. You receive.");
+                    for(var n = 0; n < DpsGoOrder.Length; n++) {
+                        if(n == 0 || n % columns != 0) ImGui.SameLine();
+                        ImGui.SetCursorPosX(left + lead + (n % columns) * (cell + gap));
+                        var i = DpsGoOrder[n];
+                        if(ImGui.Button(SpotNames[i],new Vector2(cell,row))) plugin.DpsCommand(i,role == 1);
                     }
+                    ImGui.PopID();
                 }
-                if(ImGui.Button("Stop##dpsstop", new Vector2(70 * Scale, 0))) plugin.DpsStopAll();
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Ends it - yours, and anyone's with you. Also: /slappy stop, or walking 5 m away.");
+                ImGui.TextWrapped("Select a pair first. They receive a request unless they already allow DPS.");
+                var stopWidth = 6 * Em;
+                var groupWidth = available - gap - stopWidth;
+                if(ToolButton("Stop",FontAwesomeIcon.Stop,stopWidth,SettingsWindow.Coral)) plugin.DpsStopAll();
+                if(ImGui.IsItemHovered()) PluginTip.Text("End all your DPS interactions. You can also use /slappy stop.");
                 ImGui.SameLine();
-                ImGui.TextDisabled("Target a pair first. They're asked, unless they ticked DPS for you.");
-                // (together without a DPS: just to come on each other)
-                if(ImGui.Button("Group with target##cumgroup")) plugin.CumGroupToggle();
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("No DPS: you can come on each other - /slappy group");
+                if(ToolButton("Group with target",FontAwesomeIcon.Users,groupWidth,PageColour(Page.DPS))) plugin.CumGroupToggle();
+                if(ImGui.IsItemHovered()) PluginTip.Text("Toggle your target in the climax group. No active DPS is required.");
                 if(plugin.cumGroup.Count > 0) {
-                    ImGui.SameLine();
-                    if(ImGui.Button("Clear group##cumgroup")) plugin.CumGroupClear();
+                    if(ToolButton("Clear group",FontAwesomeIcon.Times,12*Em,Secondary)) plugin.CumGroupClear();
                     ImGui.SameLine();
                     ImGui.TextDisabled($"{plugin.cumGroup.Count} added");
                 }
             }
-
-            ImGui.Spacing();
-            // (presets: all of it saved by name - loaded, deleted)
-            changed |= plugin.DpsPresetsBar(Scale);
-            changed |= DpsSections(config);
+            GroupHeading("Presets", Page.DPS);
+            changed |= plugin.DpsPresetsBar(Scale,(available - gap - PresetSaveWidth) / Scale);
             DpsPose();
             return changed;
         }
@@ -445,7 +330,7 @@ public sealed partial class Plugin {
                 }
                 changed |= plugin.ResetIcon("JigglePartStyle[0]", "JigglePartStyle[1]", "JigglePartStyle[2]");
                 for(var j = 0; j < 3; j++) {
-                    changed |= ImGui.Checkbox($"{JiggleNames[j]}##jiggle{j}", ref config.JiggleOn![j]);
+                    changed |= UiToggle($"{JiggleNames[j]}##jiggle{j}", ref config.JiggleOn![j]);
                     ImGui.SameLine(110 * Scale);
                     ImGui.SetNextItemWidth(160 * Scale);
                     var percent = config.JiggleStrength![j] * 100f;
@@ -457,7 +342,7 @@ public sealed partial class Plugin {
                     if(ImGui.Combo($"##jigglestyle{j}", ref style, JiggleStyleNames, JiggleStyleNames.Length)) { styles[j] = style; changed = true; }
                     changed |= plugin.ResetIcon($"JiggleOn[{j}]", $"JiggleStrength[{j}]", $"JigglePartStyle[{j}]");
                 }
-                changed |= ImGui.Checkbox("Body##react", ref config.ReactOn);
+                changed |= UiToggle("Body##react", ref config.ReactOn);
                 ImGui.SameLine(110 * Scale);
                 ImGui.SetNextItemWidth(160 * Scale);
                 var reactPercent = config.ReactStrength * 100f;
@@ -468,7 +353,7 @@ public sealed partial class Plugin {
             if(DpsSection(4, "Bulge###dpsbulge", takingLow)) {
                 ImGui.Indent();
                 const int belly = 3;
-                changed |= ImGui.Checkbox($"{JiggleNames[belly]}##jiggle{belly}", ref config.JiggleOn![belly]);
+                changed |= UiToggle($"{JiggleNames[belly]}##jiggle{belly}", ref config.JiggleOn![belly]);
                 ImGui.SameLine(110 * Scale);
                 ImGui.SetNextItemWidth(160 * Scale);
                 var bellyPercent = config.JiggleStrength![belly] * 100f;
@@ -491,8 +376,8 @@ public sealed partial class Plugin {
             if(DpsSection(5, "Blowjob###dpsblowjob", mouthBusy)) {
                 ImGui.Indent();
                 // (the head bobbing on it by itself: how fast, from how far in to how far)
-                changed |= ImGui.Checkbox("Head bobbing##oralbob", ref config.OralBob);
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Your head bobs back and forth on it by itself - on a penis. Your setting: pairs see your head bob as you set it.");
+                changed |= UiToggle("Head bobbing##oralbob", ref config.OralBob);
+                if(ImGui.IsItemHovered()) PluginTip.Text("Your head bobs back and forth on it by itself - on a penis. Your setting: pairs see your head bob as you set it.");
                 if(!config.OralBob) ImGui.BeginDisabled();
                 ImGui.SameLine(130 * Scale);
                 ImGui.SetNextItemWidth(160 * Scale);
@@ -510,14 +395,14 @@ public sealed partial class Plugin {
                 changed |= plugin.ResetIcon("OralBobFrom", "OralBobTo");
                 if(!config.OralBob) ImGui.EndDisabled();
                 // (the mouth: the face goes with it)
-                changed |= ImGui.Checkbox("Mouth opens##mouthopens", ref config.MouthOpens);
+                changed |= UiToggle("Mouth opens##mouthopens", ref config.MouthOpens);
                 ImGui.SameLine(130 * Scale);
                 ImGui.SetNextItemWidth(160 * Scale);
                 // (how wide: 100% as the shape was made - kept as the jaw's degrees, 18 to the 100%)
                 var openPercent = Math.Clamp(config.MouthJaw / 18f, 0.25f, 2f) * 100f;
                 if(ImGui.SliderFloat("##mouthjaw", ref openPercent, 25f, 200f, "%.0f%%")) { config.MouthJaw = Math.Clamp(openPercent / 100f, 0.25f, 2f) * 18f; changed = true; }
                 changed |= plugin.ResetIcon("MouthOpens", "MouthJaw");
-                changed |= ImGui.Checkbox("Throat bulge##throaton", ref config.ThroatOn);
+                changed |= UiToggle("Throat bulge##throaton", ref config.ThroatOn);
                 ImGui.SameLine(130 * Scale);
                 ImGui.SetNextItemWidth(160 * Scale);
                 var throatPercent = config.ThroatStrength * 100f;
@@ -543,32 +428,32 @@ public sealed partial class Plugin {
                 var titsMove = Math.Clamp(config.TitsMove, 0f, 2f) * 100f;
                 if(ImGui.SliderFloat("Breast movement##titsmove", ref titsMove, 0f, 200f, "%.0f%%")) { config.TitsMove = Math.Clamp(titsMove / 100f, 0f, 2f); changed = true; }
                 if(ImGui.IsItemClicked(ImGuiMouseButton.Right)) { config.TitsMove = 0.5f; changed = true; }
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("How far your breasts go up and down it (right-click: 50%)");
+                if(ImGui.IsItemHovered()) PluginTip.Show(null, "How far your breasts go up and down it", ("Reset to 50%", "RMB"));
                 changed |= plugin.ResetIcon("TitsMove");
-                changed |= ImGui.Checkbox("Mirror tits##titsmirror", ref config.TitsMirror);
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("One goes up as the other goes down.");
+                changed |= UiToggle("Mirror tits##titsmirror", ref config.TitsMirror);
+                if(ImGui.IsItemHovered()) PluginTip.Text("One goes up as the other goes down.");
                 changed |= plugin.ResetIcon("TitsMirror");
-                changed |= ImGui.Checkbox("Crouch to the shaft##titscrouch", ref config.TitsCrouch);
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("As it starts you go down so your chest is at the shaft.\nHold the crouch key and scroll to adjust.");
+                changed |= UiToggle("Crouch to the shaft##titscrouch", ref config.TitsCrouch);
+                if(ImGui.IsItemHovered()) PluginTip.Text("As it starts you go down so your chest is at the shaft.\nHold the crouch key and scroll to adjust.");
                 changed |= plugin.ResetIcon("TitsCrouch");
                 ImGui.SetNextItemWidth(160 * Scale);
                 var titsBob = Math.Clamp(config.TitsBob, 0f, 3f) * 100f;
                 if(ImGui.SliderFloat("Body bob##titsbob", ref titsBob, 0f, 300f, "%.0f%%")) { config.TitsBob = Math.Clamp(titsBob / 100f, 0f, 3f); changed = true; }
                 if(ImGui.IsItemClicked(ImGuiMouseButton.Right)) { config.TitsBob = 0.25f; changed = true; }
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("How much your body bobs with them (right-click: 25%)");
+                if(ImGui.IsItemHovered()) PluginTip.Show(null, "How much your body bobs with them", ("Reset to 25%", "RMB"));
                 changed |= plugin.ResetIcon("TitsBob");
                 ImGui.SetNextItemWidth(160 * Scale);
                 var titsDepth = Math.Clamp(config.TitsDepth, -0.1f, 0.04f) * 100f;
                 if(ImGui.SliderFloat("Depth##titsdepth", ref titsDepth, -10f, 4f, "%.1f cm")) { config.TitsDepth = Math.Clamp(titsDepth / 100f, -0.1f, 0.04f); changed = true; }
                 if(ImGui.IsItemClicked(ImGuiMouseButton.Right)) { config.TitsDepth = 0f; changed = true; }
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("How deep between them it sits: more, closer to your chest (right-click: 0)");
+                if(ImGui.IsItemHovered()) PluginTip.Show(null, "How deep between them it sits: more, closer to your chest", ("Reset to 0", "RMB"));
                 changed |= plugin.ResetIcon("TitsDepth");
                 ImGui.Unindent();
             }
             if(DpsSection(15, "Licking (pussy, rimjob)###dpslicking", plugin.LickingNow(), isNew: true)) {
                 ImGui.Indent();
-                changed |= ImGui.Checkbox("Licks##orallick", ref config.OralLick);
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Your head licks up and down by itself on a pussy (no penis showing).");
+                changed |= UiToggle("Licks##orallick", ref config.OralLick);
+                if(ImGui.IsItemHovered()) PluginTip.Text("Your head licks up and down by itself on a pussy (no penis showing).");
                 if(!config.OralLick) ImGui.BeginDisabled();
                 ImGui.SameLine(130 * Scale);
                 ImGui.SetNextItemWidth(160 * Scale);
@@ -580,14 +465,14 @@ public sealed partial class Plugin {
                 ImGui.SetNextItemWidth(160 * Scale);
                 var lickLength = Math.Clamp(config.OralLickLength, 0.01f, 0.1f) * 100f;
                 if(ImGui.SliderFloat("Length##orallicklength", ref lickLength, 1f, 10f, "%.0f cm")) { config.OralLickLength = Math.Clamp(lickLength / 100f, 0.01f, 0.1f); changed = true; }
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("How long each lick is. The head nods and the body rocks a little, so the lips move up and down across the clit by a quarter of this.");
+                if(ImGui.IsItemHovered()) PluginTip.Text("How long each lick is. The head nods and the body rocks a little, so the lips move up and down across the clit by a quarter of this.");
                 changed |= plugin.ResetIcon("OralLickLength");
-                changed |= ImGui.Checkbox("Tongue out##oraltongue", ref config.OralTongue);
+                changed |= UiToggle("Tongue out##oraltongue", ref config.OralTongue);
                 ImGui.SameLine(130 * Scale);
                 ImGui.SetNextItemWidth(160 * Scale);
                 var lickPercent = Math.Clamp(config.OralLickVolume, 0f, 2f) * 100f;
                 if(ImGui.SliderFloat("Lick sounds##orallickvolume", ref lickPercent, 0f, 200f, "%.0f%%")) { config.OralLickVolume = Math.Clamp(lickPercent / 100f, 0f, 2f); changed = true; }
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("How loud the licks are. Higher = louder, Lower = quieter.");
+                if(ImGui.IsItemHovered()) PluginTip.Text("How loud the licks are. Higher = louder, Lower = quieter.");
                 changed |= plugin.ResetIcon("OralTongue", "OralLickVolume");
                 if(!config.OralLick) ImGui.EndDisabled();
                 // (how close the mouth gets - each its own: a pussy, a rimjob; whether it licks by itself or not)
@@ -595,14 +480,14 @@ public sealed partial class Plugin {
                 ImGui.SetNextItemWidth(160 * Scale);
                 var gapFront = Math.Clamp(config.OralLickGap, -20f, 20f);
                 if(ImGui.SliderFloat("Distance, pussy##orallickgap", ref gapFront, -20f, 20f, "%.1f cm")) { config.OralLickGap = Math.Clamp(gapFront, -20f, 20f); changed = true; }
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Your mouth further off her pussy, or (below 0) pressed in closer. Right-click: back to 0.");
+                if(ImGui.IsItemHovered()) PluginTip.Show(null, "Your mouth further off her pussy, or (below 0) pressed in closer", ("Reset to 0", "RMB"));
                 if(ImGui.IsItemClicked(ImGuiMouseButton.Right)) { config.OralLickGap = 0f; changed = true; }
                 changed |= plugin.ResetIcon("OralLickGap");
                 ImGui.SetCursorPosX(130 * Scale);
                 ImGui.SetNextItemWidth(160 * Scale);
                 var gapBehind = Math.Clamp(config.OralRimGap, -20f, 20f);
                 if(ImGui.SliderFloat("Distance, anus##oralrimgap", ref gapBehind, -20f, 20f, "%.1f cm")) { config.OralRimGap = Math.Clamp(gapBehind, -20f, 20f); changed = true; }
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Your mouth further off their anus in a rimjob, or (below 0) pressed in closer. Right-click: back to 0.");
+                if(ImGui.IsItemHovered()) PluginTip.Show(null, "Your mouth further off their anus in a rimjob, or (below 0) pressed in closer", ("Reset to 0", "RMB"));
                 if(ImGui.IsItemClicked(ImGuiMouseButton.Right)) { config.OralRimGap = 0f; changed = true; }
                 changed |= plugin.ResetIcon("OralRimGap");
                 ImGui.Unindent();
@@ -610,7 +495,7 @@ public sealed partial class Plugin {
             // (the butthole, the pussy: they open round it - each lit while something's in it)
             changed |= HoleHeader(6, "Anus###dpsbutthole", 1, ref config.ButtholeOpens, ref config.ButtholeStrength, ref config.ButtholeGapes, config);
             changed |= HoleHeader(7, "Pussy###dpspussy", 0, ref config.PussyOpens, ref config.PussyStrength, ref config.PussyGapes, null, config);
-            if(DpsSection(8, "Facial expressions###dpsfaces", takingLow || givingLow || plugin.GivingIn(2) || givingHand || titsBusy)) {
+            if(DpsSection(8, "Facial expressions###dpsfaces", takingLow || givingLow || plugin.GivingIn(2) || givingHand || titsBusy, isNew: true)) {
                 ImGui.Indent();
                 changed |= plugin.DrawFaces();
                 ImGui.Unindent();
@@ -622,12 +507,12 @@ public sealed partial class Plugin {
             }
             if(DpsSection(14, "Climax###dpsclimax", plugin.ClimaxOn, isNew: true)) {
                 ImGui.Indent();
-                changed |= ImGui.Checkbox("Enable Climax UI##climaxui", ref config.ClimaxUi);
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("The heart button: cum, settings, clean up, push out - and the DPS speed on its wheel.");
+                changed |= UiToggle("Enable Climax UI##climaxui", ref config.ClimaxUi);
+                if(ImGui.IsItemHovered()) PluginTip.Show("Heart button", "Cum, settings, clean up and push out.", ("Adjust DPS speed", "Wheel"));
                 changed |= plugin.ResetIcon("ClimaxUi");
                 ImGui.SameLine();
-                changed |= ImGui.Checkbox("Hide with UI##heartuihide", ref plugin.mainConfig.HeartHideWithUi);
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Hidden along with the game's own UI. Off: it stays up.");
+                changed |= UiToggle("Hide with UI##heartuihide", ref plugin.mainConfig.HeartHideWithUi);
+                if(ImGui.IsItemHovered()) PluginTip.Text("Hidden along with the game's own UI. Off: it stays up.");
                 changed |= plugin.ResetIconMine("HeartHideWithUi");
                 if(!config.ClimaxUi) ImGui.BeginDisabled();
                 ImGui.SetNextItemWidth(220 * Scale);
@@ -645,34 +530,34 @@ public sealed partial class Plugin {
                 ImGui.Indent();
                 // (where the milk comes out - clicked on a nipple, the other mirrored)
                 if(ImGui.Button(plugin.fluidPicking == 2 ? "Picking... (Esc: cancel)##liqnipple" : "Pick nipple spot##liqnipple")) plugin.fluidPicking = plugin.fluidPicking == 2 ? 0 : 2;
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Click on one of the nipples - the other gets the same spot. Not picked: the breasts' tips.");
+                if(ImGui.IsItemHovered()) PluginTip.Show(null, "The same spot applies to both sides. Defaults to the breast tips.", ("Select a nipple", "LMB"));
                 if(config.MilkSpotSet) { ImGui.SameLine(); if(ImGui.Button("Clear##liqnipple")) { config.MilkSpotSet = false; changed = true; } }
                 ImGui.SetNextItemWidth(160 * Scale);
                 var milkThick = Math.Clamp(config.MilkThickness, 0.3f, 6f) * 100f;
                 if(ImGui.SliderFloat("Milk thickness##milkthick", ref milkThick, 30f, 600f, "%.0f%%")) { config.MilkThickness = Math.Clamp(milkThick / 100f, 0.3f, 6f); changed = true; }
                 changed |= plugin.ResetIcon("MilkThickness");
-                changed |= ImGui.Checkbox("Drip milk during titjob##milkdrips", ref config.MilkDrips);
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Your nipples drip milk while your breasts are round a shaft.");
+                changed |= UiToggle("Drip milk during titjob##milkdrips", ref config.MilkDrips);
+                if(ImGui.IsItemHovered()) PluginTip.Text("Your nipples drip milk while your breasts are round a shaft.");
                 changed |= plugin.ResetIcon("MilkDrips");
-                changed |= ImGui.Checkbox("Drip milk during penetration##milkdripsdps", ref config.MilkDripsDps);
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Half a minute into any DPS using your mouth, anus, pussy or penis, your nipples start dripping milk - till it's over.");
+                changed |= UiToggle("Drip milk during penetration##milkdripsdps", ref config.MilkDripsDps);
+                if(ImGui.IsItemHovered()) PluginTip.Text("Half a minute into any DPS using your mouth, anus, pussy or penis, your nipples start dripping milk - till it's over.");
                 changed |= plugin.ResetIcon("MilkDripsDps");
-                changed |= ImGui.Checkbox("Breast milk squirt climax##lactateclimax", ref config.LactateOnClimax);
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Coming makes your breasts squirt milk - and the heart gets a Shoot milk button beside Cum / Squirt\n(those two on their own don't bring milk).");
+                changed |= UiToggle("Breast milk squirt climax##lactateclimax", ref config.LactateOnClimax);
+                if(ImGui.IsItemHovered()) PluginTip.Text("Coming makes your breasts squirt milk - and the heart gets a Shoot milk button beside Cum / Squirt\n(those two on their own don't bring milk).");
                 changed |= plugin.ResetIcon("LactateOnClimax");
                 // (where squirting and the drips come out - clicked on your pussy)
                 if(ImGui.Button(plugin.fluidPicking == 1 ? "Picking... (Esc: cancel)##liqpussy" : "Pick pussy liquid spot##liqpussy")) plugin.fluidPicking = plugin.fluidPicking == 1 ? 0 : 1;
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Click on the body where it comes out. Not picked: the pussy's hole (Configure Holes).");
+                if(ImGui.IsItemHovered()) PluginTip.Show(null, "Defaults to the vaginal opening in Configure Holes.", ("Select origin on body", "LMB"));
                 if(config.SquirtSpotSet) { ImGui.SameLine(); if(ImGui.Button("Clear##liqpussy")) { config.SquirtSpotSet = false; changed = true; } }
                 ImGui.SetNextItemWidth(160 * Scale);
                 var pussyThick = Math.Clamp(config.SquirtThickness, 0.3f, 6f) * 100f;
                 if(ImGui.SliderFloat("Pussy liquid thickness##squirtthick", ref pussyThick, 30f, 600f, "%.0f%%")) { config.SquirtThickness = Math.Clamp(pussyThick / 100f, 0.3f, 6f); changed = true; }
                 changed |= plugin.ResetIcon("SquirtThickness");
-                changed |= ImGui.Checkbox("Pussy drip##pussydrips", ref config.PussyDrips);
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Fingered for half a minute, your pussy starts dripping - till the fingers are out.");
+                changed |= UiToggle("Pussy drip##pussydrips", ref config.PussyDrips);
+                if(ImGui.IsItemHovered()) PluginTip.Text("Fingered for half a minute, your pussy starts dripping - till the fingers are out.");
                 changed |= plugin.ResetIcon("PussyDrips");
-                changed |= ImGui.Checkbox("Pussy squirt climax##squirtclimax", ref config.SquirtOnClimax);
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("With a pussy: coming makes you squirt - a stream, or bursting round what's in it.");
+                changed |= UiToggle("Pussy squirt climax##squirtclimax", ref config.SquirtOnClimax);
+                if(ImGui.IsItemHovered()) PluginTip.Text("With a pussy: coming makes you squirt - a stream, or bursting round what's in it.");
                 changed |= plugin.ResetIcon("SquirtOnClimax");
                 ImGui.TextDisabled(plugin.EditingAnActor ? "This actor's - only on your screen." : "Your pairs see them within 8 m of you.");
                 plugin.DrawFluidSpots();   // (the picked spots shown while this is open)
@@ -690,8 +575,8 @@ public sealed partial class Plugin {
             }
             if(DpsSection(11, "Dangling limbs###dpsdangle", false)) {
                 ImGui.Indent();
-                changed |= ImGui.Checkbox("Perma Dangle##dpspermadangle", ref config.PermaDangle);
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Your loose limbs stay on: STOP ALL and /slappy stop leave them be.");
+                changed |= UiToggle("Perma Dangle##dpspermadangle", ref config.PermaDangle);
+                if(ImGui.IsItemHovered()) PluginTip.Text("Your loose limbs stay on: STOP ALL and /slappy stop leave them be.");
                 changed |= plugin.ResetIcon("PermaDangle");
                 changed |= plugin.DrawDangleParts(110f);
                 ImGui.Unindent();
@@ -721,6 +606,10 @@ public sealed partial class Plugin {
         internal bool DpsSection(int index, string label, bool lit, Vector4? litColour = null, bool isNew = false) {
             if(index is >= 0 and < 20) dpsSectionLit[index] = lit;
             if(dpsDetail >= 0) return index == dpsDetail;
+            if(filterDps) {
+                if((dpsResults & (1 << index)) == 0) return false;
+                if(refreshDps) ImGui.SetNextItemOpen(expandDps, ImGuiCond.Always);
+            }
             var colour = litColour ?? new Vector4(0.75f, 0.25f, 0.55f, 0.85f);
             if(lit) {
                 ImGui.PushStyleColor(ImGuiCol.Header, colour);
@@ -755,7 +644,7 @@ public sealed partial class Plugin {
                 ImGui.BeginDisabled(same);
                 if(ImGui.Button($"{word}##dpsreset{index}", new Vector2(w, h))) { plugin.DpsSectionReset(index); dpsResetDone = true; }
                 ImGui.EndDisabled();
-                if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(same ? "Everything in here is as it comes" : "Everything in here back to as it comes");
+                if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) PluginTip.Text(same ? "Everything in here is as it comes" : "Everything in here back to as it comes");
                 ImGui.PopStyleColor(3);
                 ImGui.PopStyleVar(2);
                 ImGui.SetCursorScreenPos(back);
@@ -768,8 +657,8 @@ public sealed partial class Plugin {
         /// <summary>The Cum dropdown: its colour, glow, how solid, how thick - and the test, dripping out of a spot.</summary>
         private bool CumSettings(Settings config) {
             var changed = false;
-            changed |= ImGui.Checkbox("Cum##cumon", ref plugin.mainConfig.CumOn);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Off: no cum shown at all - yours or anyone's. Only on your screen.");
+            changed |= UiToggle("Cum##cumon", ref plugin.mainConfig.CumOn);
+            if(ImGui.IsItemHovered()) PluginTip.Text("Off: no cum shown at all - yours or anyone's. Only on your screen.");
             changed |= plugin.ResetIconMine("CumOn");
             ImGui.BeginDisabled(!plugin.mainConfig.CumOn);
             var colour = cumColourEdit ?? config.CumColor;
@@ -793,7 +682,7 @@ public sealed partial class Plugin {
             ImGui.SetNextItemWidth(220 * Scale);
             var thick = (int)MathF.Round(config.CumThickness * 100f);
             if(ImGui.SliderInt("Thickness##cum", ref thick, 40, 200, "%d%%")) { config.CumThickness = Math.Clamp(thick / 100f, 0.4f, 2f); changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("How big the drops and drips are.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("How big the drops and drips are.");
             changed |= plugin.ResetIcon("CumThickness");
             // (each rope's thickness: somewhere between the two - on top of the thickness)
             var thin = (int)MathF.Round(config.CumRopeThickMin * 100f);
@@ -806,12 +695,12 @@ public sealed partial class Plugin {
             ImGui.SameLine();
             ImGui.SetNextItemWidth(100 * Scale);
             if(ImGui.SliderInt("Rope thickness##cum", ref fat, 30, 100, "%d%%")) { config.CumRopeThickMax = Math.Clamp(fat / 100f, 0.3f, 1f); if(config.CumRopeThickMin > config.CumRopeThickMax) config.CumRopeThickMin = config.CumRopeThickMax; changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Each rope gets a thickness somewhere between these.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("Each rope gets a thickness somewhere between these.");
             changed |= plugin.ResetIcon("CumRopeThickMin", "CumRopeThickMax");
             ImGui.SetNextItemWidth(220 * Scale);
             var amountPercent = (int)MathF.Round(config.CumAmount * 100f);
             if(ImGui.SliderInt("Amount##cum", ref amountPercent, 25, 300, "%d%%")) { config.CumAmount = Math.Clamp(amountPercent / 100f, 0.25f, 3f); changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("How much comes out.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("How much comes out.");
             changed |= plugin.ResetIcon("CumAmount");
             // (how far: each throb somewhere between the two)
             var near = (int)MathF.Round(config.CumDistanceMin * 100f);
@@ -824,15 +713,15 @@ public sealed partial class Plugin {
             ImGui.SameLine();
             ImGui.SetNextItemWidth(100 * Scale);
             if(ImGui.SliderInt("Distance##cum", ref far, 10, 150, "%d%%")) { config.CumDistanceMax = Math.Clamp(far / 100f, 0.1f, 1.5f); if(config.CumDistanceMin > config.CumDistanceMax) config.CumDistanceMin = config.CumDistanceMax; changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("How far the shots go.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("How far the shots go.");
             changed |= plugin.ResetIcon("CumDistanceMin", "CumDistanceMax");
             ImGui.SetNextItemWidth(220 * Scale);
             var spreadPercent = (int)MathF.Round(config.CumSpread * 100f);
             if(ImGui.SliderInt("Spread##cum", ref spreadPercent, 0, 100, "%d%%")) { config.CumSpread = Math.Clamp(spreadPercent / 100f, 0f, 1f); changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("How scattered the shots are - each one aimed its own way, the strands snaking.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("How scattered the shots are - each one aimed its own way, the strands snaking.");
             changed |= plugin.ResetIcon("CumSpread");
-            if(ImGui.Checkbox("Eyes react to cum inside them##cum", ref config.CumEyeClose)) changed = true;
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Landing on or by an eye shuts that eye.");
+            if(UiToggle("Eyes react to cum inside them##cum", ref config.CumEyeClose)) changed = true;
+            if(ImGui.IsItemHovered()) PluginTip.Text("Landing on or by an eye shuts that eye.");
             changed |= plugin.ResetIcon("CumEyeClose");
             if(ImGui.Checkbox("Wipe off with your hand##cum", ref config.CumWipeByHand)) changed = true;
             if(ImGui.IsItemHovered()) ImGui.SetTooltip("Grab your own body and move the hand over it: it's wiped off wherever the palm goes. Pairs on this version see it wiped too.");
@@ -851,23 +740,50 @@ public sealed partial class Plugin {
         private static readonly string[] CumStyleNames = { "Ropes", "Ropes+Droplets" };
         private static readonly string[] CumShapeNames = { "Smooth", "Splats" };
 
-        /// <summary>The Penis dropdown: whether you shoot taking it - and the tip's opening, where the shots come from.</summary>
+        private static readonly string[] CageSquirtStyles = { "Stream", "Splash" };
+
+        /// <summary>The Penis dropdown - and at its bottom, the cages set up.</summary>
         private bool PenisSettings(Settings config) {
+            var changed = PenisSettingsBody(config);
+            if(!plugin.EditingAnActor && ImGui.TreeNode("Cage Setup##cagesetup")) {
+                if(SelfActor() is { } me && plugin.CageOf(me.Address) is { } cage)
+                    ImGui.TextDisabled($"In a cage: {(cage.Item != 0 && plugin.wearableNames != null && plugin.wearableNames.TryGetValue(cage.Item, out var n) ? n : "set up")} - shots and drips from its hole.");
+                changed |= UiToggle("Squirt in cages##cagesquirt", ref config.CageSquirt);
+                if(ImGui.IsItemHovered()) PluginTip.Text("Coming in a cage: it squirts out of the cage's hole instead of cum.");
+                changed |= plugin.ResetIcon("CageSquirt");
+                if(config.CageSquirt) {
+                    ImGui.SameLine();
+                    ImGui.SetNextItemWidth(110 * Scale);
+                    changed |= ImGui.Combo("##cagesquirtstyle", ref config.CageSquirtStyle, CageSquirtStyles, CageSquirtStyles.Length);
+                }
+                if(ImGui.Button("Setup cages##setupcages")) plugin.cageWindow.IsOpen = true;
+                if(ImGui.IsItemHovered()) PluginTip.Text("Pick gear pieces that are chastity cages - and where each one's hole and drip point are.");
+                ImGui.TreePop();
+            }
+            return changed;
+        }
+
+        /// <summary>The Penis dropdown: whether you shoot taking it - and the tip's opening, where the shots come from.</summary>
+        private bool PenisSettingsBody(Settings config) {
             var changed = false;
-            if(ImGui.Checkbox(plugin.EditingAnActor ? "It has a penis##ihavepenis" : "I have a penis##ihavepenis", ref config.IHavePenis)) {
+            // (the four toggles: two a row)
+            var column = 190 * Scale;
+            if(UiToggle(plugin.EditingAnActor ? "It has a penis##ihavepenis" : "I have a penis##ihavepenis", ref config.IHavePenis)) {
                 if(config.IHavePenis) config.IHavePussy = false;   // (the two: one or the other)
                 changed = true;
             }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Always counted as having one, even if it isn't found on the body.\nOff: found on the body as usual.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("Always counted as having one, even if it isn't found on the body.\nOff: found on the body as usual.");
             changed |= plugin.ResetIcon("IHavePenis");
-            changed |= ImGui.Checkbox("Dynamic penis##penisrests", ref config.PenisRests);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Goes soft when left alone, hard when touched.");
+            ImGui.SameLine(column);
+            changed |= UiToggle("Dynamic penis##penisrests", ref config.PenisRests);
+            if(ImGui.IsItemHovered()) PluginTip.Text("Goes soft when left alone, hard when touched.");
             changed |= plugin.ResetIcon("PenisRests");
-            changed |= ImGui.Checkbox("Perma soft##penispermasoft", ref config.PenisPermaSoft);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Stays soft always - touched, used, whatever happens.");
+            changed |= UiToggle("Perma soft##penispermasoft", ref config.PenisPermaSoft);
+            if(ImGui.IsItemHovered()) PluginTip.Text("Stays soft always - touched, used, whatever happens.");
             changed |= plugin.ResetIcon("PenisPermaSoft");
-            changed |= ImGui.Checkbox("Penis physics##penisphysicson", ref config.PenisPhysicsOn);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Swings and bounces as you move - a little when hard, more when soft.");
+            ImGui.SameLine(column);
+            changed |= UiToggle("Penis physics##penisphysicson", ref config.PenisPhysicsOn);
+            if(ImGui.IsItemHovered()) PluginTip.Text("Swings and bounces as you move - a little when hard, more when soft.");
             changed |= plugin.ResetIcon("PenisPhysicsOn");
             // (which one you wear - read off your body, looked at again now: only its opening shown)
             // (an actor's settings shown: its body's, not yours)
@@ -878,10 +794,10 @@ public sealed partial class Plugin {
             ImGui.TextUnformatted(theirs
                 ? mode switch { PenisErect => "It has an erect penis on.", PenisFlaccid => "It has a flaccid penis on.", _ => "No penis on it - taking it, it won't shoot." }
                 : mode switch { PenisErect => "You have an erect penis on.", PenisFlaccid => "You have a flaccid penis on.", _ => "No penis on - taking it, you won't shoot." });
-            if(mode == PenisNone) return false;
+            if(mode == PenisNone) return changed;   // (the ticks above still saved - "I have a penis" matters most just now)
             if(mode == PenisErect) {
-                changed |= ImGui.Checkbox("Goes soft after cumming after##penissoftens", ref config.PenisSoftens);
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Still stroked, it only goes half soft - and 10-20 s after that it firms up again. /slappy soft | hard | penis 0-100 to set it yourself.");
+                changed |= UiToggle("Goes soft after cumming after##penissoftens", ref config.PenisSoftens);
+                if(ImGui.IsItemHovered()) PluginTip.Text("Still stroked, it only goes half soft - and 10-20 s after that it firms up again. /slappy soft | hard | penis 0-100 to set it yourself.");
                 ImGui.SameLine();
                 ImGui.SetNextItemWidth(90 * Scale);
                 var cums = config.PenisSoftAfterCums;
@@ -892,45 +808,47 @@ public sealed partial class Plugin {
                 if(config.PenisRests) {
                     ImGui.SetNextItemWidth(220 * Scale);
                     changed |= ImGui.SliderFloat("Stays hard for##penisstays", ref config.PenisStaysHard, 0.5f, 30f, "%.1f minutes");
-                    if(ImGui.IsItemHovered()) ImGui.SetTooltip("Left alone this long, it starts to go soft. Touching, stroking or slapping it firms it up again.");
+                    if(ImGui.IsItemHovered()) PluginTip.Text("Left alone this long, it starts to go soft. Touching, stroking or slapping it firms it up again.");
                     changed |= plugin.ResetIcon("PenisStaysHard");
                 }
-                ImGui.TextDisabled("Soft:");
+                if(ImGui.TreeNode("Perma Soft Penis settings##penissoftset")) {
                 ImGui.SetNextItemWidth(220 * Scale); changed |= ImGui.SliderFloat("Toward the tummy##penisup", ref config.PenisSwingUp, 0f, 180f, "%.0f\u00b0");
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("How far toward your upper body it may go, off where it'd point hard - standing or lying.");
+                if(ImGui.IsItemHovered()) PluginTip.Text("How far toward your upper body it may go, off where it'd point hard - standing or lying.");
                 changed |= plugin.ResetIcon("PenisSwingUp");
                 ImGui.SetNextItemWidth(220 * Scale); changed |= ImGui.SliderFloat("Toward the legs##penisdown", ref config.PenisSwingDown, 0f, 180f, "%.0f\u00b0");
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("How far down toward your legs it may go, off where it'd point hard.");
+                if(ImGui.IsItemHovered()) PluginTip.Text("How far down toward your legs it may go, off where it'd point hard.");
                 changed |= plugin.ResetIcon("PenisSwingDown");
                 ImGui.SetNextItemWidth(220 * Scale); changed |= ImGui.SliderFloat("Left / right##penisside", ref config.PenisSwingSides, 0f, 180f, "%.0f\u00b0");
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("How far to your left or right it may go, off where it'd point hard.");
+                if(ImGui.IsItemHovered()) PluginTip.Text("How far to your left or right it may go, off where it'd point hard.");
                 changed |= plugin.ResetIcon("PenisSwingSides");
                 ImGui.SetNextItemWidth(220 * Scale); changed |= ImGui.SliderFloat("Offset out / in##penissoftout", ref config.PenisSoftOut, -5f, 5f, "%.2f cm");
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Soft: moves it out from your body (+) or in (-). Ctrl+click to type.");
+                if(ImGui.IsItemHovered()) PluginTip.Show(null, "Soft: moves it out from your body (+) or in (-).", ("Type a number", "Ctrl + LMB"));
                 changed |= plugin.ResetIcon("PenisSoftOut");
                 ImGui.SetNextItemWidth(220 * Scale); changed |= ImGui.SliderFloat("Offset up / down##penissoftup", ref config.PenisSoftUp, -5f, 5f, "%.2f cm");
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Soft: moves it up (+) or down (-). Ctrl+click to type.");
+                if(ImGui.IsItemHovered()) PluginTip.Show(null, "Soft: moves it up (+) or down (-).", ("Type a number", "Ctrl + LMB"));
                 changed |= plugin.ResetIcon("PenisSoftUp");
+                ImGui.TreePop();
+                }
             }
-            ImGui.Spacing();
-            ImGui.TextDisabled("Balls:");
-            changed |= ImGui.Checkbox("Ball physics##ballphysics", ref config.BallPhysics);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("They swing as you move and droop toward the ground lying down or bent over.");
+            if(ImGui.TreeNode("Balls##ballsset")) {
+            changed |= UiToggle("Ball physics##ballphysics", ref config.BallPhysics);
+            if(ImGui.IsItemHovered()) PluginTip.Text("They swing as you move and droop toward the ground lying down or bent over.");
             changed |= plugin.ResetIcon("BallPhysics");
             if(config.BallPhysics) {
                 ImGui.SetNextItemWidth(220 * Scale); changed |= ImGui.SliderFloat("Droop##balldroop", ref config.BallDroop, 0f, 100f, "%.0f%%");
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("How far they fall toward the ground when you lie down or bend over.");
+                if(ImGui.IsItemHovered()) PluginTip.Text("How far they fall toward the ground when you lie down or bend over.");
                 changed |= plugin.ResetIcon("BallDroop");
                 ImGui.SetNextItemWidth(220 * Scale); changed |= ImGui.SliderFloat("Droop limit##balldroopmost", ref config.BallDroopMost, 0f, 120f, "%.0f\u00b0");
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("The furthest they may go off where they'd normally hang.");
+                if(ImGui.IsItemHovered()) PluginTip.Text("The furthest they may go off where they'd normally hang.");
                 changed |= plugin.ResetIcon("BallDroopMost");
                 ImGui.SetNextItemWidth(220 * Scale); changed |= ImGui.SliderFloat("Hang lower when soft##balllower", ref config.BallLower, 0f, 3f, "%.1f cm");
                 changed |= plugin.ResetIcon("BallLower");
             }
-            changed |= ImGui.Checkbox("Draw in after cumming##ballsshrink", ref config.BallsShrink);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Back to normal after 3 minutes.");
+            changed |= UiToggle("Draw in after cumming##ballsshrink", ref config.BallsShrink);
+            if(ImGui.IsItemHovered()) PluginTip.Text("Back to normal after 3 minutes.");
             changed |= plugin.ResetIcon("BallsShrink");
-            ImGui.Spacing();
+            ImGui.TreePop();
+            }
             if(!ImGui.TreeNode(mode == PenisFlaccid ? "Tip opening (flaccid)###penistip" : "Tip opening (erect)###penistip")) return changed;
             plugin.penisSettingsSeenAt = Environment.TickCount64;   // (its marker: only while this is open)
             // (the very end: clicked on your model - where drips come out)
@@ -940,7 +858,7 @@ public sealed partial class Plugin {
                 plugin.penisTipPicking = !plugin.penisTipPicking;
                 plugin.penisTipFor = theirs ? plugin.HoleActor : 0;
             }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip(theirs ? "Click the very end of the actor's penis: its drips come out there (blue dot)." : "Click the very end of your penis on your character: drips come out there (blue dot).");
+            if(ImGui.IsItemHovered()) PluginTip.Show(null, "Select the tip to set the drip origin (blue dot).", (theirs ? "Pick on actor" : "Pick on your character", "LMB"));
             ImGui.SameLine();
             if(mode == PenisFlaccid) { if(tipSet && ImGui.Button("Clear##cleartip")) { config.PenisTipSetF = false; changed = true; } }
             else if(ImGui.Button("Default##cleartip")) { config.PenisTip = Settings.DefaultPenisTip; config.PenisTipSet = true; changed = true; }
@@ -954,8 +872,8 @@ public sealed partial class Plugin {
             if(ImGui.Button("Reset##driptip")) { config.DripTipAlong = 1.5f; config.DripTipUp = -0.8f; config.DripTipSide = -0.2f; changed = true; }
             ImGui.Separator();
             ImGui.TextDisabled("Where the shots come out (pink dot):");
-            changed |= ImGui.Checkbox("Show it##cumtip", ref config.CumShowTip);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("A pink dot where the shots come out - with a line the way they go. Only while this is open.");
+            changed |= UiToggle("Show it##cumtip", ref config.CumShowTip);
+            if(ImGui.IsItemHovered()) PluginTip.Text("A pink dot where the shots come out - with a line the way they go. Only while this is open.");
             changed |= plugin.ResetIcon("CumShowTip");
             if(mode == PenisFlaccid) {
                 ImGui.SetNextItemWidth(220 * Scale); changed |= ImGui.SliderFloat("Along##cumtipf", ref config.CumTipAlongF, -5f, 5f, "%.1f cm");
@@ -1004,28 +922,28 @@ public sealed partial class Plugin {
             ImGui.Indent();
             // (the pussy's: counted as having one whatever's found on the body - and so no penis: "I have a penis" off)
             if(pussyOf != null) {
-                if(ImGui.Checkbox(plugin.EditingAnActor ? "It has a pussy##ihavepussy" : "I have a pussy##ihavepussy", ref pussyOf.IHavePussy)) {
+                if(UiToggle(plugin.EditingAnActor ? "It has a pussy##ihavepussy" : "I have a pussy##ihavepussy", ref pussyOf.IHavePussy)) {
                     if(pussyOf.IHavePussy) pussyOf.IHavePenis = false;
                     changed = true;
                 }
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Always counted as having one (and no penis), even if it isn't found on the body.\nOff: found on the body as usual.");
+                if(ImGui.IsItemHovered()) PluginTip.Text("Always counted as having one (and no penis), even if it isn't found on the body.\nOff: found on the body as usual.");
                 changed |= plugin.ResetIcon("IHavePussy");
             }
-            changed |= ImGui.Checkbox($"Opens##holeopens{which}", ref opens);
+            changed |= UiToggle($"Opens##holeopens{which}", ref opens);
             ImGui.SameLine(130 * Scale);
             ImGui.SetNextItemWidth(160 * Scale);
             var percent = Math.Clamp(strength, 0f, 2f) * 100f;
             if(ImGui.SliderFloat($"##holestrength{which}", ref percent, 0f, 200f, "%.0f%%")) { strength = Math.Clamp(percent / 100f, 0f, 2f); changed = true; }
             changed |= plugin.ResetIcon(which == 1 ? new[] { "ButtholeOpens", "ButtholeStrength" } : new[] { "PussyOpens", "PussyStrength" });
-            changed |= ImGui.Checkbox($"Fits what's in it##holesfit{which}", ref plugin.mainConfig.HolesFit);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Opens as wide as it's thick.");
+            changed |= UiToggle($"Fits what's in it##holesfit{which}", ref plugin.mainConfig.HolesFit);
+            if(ImGui.IsItemHovered()) PluginTip.Text("Opens as wide as it's thick.");
             changed |= plugin.ResetIconMine("HolesFit");
-            changed |= ImGui.Checkbox($"Stays open after##holegapes{which}", ref gapes);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("After a climax inside, or 2+ minutes of use.");
+            changed |= UiToggle($"Stays open after##holegapes{which}", ref gapes);
+            if(ImGui.IsItemHovered()) PluginTip.Text("After a climax inside, or 2+ minutes of use.");
             changed |= plugin.ResetIcon(which == 1 ? "ButtholeGapes" : "PussyGapes");
             if(belly != null) {
-                changed |= ImGui.Checkbox("Belly fills up##bellyfills", ref belly.BellyFills);
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Swells with each climax inside. Push out to empty.");
+                changed |= UiToggle("Belly fills up##bellyfills", ref belly.BellyFills);
+                if(ImGui.IsItemHovered()) PluginTip.Text("Swells with each climax inside. Push out to empty.");
                 changed |= plugin.ResetIcon("BellyFills");
             }
             ImGui.Unindent();
@@ -1065,10 +983,10 @@ public sealed partial class Plugin {
                 var picking = plugin.dpsPicking == i;
                 if(ImGui.Button(picking ? $"Click it on you... (Esc)###dpsset{i}" : $"Click where it is###dpsset{i}", new Vector2(190 * Scale, 0)))
                 { plugin.dpsPicking = picking ? -1 : i; plugin.dpsPickActor = plugin.HoleActor; plugin.dpsPickSettings = config; }
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip(Client.IsGPosing || plugin.EditingAnActor ? $"Then click the {DpsNames[i]} on the actor: its start is put there." : $"Then click your {DpsNames[i]} on your own character: its start is put there.");
+                if(ImGui.IsItemHovered()) PluginTip.Show(null, $"Set the starting position of {DpsNames[i]}.", (Client.IsGPosing || plugin.EditingAnActor ? "Pick on actor" : "Pick on your character", "LMB"));
                 ImGui.SameLine();
                 if(ImGui.Button($"Clear##dpsclear{i}")) { config.DpsHoles![i] = DpsDefault(i); hole = config.DpsHoles[i]; changed = true; }
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Back to how it comes.");
+                if(ImGui.IsItemHovered()) PluginTip.Text("Back to how it comes.");
 
                 // the start: the opening
                 ImGui.TextColored(new Vector4(0.8f, 0.8f, 0.8f, 1f), "Start (the opening)");
@@ -1143,7 +1061,7 @@ public sealed partial class Plugin {
                     ImGui.PopStyleVar(2);
                     ImGui.PopStyleColor(2);
                     if(pressed) plugin.HeartToggle();
-                    if(ImGui.IsItemHovered()) ImGui.SetTooltip(up ? "Put the climax heart away" : "Bring up the climax heart");
+                    if(ImGui.IsItemHovered()) PluginTip.Text(up ? "Put the climax heart away" : "Bring up the climax heart");
                     ImGui.SetCursorPos(back);
                 }
             }
@@ -1155,7 +1073,7 @@ public sealed partial class Plugin {
                 var look = ImGui.Button($"{Dalamud.Interface.FontAwesomeExtensions.ToIconString(Dalamud.Interface.FontAwesomeIcon.Eye)}##eye{label}");
                 ImGui.PopFont();
                 if(!known) ImGui.EndDisabled();
-                if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip("Target them in GPose.");
+                if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) PluginTip.Text("Target them in GPose.");
                 if(look && known) plugin.DpsPoseTarget(picked);
                 ImGui.SameLine();
                 ImGui.SetNextItemWidth(190 * Scale);
@@ -1168,7 +1086,7 @@ public sealed partial class Plugin {
             ImGui.SameLine();
             // (what's posed here - not what you have going with a pair out of GPose: that's kept, and goes on after)
             if(SettingsWindow.DpsPill("dpsposestop", "Stop all", new Vector2(ImGui.CalcTextSize("Stop all").X + 20 * Scale, ImGui.GetFrameHeight()), SettingsWindow.Stop)) { plugin.dpsPose.Clear(); plugin.dpsPropOn = false; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Ends every one going on here.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("Ends every one going on here.");
             Pick("Receiver##dpspose", ref poseReceiver);
             // (what the giver does with the receiver: a DPS - or one of the other things two of them do)
             poseAction = Math.Clamp(poseAction, 0, PoseActions.Length - 1);
@@ -1196,7 +1114,7 @@ public sealed partial class Plugin {
                 }
             }
             if(!ok) ImGui.EndDisabled();
-            if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip("DPS: the giver's goes into the receiver's spot - a hand: the giver's hand on the receiver.\nOther: the giver carries the receiver, holds their hand, has them on a leash or as a balloon.\nEach one going is in the rows at the top - ended there, and for a carry or a hand held, which way.");
+            if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) PluginTip.Text("DPS: the giver's goes into the receiver's spot - a hand: the giver's hand on the receiver.\nOther: the giver carries the receiver, holds their hand, has them on a leash or as a balloon.\nEach one going is in the rows at the top - ended there, and for a carry or a hand held, which way.");
             ImGui.SameLine();
             if(ImGui.Button("Clear all##dpspose")) plugin.dpsPose.Clear();
             // (added with it on: the giver's put there - turned as the receiver faces, its shaft's bone on the spot's)
@@ -1208,9 +1126,9 @@ public sealed partial class Plugin {
                 var wide = ImGui.CalcTextSize("Auto align").X + 8 * Scale + 36 * Scale;
                 if(SettingsWindow.DpsSwitch("dpsposeautoalign", "Auto align", ref auto, new Vector2(at.X + 6 * Scale + wide, at.Y + (ImGui.GetFrameHeight() - 18 * Scale) / 2))) { plugin.mainConfig.AutoAlign = auto; plugin.Save(); }
             }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("A pussy or a butthole added: the giver is moved and turned onto it.\nThe align nudge moves it from there.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("A pussy or a butthole added: the giver is moved and turned onto it.\nThe align nudge moves it from there.");
             // (every DPS posed here at this speed - under Add, over the list)
-            plugin.settingsWindow.DpsSpeedSlider(ImGui.GetContentRegionAvail().X, "How fast every DPS posed here goes (right-click: 100%)");
+            plugin.settingsWindow.DpsSpeedSlider(ImGui.GetContentRegionAvail().X, "How fast every DPS posed here goes");
             // (each one going: in the rows at the top of the window - ended there)
         }
 
@@ -1235,7 +1153,7 @@ public sealed partial class Plugin {
                 }
                 ImGui.EndCombo();
             }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("The hands: held up in front of you, your own hands stroking it - their speed and length\nin the Left hand / Right hand settings. Only on your screen.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("The hands: held up in front of you, your own hands stroking it - their speed and length\nin the Left hand / Right hand settings. Only on your screen.");
             if(!plugin.dpsPropOn) return changed;
             var inHands = plugin.dpsPropHole is >= 3 and <= 5;
             ImGui.SetNextItemWidth(220 * Scale);
@@ -1271,22 +1189,6 @@ public sealed partial class Plugin {
         // ---------------------------------------------------------------- Sound
 
         // ---- walking: how you follow a pair
-        private static bool Walking(Settings config) {
-            var changed = ImGui.Checkbox("Delayed random following", ref config.DelayedFollowing);
-            var hovered = ImGui.IsItemHovered();
-            ImGui.SameLine();
-            ImGui.TextColored(new System.Numerics.Vector4(1f, 0.25f, 0.25f, 1f), "(Experimental)");
-            hovered |= ImGui.IsItemHovered();
-            if(hovered) ImGui.SetTooltip("Following a pair by the hand, you set off, turn and stop a beat after they do\n(as late as set below, a little more or less each time) - same path, same place beside them.\nOnly how your own character follows - a pair needn't have it on.");
-            ImGui.BeginDisabled(!config.DelayedFollowing);
-            ImGui.SetNextItemWidth(220 * Scale);
-            var late = Math.Clamp(config.DelayedFollowSeconds, 0.05f, 1f);
-            if(ImGui.SliderFloat("How late##walk", ref late, 0.05f, 1f, "%.2f s")) { config.DelayedFollowSeconds = Math.Clamp(late, 0.05f, 1f); changed = true; }
-            if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip("About how far behind them you move - it varies a little around this by itself.\nCtrl + click to type a number.");
-            ImGui.EndDisabled();
-            ImGui.TextDisabled("To try out: by the hand only, not on a leash.");
-            return changed;
-        }
 
         /// <summary>The DPS's sounds - each on or off, loud, heard how far; impacts, moans, mouth sounds as dropdowns; room
         /// echo. (The DPS settings' Sounds, and the Sound tab's DPS part.)</summary>
@@ -1304,21 +1206,21 @@ public sealed partial class Plugin {
             // (the impacts, moans and mouth sounds: each its own dropdown in here)
             if(LitTreeNode("Plap impact sounds##sndimpacts", takingLow || givingLow)) {
             const string offReceiver = "Impacts sound off the one being entered - their sound, as loud as they set it.\nThe mouth has none.";
-            changed |= ImGui.Checkbox("##plapon", ref config.PlapOn);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip(offReceiver);
+            changed |= UiToggle("##plapon", ref config.PlapOn);
+            if(ImGui.IsItemHovered()) PluginTip.Text(offReceiver);
             ImGui.SameLine();
             if(!config.PlapOn) ImGui.BeginDisabled();
             ImGui.SetNextItemWidth(160 * Scale);
             var plap = Math.Clamp(config.PlapSound, 0, PlapNames.Length - 1);
             if(ImGui.Combo("Impact sound##plap", ref plap, PlapNames, PlapNames.Length)) { config.PlapSound = plap; changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip(offReceiver);
+            if(ImGui.IsItemHovered()) PluginTip.Text(offReceiver);
             changed |= plugin.ResetIcon("PlapOn", "PlapSound");
             // (how loud: 100% is already twice the clips as they come - they're quiet - and it goes to twice that)
             ImGui.SameLine();
             ImGui.SetNextItemWidth(110 * Scale);
             var boost = Math.Clamp(config.PlapBoost, 0f, 2f) * 100f;
             if(ImGui.SliderFloat("##plapboost", ref boost, 0f, 200f, "%.0f%%")) { config.PlapBoost = Math.Clamp(boost / 100f, 0f, 2f); changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip(offReceiver);
+            if(ImGui.IsItemHovered()) PluginTip.Text(offReceiver);
             changed |= plugin.ResetIcon("PlapBoost");
             if(!config.PlapOn) ImGui.EndDisabled();
                 changed |= plugin.SoundFarSlider("Heard within##plapfar", ref plugin.mainConfig.PlapFar, 16f, Scale, reset: "PlapFar");
@@ -1331,7 +1233,7 @@ public sealed partial class Plugin {
             }
             if(LitTreeNode("Blowjob sucks and gags##sndmouth", mouthNow)) {
             // (its sounds: sucking, and gagging past where the throat starts - each on or off, which, how loud)
-            changed |= ImGui.Checkbox("Sucks##bjsucks", ref config.BjSucks);
+            changed |= UiToggle("Sucks##bjsucks", ref config.BjSucks);
             ImGui.SameLine(130 * Scale);
             ImGui.SetNextItemWidth(160 * Scale);
             var suckPick = Math.Clamp(config.BjSuckSound, 0, BjSuckNames.Length - 1);
@@ -1341,9 +1243,9 @@ public sealed partial class Plugin {
             ImGui.SetNextItemWidth(90 * Scale);
             var suckPercent = Math.Clamp(config.BjVolume, 0f, 2f) * 100f;
             if(ImGui.SliderFloat("##bjvolume", ref suckPercent, 0f, 200f, "%.0f%%")) { config.BjVolume = Math.Clamp(suckPercent / 100f, 0f, 2f); changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("How loud it is. Higher = louder, Lower = quieter.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("How loud it is. Higher = louder, Lower = quieter.");
             changed |= plugin.ResetIcon("BjVolume");
-            changed |= ImGui.Checkbox("Gags##bjgags", ref config.BjGags);
+            changed |= UiToggle("Gags##bjgags", ref config.BjGags);
             ImGui.SameLine(130 * Scale);
             ImGui.SetNextItemWidth(160 * Scale);
             var gagPick = Math.Clamp(config.BjGagSound, 0, BjGagNames.Length - 1);
@@ -1353,13 +1255,13 @@ public sealed partial class Plugin {
             ImGui.SetNextItemWidth(90 * Scale);
             var gagPercent = Math.Clamp(config.BjGagVolume, 0f, 2f) * 100f;
             if(ImGui.SliderFloat("##bjgagvolume", ref gagPercent, 0f, 200f, "%.0f%%")) { config.BjGagVolume = Math.Clamp(gagPercent / 100f, 0f, 2f); changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("How loud it is. Higher = louder, Lower = quieter.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("How loud it is. Higher = louder, Lower = quieter.");
             changed |= plugin.ResetIcon("BjGagVolume");
                 changed |= plugin.SoundFarSlider("Heard within (and licks)##mouthfar", ref plugin.mainConfig.MouthFar, 10f, Scale, reset: "MouthFar");
                 ImGui.TreePop();
             }
-            changed |= ImGui.Checkbox("Room echo##roomecho", ref config.RoomEcho);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Your impact sounds (as the one being entered) with a space around them - a little echo, and duller further off.\nEveryone hears them so.");
+            changed |= UiToggle("Room echo##roomecho", ref config.RoomEcho);
+            if(ImGui.IsItemHovered()) PluginTip.Text("Your impact sounds (as the one being entered) with a space around them - a little echo, and duller further off.\nEveryone hears them so.");
             changed |= plugin.ResetIcon("RoomEcho");
             return changed;
         }
@@ -1367,26 +1269,36 @@ public sealed partial class Plugin {
         internal static bool Sound(Settings config) {
             var changed = false;
             ImGui.Spacing();
-            changed |= ImGui.Checkbox("Leash/Chain sounds##snd", ref config.SoundLeash);
-            changed |= ImGui.Checkbox("Slap sounds##snd", ref config.SoundSlaps);
-            changed |= ImGui.Checkbox("Kiss sounds##snd", ref config.SoundKiss);
-            changed |= ImGui.Checkbox("DPS (18+) sounds##snd", ref config.SoundDps);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Moans, impacts, sucks and gags.");
+            changed |= UiToggle("Leash/Chain sounds##snd", ref config.SoundLeash);
+            ImGui.Indent();
+            ImGui.BeginDisabled(!config.SoundLeash);
+            changed |= UiToggle("Chain clinking while it moves##snd", ref config.SoundChainMoving);
+            if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) PluginTip.Text("The soft clink of a chain leash while it swings - walking, dancing.\nOff: only its clicks, pops and rattles, and the yank when it goes tight.");
+            ImGui.SetNextItemWidth(220 * Scale);
+            var leashPercent = (int)MathF.Round(config.SoundLeashVolume * 100);
+            if(ImGui.SliderInt("Leash volume##snd", ref leashPercent, 0, 200, "%d%%")) { config.SoundLeashVolume = leashPercent / 100f; changed = true; }
+            if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) PluginTip.Text("How loud the leash's sounds are - on top of the Volume below.");
+            ImGui.EndDisabled();
+            ImGui.Unindent();
+            changed |= UiToggle("Slap sounds##snd", ref config.SoundSlaps);
+            changed |= UiToggle("Kiss sounds##snd", ref config.SoundKiss);
+            changed |= UiToggle("DPS (18+) sounds##snd", ref config.SoundDps);
+            if(ImGui.IsItemHovered()) PluginTip.Text("Moans, impacts, sucks and gags.");
             ImGui.Indent();
             ImGui.BeginDisabled(!config.SoundDps);
-            changed |= ImGui.Checkbox("Other people's DPS sounds##snd", ref config.SoundDpsOthers);
-            if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip("The DPS sounds of other pairs' DPS near you - ones you're not part of.\nOff: only the scene you're in is heard - you, the ones in a DPS with you, and the ones in a DPS with them.");
+            changed |= UiToggle("Other people's DPS sounds##snd", ref config.SoundDpsOthers);
+            if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) PluginTip.Text("The DPS sounds of other pairs' DPS near you - ones you're not part of.\nOff: only the scene you're in is heard - you, the ones in a DPS with you, and the ones in a DPS with them.");
             ImGui.EndDisabled();
             ImGui.Unindent();
             ImGui.Spacing();
             ImGui.SetNextItemWidth(220 * Scale);
             var percent = (int)MathF.Round(config.SoundVolume * 100);
             if(ImGui.SliderInt("Volume##snd", ref percent, 0, 200, "%d%%")) { config.SoundVolume = percent / 100f; changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("On top of the game's own sound effects volume.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("On top of the game's own sound effects volume.");
             ImGui.SetNextItemWidth(220 * Scale);
             var meters = (int)MathF.Round(config.SoundDistance);
             if(ImGui.SliderInt("Distance (Away from camera)##snd", ref meters, 5, 35, "%d m")) { config.SoundDistance = meters; changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("How far from your camera sounds can still be heard - they fade with distance and are silent beyond this.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("How far from your camera sounds can still be heard - they fade with distance and are silent beyond this.");
             ImGui.TextDisabled("Tabbed out: muted when the game mutes its own sound (System Configuration, Sound).");
             return changed;
         }
@@ -1398,9 +1310,6 @@ public sealed partial class Plugin {
         private bool Undress(Settings config) {
             var changed = false;
             plugin.LoadWearables();
-            ImGui.Spacing();
-            changed |= ImGui.Checkbox("Allow partial undressing", ref config.PartialUndress);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Only the piece under the hand comes off, when your mod has an option for it.");
             ImGui.Spacing();
             // the two layers: a button each (top left) - the one shown, highlighted
             foreach(var (label, underwear) in new[] { ("Naked Layer", false), ("Underwear Layer", true) }) {
@@ -1418,7 +1327,7 @@ public sealed partial class Plugin {
             var wearAs = underwearShown ? config.UnderwearAs : config.UndressAs;
             var wearWith = underwearShown ? config.UnderwearWith : config.UndressWith;
             if(underwearShown) {
-                changed |= ImGui.Checkbox("Enable underwear layer", ref config.UnderwearOn);
+                changed |= UiToggle("Enable underwear layer", ref config.UnderwearOn);
                 ImGui.TextDisabled("On: a piece comes off to this first - taken off again, to the naked layer.");
                 ImGui.Spacing();
                 if(!config.UnderwearOn) ImGui.BeginDisabled();
@@ -1464,16 +1373,16 @@ public sealed partial class Plugin {
                             if(ImGui.Selectable($"Off with {pieceName}", goesWith == pieceSlot)) { SetGoesWith(wearWith, slot, pieceSlot); changed = true; }
                         ImGui.EndCombo();
                     }
-                    if(ImGui.IsItemHovered()) ImGui.SetTooltip("Which area's undressing changes this slot.");
+                    if(ImGui.IsItemHovered()) PluginTip.Text("Which area's undressing changes this slot.");
                 }
             }
             if(underwearShown && !config.UnderwearOn) ImGui.EndDisabled();
             ImGui.Spacing();
             if(ImGui.Button("Get dressed again")) plugin.RedressCommand();
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Same as /slappy redress: what you wore before the first piece came off, back on.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("Same as /slappy redress: what you wore before the first piece came off, back on.");
             ImGui.SameLine();
             if(ImGui.Button("Redress target")) plugin.RedressTargetCommand();
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Same as /slappy dress target: your target (a pair) is asked to put back on what they wore before it came off.\nIt's their game that does it - they're asked first, unless they've ticked Undress for you.");
+            if(ImGui.IsItemHovered()) PluginTip.Text("Same as /slappy dress target: your target (a pair) is asked to put back on what they wore before it came off.\nIt's their game that does it - they're asked first, unless they've ticked Undress for you.");
             return changed;
         }
 
@@ -1488,10 +1397,10 @@ public sealed partial class Plugin {
             if(ImGui.ColorButton(id, colour, ImGuiColorEditFlags.NoTooltip, new Vector2(size, size))) { dyeFind = string.Empty; ImGui.OpenPopup(id + "pick"); }
             if(disabled) ImGui.EndDisabled();
             else {
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip(shown);
+                if(ImGui.IsItemHovered()) PluginTip.Text(shown);
                 if(current != 0 && ImGui.IsItemClicked(ImGuiMouseButton.Right)) { picked = 0; done = true; }
             }
-            if(ImGui.BeginPopup(id + "pick")) {
+            if(PluginTip.BeginPopup(id + "pick")) {
                 if(ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
                 ImGui.SetNextItemWidth(220 * Scale);
                 ImGui.InputTextWithHint("##finddye", "Search...", ref dyeFind, 32);
@@ -1508,7 +1417,7 @@ public sealed partial class Plugin {
                     }
                 }
                 ImGui.EndChild();
-                ImGui.EndPopup();
+                PluginTip.EndPopup();
             }
             return done;
         }
