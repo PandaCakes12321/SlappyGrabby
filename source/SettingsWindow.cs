@@ -59,17 +59,20 @@ public sealed partial class Plugin {
 
         // Use the previous frame's measured bounds when dragging a window edge.
         public override void PreDraw() {
+            styledPushed = 0;   // (fork: the simple layout pushes nothing - PostDraw pops only what was pushed)
             if(!plugin.config.ClassicMainWindow) { SimplePreDraw(); return; }
             Flags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;   // (as it's made - the simple layout changes them)
             SizeConstraints = null;
             // (the Dalamud theme's own window and title bar, as the other windows)
             ImGui.PushStyleColor(ImGuiCol.ResizeGrip, Vector4.Zero);
+            styledPushed = 1;
             if(sizeMost.X > 0f) ImGui.SetNextWindowSizeConstraints(sizeLeast, sizeMost);
             foldHoveredBefore = foldHovered;
             foldHovered = null;
         }
 
-        public override void PostDraw() => ImGui.PopStyleColor();
+        private int styledPushed;
+        public override void PostDraw() { if(styledPushed > 0) ImGui.PopStyleColor(styledPushed); styledPushed = 0; }
 
         // (a click on a card's bare part - its title, the space past its buttons - folds or unfolds it; dragged from there,
         // the window just moves)
