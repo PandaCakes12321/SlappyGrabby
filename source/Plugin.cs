@@ -492,6 +492,8 @@ public sealed class Settings : IPluginConfiguration {
     public float HandSmooth = 0.5f;             // (fork) Smooth hands: how much the hand's turn is eased between frames (0 off .. 1 very smooth)
     public float GrabReachTime = 0.25f;         // (fork) seconds a hand takes to reach in and take hold (was fixed at 0.25)
     public float GrabReleaseTime = 0.6f;        // (fork) seconds a hand takes to let go and go back to the animation (was fixed at 0.6)
+    public bool StagedReach;                    // (fork) Staged reach: a grab's reach in stages - collarbone, upper arm, forearm, hand - the elbow lifted on the way
+    public float StagedLift = 20f;              // (fork) ...how far the elbow lifts halfway through the reach (degrees)
     public bool ArmFollowThrough;               // (fork) arm motion: off = instant (the solve as it is), on = follow-through (shoulder leads, hand trails)
     public float ArmFollowSpeed = 10f;          // (fork) ...how fast the shoulder follows, per second (the elbow 75% of it, the hand 55%)
     public float ArmStretch;                    // (fork) Arm stretch: how much longer an arm may get to reach a spot past it (0 never .. 5 = 500%, six times its length - for fun)
