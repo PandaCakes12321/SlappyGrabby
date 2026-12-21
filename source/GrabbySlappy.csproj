@@ -67,4 +67,9 @@
 		<EmbeddedResource Include="LeashFiles\*" LogicalName="GrabbySlappy.Leash.%(Filename)%(Extension)"/>
 		<EmbeddedResource Include="HeartUi\*.png" LogicalName="GrabbySlappy.Ui.%(Filename).png"/>
 	</ItemGroup>
+	<!-- (fork) the sounds, leash/liquid models and heart images are kept out of git (extracted from the released
+	     zip with ExtractResources): a checkout without them built a plugin with no sounds or models. Never again -->
+	<Target Name="ForkResourcesThere" BeforeTargets="BeforeBuild">
+		<Error Condition="!Exists('LeashFiles\m8146b0001.mdl') Or !Exists('LeashFiles\m8146b0001_drool2.mdl') Or !Exists('HeartUi') Or !Exists('Sounds')" Text="Sounds / LeashFiles / HeartUi missing - copy them in (ExtractResources) before building." />
+	</Target>
 </Project>
