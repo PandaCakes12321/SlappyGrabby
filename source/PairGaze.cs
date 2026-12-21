@@ -72,7 +72,8 @@ public sealed partial class Plugin {
             if(shown.Eyes <= 0) continue;
             // where their eyes go: the one they watch (their head) - or a spot ahead, with small idle jumps
             var pose = Pose(who, out _);
-            if(pose == null || !Read(pose, BoneIndex(shown.Body, pose, "j_kao"), out var headModel, out _)) continue;
+            var headIndex = pose == null ? -1 : BoneIndex(shown.Body, pose, "j_kao");
+            if(pose == null || !Read(pose, headIndex, out var headModel, out var skull)) continue;
             Vector3 at;
             if(on && gaze.Target != 0 && HeadOfEntity(gaze.Target, who) is { } watched) {
                 at = Vector3.Transform(watched - rootAt, Quaternion.Inverse(rootTurn)) / rootScale;
@@ -82,7 +83,7 @@ public sealed partial class Plugin {
                 var dir = new Vector3(MathF.Sin(angles.X) * MathF.Cos(angles.Y), MathF.Sin(angles.Y), MathF.Cos(angles.X) * MathF.Cos(angles.Y));
                 at = headModel + dir * 3f;
             }
-            LookEyesAtMost(who, at, shown.Eyes, 28f);
+            LookEyesAtMost(who, at, shown.Eyes, 28f, skull, RestTurn(pose, headIndex));
         }
         if(done != null) foreach(var who in done) pairGazes.Remove(who);
     }

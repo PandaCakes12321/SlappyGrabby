@@ -53,7 +53,7 @@ public sealed partial class Plugin {
             var mine = picker == null && SelfActor()?.Address == who;
             void Say(string why) { if(mine) { droolStatus = why; droolStatusFrame = renderFrame; } }
             if(!config.Enabled || !face.DroolWanted || !face.FacePosed || face.Mouth || face.KissHide > .01f ||
-               !ObjectAlive(who) || DrawnLalafell(who)) {
+               !ObjectAlive(who) || (DrawnLalafell(who) && !face.Idle)) {
                 Say(!face.DroolWanted ? "off" : !face.FacePosed ? "waiting for the face to be posed" : face.Mouth ? "the mouth is busy (DPS)" : face.KissHide > .01f ? "kissing" : "not drawn");
                 face.Drool = null; return;
             }
