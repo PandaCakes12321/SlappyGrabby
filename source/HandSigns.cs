@@ -185,7 +185,7 @@ public sealed partial class Plugin {
             starts[index] = start;
         }
         if(done) {
-            if(!onPhone) foreach(var index in starts.Keys) if(!HandsPosed(actor, index)) body.Last.Remove(index);
+            if(!onPhone) foreach(var index in starts.Keys) if(!HandsPosed(actor, index) && !Lowered(actor, index)) body.Last.Remove(index);
             return;
         }
         // (the arm and hand from the skeleton's own rest, off the shoulder as animated - not the animation's twists)
@@ -468,7 +468,7 @@ public sealed partial class Plugin {
             vertical = Vector3.Transform(config.PhoneFlipCamera ? myPhoneUp : Vector3.UnitY, inv);
             fov = phoneFovNow;
         }
-        var aspect = config.PhonePortrait ? 9f / 16 : 16f / 9;
+        var aspect = PhoneShotAspect;
         return CameraSignGoal(face, lens, way, vertical, side, hand, fov, place, MathF.Min(aspect, phoneAspect));
     }
 
