@@ -214,7 +214,6 @@ public sealed partial class Plugin {
             ImGui.SetNextWindowPos(new Vector2(right ? windowAt.X + windowSize.X + tab : windowAt.X - tab - wide, top), ImGuiCond.Always);
             ImGui.SetNextWindowSize(new Vector2(wide, 0f), ImGuiCond.Always);
             if(ImGui.Begin("##dpsgposedrawer", flags)) {
-                ImGui.TextColored(new Vector4(1f, 0.6f, 0.85f, 1f), "GPose");
                 // (as the DPS window itself: rounded, the tiles' colours)
                 SettingsWindow.DpsComboStyle(true);
                 try { if(gposeWindow is GposeWindow settings) settings.GrabKiss(); } finally { SettingsWindow.DpsComboStyle(false); }
@@ -240,7 +239,7 @@ public sealed partial class Plugin {
             var hovered = ImGui.IsItemHovered();
             draw.AddRectFilled(at, at + size, ImGui.GetColorU32(hovered ? ImGuiCol.ButtonHovered : ImGuiCol.Button), style.WindowRounding, right ? ImDrawFlags.RoundCornersRight : ImDrawFlags.RoundCornersLeft);
             SettingsWindow.IconText(draw, at + size / 2, Dalamud.Interface.FontAwesomeIcon.Cog, style.Colors[(int)ImGuiCol.Text], 0.75f);
-            if(hovered) PluginTip.Text(gposeDrawerOpen ? "Put the GPose settings away" : "GPose settings: hand lock, crouch to reach, letting go, exporting a pose");
+            if(hovered) PluginTip.Text(gposeDrawerOpen ? "Hide the GPose panel" : "GPose: who you pose, what they hold, saving the pose");
         }
         ImGui.End();
     }
@@ -383,75 +382,100 @@ public sealed partial class Plugin {
 
         private void DrawBody() {
             if(!Client.IsGPosing) { ImGui.TextDisabled("Only in GPose."); return; }
-            // which actor: picked here, they're your GPose target (who grabs and kisses)
-            var current = Targets.GPoseTarget is ICharacter t && t.ObjectIndex >= 200 ? t : null;
-            ImGui.SetNextItemWidth(240 * UiScale);
-            if(ImGui.BeginCombo("Actor##gposeactor", current != null ? plugin.GposeActorName(current.Address) : "-")) {
-                foreach(var obj in Objects) {
-                    if(obj.ObjectIndex < 200 || obj is not ICharacter || plugin.IsStandIn(obj.Address)) continue;   // (our own stand-ins - fluid, leashes: not actors)
-                    var label = $"{plugin.GposeActorName(obj.Address)}##gposeactor{obj.ObjectIndex}";
-                    if(ImGui.Selectable(label, current != null && current.Address == obj.Address)) {
-                        try { Targets.GPoseTarget = obj; } catch(Exception) { }
-                    }
+            GrabKiss();
+        }
+
+        private static void Heading(string text) {
+            ImGui.Spacing();
+            ImGui.Separator();
+            ImGui.TextColored(new Vector4(1f, 0.6f, 0.85f, 1f), text);
+        }
+
+        /// <summary>A row: what it is, what it's doing, and a button at the right to let it go. True: clicked.</summary>
+        private static bool HeldRow(string what, string? doing, string id) {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted(what);
+            ImGui.SameLine(ImGui.GetFontSize() * 5.5f);
+            var button = ImGui.CalcTextSize("Let go").X + ImGui.GetStyle().FramePadding.X * 2;
+            var room = ImGui.GetContentRegionAvail().X - button - ImGui.GetStyle().ItemSpacing.X;
+            ImGui.TextDisabled(Clip(doing ?? "free", MathF.Max(room, 1f)));
+            ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - button);
+            ImGui.BeginDisabled(doing == null);
+            var hit = ImGui.Button($"Let go##{id}");
+            ImGui.EndDisabled();
+            return hit;
+        }
+
+        // (fork: in the order it's used - who you pose, what they hold, how, and the pose saved)
+        internal void GrabKiss() {
+            var me = SelfActor();
+
+            // ---- who
+            ImGui.TextUnformatted("Posing as");
+            ImGui.SetNextItemWidth(-1);
+            if(ImGui.BeginCombo("##gposeactor", me != null ? plugin.GposeActorName(me.Address) : "Pick someone...")) {
+                foreach(var (address, name) in plugin.DpsPoseActors()) {
+                    if(!ImGui.Selectable($"{name}##gposeactor{address}", me != null && me.Address == address)) continue;
+                    try { foreach(var obj in Objects) if(obj.Address == address) { Targets.GPoseTarget = obj; break; } } catch(Exception) { }
                 }
                 ImGui.EndCombo();
             }
-            // (the DPS: its own window - the same one as out of GPose, with the actors' panel beside it)
-            ImGui.SameLine();
-            if(ImGui.Button("DPS window##gposedps")) plugin.dpsWindow.IsOpen = !plugin.dpsWindow.IsOpen;
-            if(ImGui.IsItemHovered()) PluginTip.Text("DPS settings, each actor's own - and, in its pink panel, who gives and receives here.");
-            if(!ImGui.BeginTabBar("##gposetabs")) return;
-            if(ImGui.BeginTabItem("Grab & Kiss")) { GrabKiss(); ImGui.EndTabItem(); }
-            ImGui.EndTabBar();
-        }
+            if(ImGui.IsItemHovered()) PluginTip.Text("Whose hands and lips the mouse moves. The same as targeting them in GPose.");
 
-        internal void GrabKiss() {
-            var me = SelfActor();
+            // ---- what they hold
+            Heading("Holding");
+            var hands = plugin.hands;
+            string? Held(int side) => hands[side] is { Releasing: false } h ? h.Actor != 0 && plugin.ObjectAlive(h.Actor) ? plugin.GposeActorName(h.Actor) : "something" : null;
+            if(HeldRow("Left hand", Held(0), "gposeletl") && hands[0] is { } left) left.Releasing = true;
+            if(HeldRow("Right hand", Held(1), "gposeletr") && hands[1] is { } right) right.Releasing = true;
+            var kissing = plugin.kissMine;
+            if(HeldRow("Kiss", kissing is not { } kiss ? null : kiss.Actor != 0 && plugin.ObjectAlive(kiss.Actor) ? plugin.GposeActorName(kiss.Actor) : "someone", "gposeletk")) { plugin.kissMine = null; plugin.kissLocked = false; }
+            ImGui.BeginDisabled(Held(0) == null && Held(1) == null && plugin.kissMine == null);
+            if(ImGui.Button("Let go of everything##gposeleta", new Vector2(-1, 0))) {
+                foreach(var h in hands) if(h != null) h.Releasing = true;
+                plugin.kissMine = null; plugin.kissLocked = false;
+            }
+            ImGui.EndDisabled();
+
+            // ---- how
+            Heading("Options");
             var locked = plugin.handLock;
             if(UiToggle("Hand lock##gposelock", ref locked)) {
                 if(locked) plugin.handLock = true; else plugin.UnlockGrabs();
             }
+            if(ImGui.IsItemHovered()) PluginTip.Text("Grabs stay on when you let go of the mouse. Turning it off lets go of them.");
             if(plugin.config.HandLockKey != 0) { ImGui.SameLine(); ImGui.TextDisabled($"({ComboLabel(plugin.config.HandLockKey)})"); }
-            // (GPose only: the legs take them down to a grab or a kiss - off, anyone down gets back up)
             UiToggle("Crouch to reach##gposecrouch", ref plugin.gposeCrouch);
-            // letting go: each hand, the kiss, or all of it
-            var hands = plugin.hands;
-            if(ImGui.Button("Let go: left hand##gposeletl") && hands[0] != null) hands[0]!.Releasing = true;
+            if(ImGui.IsItemHovered()) PluginTip.Text("The legs bend to get down to a low grab or kiss. Off: anyone down gets back up.");
+
+            // ---- the pose, saved
+            Heading("Save pose");
+            var half = (ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ItemSpacing.X) / 2;
+            ImGui.BeginDisabled(me == null);
+            if(ImGui.Button("Export pose##gposeexportme", new Vector2(half, 0)) && me != null) plugin.exportAsked.Add(me.Address);
+            ImGui.EndDisabled();
+            if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) PluginTip.Text("Saves the pose as you see it to a .pose file, to load in Brio or Anamnesis.");
             ImGui.SameLine();
-            if(ImGui.Button("Right hand##gposeletr") && hands[1] != null) hands[1]!.Releasing = true;
-            ImGui.SameLine();
-            if(ImGui.Button("Kiss##gposeletk")) { plugin.kissMine = null; plugin.kissLocked = false; }
-            ImGui.SameLine();
-            if(ImGui.Button("All##gposeleta")) {
-                foreach(var h in hands) if(h != null) h.Releasing = true;
-                plugin.kissMine = null; plugin.kissLocked = false;
-            }
-            ImGui.Separator();
-            ImGui.TextUnformatted(me != null ? $"Grabbing and kissing as: {plugin.NameOf(me.Address)}" : "Target someone in GPose.");
-            if(me != null) {
-                if(ImGui.Button("Export pose##gposeexportme")) plugin.exportAsked.Add(me.Address);
-            }
-            // everyone else with grabs kept
-            var others = plugin.gposeHands.Keys.Where(a => me == null || a != me.Address).ToList();
-            if(others.Count > 0) {
-                ImGui.Separator();
-                foreach(var who in others) {
-                    if(!plugin.ObjectAlive(who)) continue;
-                    ImGui.TextUnformatted(plugin.NameOf(who));
-                    ImGui.SameLine();
-                    if(ImGui.SmallButton($"Export pose##gposeexport{who}")) plugin.exportAsked.Add(who);
-                    ImGui.SameLine();
-                    if(ImGui.SmallButton($"Let go##gposeletgo{who}") && plugin.gposeHands.TryGetValue(who, out var set))
-                        foreach(var h in set) if(h != null) h.Releasing = true;
-                }
-            }
-            ImGui.Separator();
-            if(plugin.exportSaid.Length > 0) ImGui.TextDisabled(plugin.exportSaid);
-            if(ImGui.SmallButton("Open the poses folder##gposefolder")) {
+            if(ImGui.Button("Open folder##gposefolder", new Vector2(half, 0))) {
                 try {
                     System.IO.Directory.CreateDirectory(plugin.PosesFolder);
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = plugin.PosesFolder, UseShellExecute = true });
                 } catch(Exception) { }
+            }
+            if(plugin.exportSaid.Length > 0) ImGui.TextDisabled(Clip(plugin.exportSaid, ImGui.GetContentRegionAvail().X));
+
+            // ---- everyone else with grabs kept
+            var others = plugin.gposeHands.Keys.Where(a => (me == null || a != me.Address) && plugin.ObjectAlive(a)).ToList();
+            if(others.Count == 0) return;
+            Heading("Others still holding on");
+            foreach(var who in others) {
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextUnformatted(Clip(plugin.GposeActorName(who), ImGui.GetContentRegionAvail().X * 0.45f));
+                ImGui.SameLine(ImGui.GetContentRegionAvail().X * 0.5f);
+                if(ImGui.Button($"Let go##gposeletgo{who}") && plugin.gposeHands.TryGetValue(who, out var set))
+                    foreach(var h in set) if(h != null) h.Releasing = true;
+                ImGui.SameLine();
+                if(ImGui.Button($"Export pose##gposeexport{who}")) plugin.exportAsked.Add(who);
             }
         }
     }

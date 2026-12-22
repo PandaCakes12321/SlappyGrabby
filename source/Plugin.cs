@@ -1325,7 +1325,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         Step(() => devWindows.RemoveAllWindows());
     }
 
-    private void OpenSettings() => settingsWindow.IsOpen = true;
+    private void OpenSettings() => settingsWindow.Toggle();   // (fork: the plugin list's button - clicked again, closed)
     internal void Save() {
         // (in GPose: your DPS settings as they were before it saved - what's changed there is GPose's only)
         if(gposeMineBefore != null) {
