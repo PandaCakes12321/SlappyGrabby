@@ -149,6 +149,8 @@ public sealed partial class Plugin {
         public bool Pat;                    // a hand DPS on a flaccid penis (PenisPat.cs): an open palm patting it from above, not stroking
         public float GripTilt = float.NaN;
         public float StrokeSpeed, StrokeAmount;   // (a stroking hand: strokes a minute, how much of the shaft - its owner's)
+        public float StrokeLow = -1f, StrokeHigh = 1f;   // (fork: ...from where to where along it - below 0: by the amount; StrokeRange.cs)
+        public float StrokeSpan;                  // (...and how long its strokes come out, along the shaft)
         public double StrokePhase;                // (...how far into its stroke: a pair's is run here, frame by frame)
         public double StrokePhaseFix;             // (...and what's left to make up to theirs - taken in gently)
         public bool StrokeRunHere;                // (a pair's stroke run on this screen, not glided after their spot)  // (a pair's stroking hand: their own grip slant - the same on every screen; NaN: yours)               // a hand DPS's (HandDps.cs): the shaft isn't stilled by it - it moves as animated and is tugged by the strokes

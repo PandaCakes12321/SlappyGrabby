@@ -26,6 +26,7 @@ public sealed partial class Plugin {
         public bool Stroking;
         public float Tilt = float.NaN;
         public float Speed = float.NaN, Amount, Phase;
+        public float Low = -1f, High = 1f;   // (fork: the part of the shaft stroked - "sr"; without it, by the amount)
         public Vector2 Nudge;
         public int PatMode;         // (stroking: 0 by itself, 1 always stroked, 2 always tapped - "pk")
         public Vector3 PatTurn;     // (tapping a flaccid penis: the hand turned round them / tilted / rolled, degrees - "pt")
@@ -286,6 +287,11 @@ public sealed partial class Plugin {
                     // (the stroke itself - its speed, its length, where in it the hand is: each screen runs it from these)
                     text.Append(",\"sp\":").Append(F(MathF.Round(hold.StrokeSpeed))).Append(",\"sa\":").Append(F(MathF.Round(hold.StrokeAmount * 100) / 100))
                         .Append(",\"ph\":").Append(F(MathF.Round((float)(hold.StrokePhase - Math.Floor(hold.StrokePhase / (Math.PI * 2)) * Math.PI * 2) * 20) / 20));
+                    // (fork: from where to where along it - older versions go by "sa", up to the tip)
+                    if(!hold.Finger && !hold.Pat && StrokeRange.IsSet(hold.StrokeLow)) {
+                        var (low, high) = StrokeRange.Tidy(hold.StrokeLow, hold.StrokeHigh);
+                        text.Append(",\"sr\":[").Append(F(MathF.Round(low * 100) / 100)).Append(',').Append(F(MathF.Round(high * 100) / 100)).Append(']');
+                    }
                     if(hold.Finger) text.Append(",\"fg\":1");
                     if(hold.Finger && hold.FingerWhich == 1) text.Append(",\"fa\":1");   // (the butthole - older versions: her pussy)   // (fingering her, not stroking: her pussy's spot)
                 }
@@ -443,6 +449,9 @@ public sealed partial class Plugin {
                 w.Speed = Math.Clamp(strokeSpeed, 10f, 240f);
                 w.Amount = Math.Clamp(Num(h, "sa", 0.6f), 0.1f, 1f);
                 w.Phase = Math.Clamp(strokePhase, 0f, MathF.Tau);
+                if(!w.Finger && h.TryGetProperty("sr", out var sr) && sr.ValueKind == JsonValueKind.Array && sr.GetArrayLength() == 2 &&
+                   sr[0].NumSingle(out var low) && sr[1].NumSingle(out var high) && float.IsFinite(low) && float.IsFinite(high) && low >= 0f)
+                    (w.Low, w.High) = StrokeRange.Tidy(low, high);
             }
             var tilt = Num(h, "gl", float.NaN);
             w.Tilt = float.IsFinite(tilt) ? Math.Clamp(tilt, 0f, 60f) : float.NaN;
@@ -780,6 +789,7 @@ public sealed partial class Plugin {
                 hold.Wheel = w.Wheel;
                 hold.ElbowTwist = w.Elbow;
                 hold.GripFrom = w.GripFrom;
+                (hold.StrokeLow, hold.StrokeHigh) = (w.Low, w.High);
                 hold.StrokeNudge = w.Nudge;
                 hold.FingerHigh = w.FingerHigh;
                 hold.PatTurn = w.PatTurn;

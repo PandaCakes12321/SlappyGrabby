@@ -220,20 +220,12 @@ public sealed partial class Plugin {
         }
     }
 
-    /// <summary>Where along the shaft a stroke is (0 base .. 1 last joint): the top just under the tip, the bottom as
-    /// far down as the amount set takes it.</summary>
+    /// <summary>A hand's own settings in a hand DPS. (Where its strokes go: StrokeRange.cs)</summary>
     private HandStroke HandStrokeOf(int side, Settings? of = null) {
         var c = of ?? config;   // (whose hand: yours - or a GPose actor's own settings)
         if(c.HandStrokes is not { Length: 2 } || c.HandStrokes[0] == null || c.HandStrokes[1] == null)
             c.HandStrokes = new[] { c.HandStrokes is { Length: > 0 } a && a[0] != null ? a[0] : new HandStroke(), c.HandStrokes is { Length: > 1 } b && b[1] != null ? b[1] : new HandStroke() };
         return c.HandStrokes[side];
-    }
-
-    private static float HandStrokeGrip(double phase, float lowest, float amountSet) {
-        const float top = 1.08f;   // (past the last joint: over the tip)
-        var amount = Math.Clamp(amountSet, 0.1f, 1f);
-        var bottom = MathF.Max(lowest, top - amount * 0.98f);
-        return bottom + (top - bottom) * (0.5f - 0.5f * MathF.Cos((float)phase));
     }
 
     /// <summary>Every frame (UI): your hands in a hand DPS taken hold / stroking / let go; everyone's strokes counted.</summary>
@@ -372,13 +364,14 @@ public sealed partial class Plugin {
                 var heldAt = 0.0;
                 var soloHold = on == me && from == me && going.Hold.Finger && SoloHoldPhase(me, out heldAt);
                 if(soloHold) { phase = heldAt; handDpsPhase[key] = phase; }
+                (going.Hold.StrokeLow, going.Hold.StrokeHigh) = (going.Hold.Finger || patting ? -1f : stroke.Low, stroke.High);   // (fork: the part of it stroked)
                 // (fingering: how deep - 0 just in .. 1 as deep as it goes)
                 var gripWanted = going.Hold.Finger ? FingerStroke(phase) : StrokeUnderLips(from, going.Hold, StrokeGripAt(going.Hold, phase, stroke.Amount, two, side));
                 if(patting) gripWanted = PatGrip;
                 going.Hold.GripT = climaxHold || soloHold ? going.Hold.GripT + (gripWanted - going.Hold.GripT) * MathF.Min(1f, dt * 10f) : gripWanted;
                 going.Hold.StrokeSpeed = speedNow;
                 // (patting: how hard - sent as the stroke's amount, so a pair's screen pats as hard)
-                going.Hold.StrokeAmount = Math.Clamp(patting ? stroke.PatStrength : stroke.Amount, 0.1f, 1f);
+                going.Hold.StrokeAmount = Math.Clamp(patting ? stroke.PatStrength : StrokeRange.AmountOf(going.Hold.StrokeLow, stroke.High, stroke.Amount), 0.1f, 1f);
                 going.Hold.StrokePhase = phase;
                 going.Hold.StartT = going.Hold.GripT;
                 going.Hold.GripGoal = float.NaN;
@@ -485,11 +478,12 @@ public sealed partial class Plugin {
             if(hold.Finger) fingering.Add(key);
             if(hold.Finger && FingersInLately(hold)) fingersIn.Add(from);
             if(handStrokeSeen.TryGetValue(key, out var last)) {
-                var movedAt = MathF.Abs(grip - last.Grip) > .0001f ? strokeTime : last.MovedAt;
+                var share = hold.Finger ? 1f : StrokeRange.Share(hold.StrokeSpan);   // (fork: short strokes move it less each frame)
+                var movedAt = MathF.Abs(grip - last.Grip) > .0001f * share ? strokeTime : last.MovedAt;
                 // Ignore a held grip even if its configured speed is high.
                 if(strokeTime - movedAt < .16 && float.IsFinite(hold.StrokeSpeed) && (!hold.Finger || FingersInLately(hold)))
                     moanStrokeRates[from] = MathF.Max(moanStrokeRates.GetValueOrDefault(from), hold.StrokeSpeed);
-                var way = grip > last.Grip + 0.002f ? 1 : grip < last.Grip - 0.002f ? -1 : last.Way;
+                var way = grip > last.Grip + 0.002f * share ? 1 : grip < last.Grip - 0.002f * share ? -1 : last.Way;
                 // (fingering: each in-out at its deepest - on its way back out - and only with the fingers really in her)
                 if(hold.Finger ? last.Way > 0 && way < 0 && FingersInLately(hold) : last.Way < 0 && way > 0) {
                     var speed = 0.4f + Math.Clamp(MathF.Abs(last.Speed) / 3f, 0f, 1.5f) * 0.6f;
@@ -631,8 +625,9 @@ public sealed partial class Plugin {
         // (both hands on the one shaft: the left one's strokes stop a hand's width short of the bottom, the right's a
         // hand's width short of the top - each its own speed and length, never on top of each other)
         var handWidth = Math.Clamp(0.09f / MathF.Max(hold.ShaftLength, 0.05f), 0.12f, 0.45f);
-        if(two && side == 1) return MathF.Max(lowest, HandStrokeGrip(phase, lowest + handWidth, amount) - handWidth);
-        return HandStrokeGrip(phase, two ? MathF.Min(lowest + handWidth, 0.9f) : lowest, amount);
+        var (bottom, top) = StrokeRange.Span(hold.StrokeLow, hold.StrokeHigh, amount, lowest, handWidth, two, side);
+        hold.StrokeSpan = top - bottom;
+        return StrokeRange.At(phase, bottom, top);
     }
 
 
@@ -690,11 +685,6 @@ public sealed partial class Plugin {
             ImGui.SetNextItemWidth(width);
             changed |= ImGui.SliderFloat("Speed", ref set.Speed, 10f, 240f, "%.0f a minute");
             changed |= ResetIconOf(set, HandStrokeDefault, "Speed");
-            var amount = set.Amount * 100f;
-            ImGui.SetNextItemWidth(width);
-            if(ImGui.SliderFloat("Amount", ref amount, 10f, 100f, "%.0f%% of it")) { set.Amount = amount / 100f; changed = true; }
-            if(ImGui.IsItemHovered()) PluginTip.Text("On a shaft: how much of it the strokes take.\nOn a pussy: from rubbing her (low) to the fingers in (high).");
-            changed |= ResetIconOf(set, HandStrokeDefault, "Amount");
             // (fingering / stroking: each its own dropdown - the one the hand's doing now opened as it starts, and lit)
             var mode = !used[side] ? 0 : fingering[side] ? 1 : patting[side] ? 3 : 2;
             var turned = mode != 0 && mode != handsModeWas[side];
@@ -705,6 +695,15 @@ public sealed partial class Plugin {
             var fingerOpen = ImGui.TreeNode("Fingering##handfinger");
             if(mode == 1) ImGui.PopStyleColor();
             if(fingerOpen) {
+            var amount = set.Amount * 100f;
+            ImGui.SetNextItemWidth(width);
+            if(ImGui.SliderFloat("Depth##finger", ref amount, 10f, 100f, "%.0f%%")) {
+                if(!StrokeRange.IsSet(set.Low)) (set.Low, set.High) = (StrokeRange.LowOf(set.Amount), 1f);   // (the strokes went by the amount till now: they stay where they are)
+                set.Amount = amount / 100f;
+                changed = true;
+            }
+            if(ImGui.IsItemHovered()) PluginTip.Text("From rubbing (low) to the fingers in (high).");
+            changed |= ResetIconOf(set, HandStrokeDefault, "Amount");
             var fingerLeft = set.FingerLeft * 100f;
             ImGui.SetNextItemWidth(width);
             if(ImGui.SliderFloat("Left / right##finger", ref fingerLeft, -5f, 5f, "%.1f cm")) { set.FingerLeft = fingerLeft / 100f; changed = true; }
@@ -727,6 +726,23 @@ public sealed partial class Plugin {
             var strokeOpen = ImGui.TreeNode("Stroking##handstroke");
             if(mode == 2) ImGui.PopStyleColor();
             if(strokeOpen) {
+            // (fork) the part of it stroked: moving one end past the other takes it along
+            var ranged = StrokeRange.IsSet(set.Low);
+            var (low, high) = StrokeRange.Tidy(ranged ? set.Low : StrokeRange.LowOf(set.Amount), ranged ? set.High : 1f);
+            var (start, end) = (low * 100f, high * 100f);
+            ImGui.SetNextItemWidth(width);
+            if(ImGui.SliderFloat("Start##strokerange", ref start, 0f, 95f, "%.0f%%", ImGuiSliderFlags.AlwaysClamp)) {
+                (set.Low, set.High) = StrokeRange.Tidy(start / 100f, high);
+                changed = true;
+            }
+            if(ImGui.IsItemHovered()) PluginTip.Text("Where the strokes start: 0% is the base, 100% the tip.\n0 to 10% stays near the base, 45 to 55% in the middle, 90 to 100% near the tip.");
+            changed |= ResetIconOf(set, HandStrokeDefault, "Low", "High");
+            ImGui.SetNextItemWidth(width);
+            if(ImGui.SliderFloat("End##strokerange", ref end, 5f, 100f, "%.0f%%", ImGuiSliderFlags.AlwaysClamp)) {
+                (set.Low, set.High) = StrokeRange.Tidy(MathF.Min(low, end / 100f - StrokeRange.Shortest), end / 100f);
+                changed = true;
+            }
+            if(ImGui.IsItemHovered()) PluginTip.Text("Where the strokes end. Stop short of 100% to leave room at the tip.\nBoth hands on one shaft: each keeps to its own part, the left above the right.");
             ImGui.SetNextItemWidth(width);
             changed |= ImGui.Combo("Grip from", ref set.From, HandStrokeFroms, HandStrokeFroms.Length);
             if(ImGui.IsItemHovered()) PluginTip.Text("Stroking only.");

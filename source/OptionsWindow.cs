@@ -11,6 +11,7 @@ namespace GrabbySlappy;
 public sealed class HandStroke {
     public float Speed = 80f;     // strokes a minute
     public float Amount = 0.6f;   // how much of the shaft each goes along (0.1 - 1)
+    public float Low = -1f, High = 1f;   // (fork) ...or from where to where: 0 the base, 1 the tip (Low below 0: not set, by the Amount - StrokeRange.cs)
     public int From;              // where round it: 0 the side (where the arm comes from), 1 the top, 2 underneath
     public float Left, Up;        // moved off the shaft: left / right, up / down of it (metres)
     public float FingerLeft, FingerHigh, FingerForward;   // fingering, moved off her pussy: toward her left / right, up / down her, her front / her back (metres, 5 cm at most)
