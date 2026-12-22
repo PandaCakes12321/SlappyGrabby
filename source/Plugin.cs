@@ -155,6 +155,7 @@ public sealed class Settings : IPluginConfiguration {
     public int LipKissKey;                      // held: you kiss your target on the lips (nobody targeted: whoever's nearest) - no click. 0 = not set
     public int KissKey;                         // held: the mouse kisses (lips on a spot of skin) - whether kissing mode's on or not. 0 = not set
     public bool KissToggle, LipKissToggle;      // the kiss key: a kiss stays after the mouse lets go (pressed again: it ends) - the target lip kiss key: pressed once on / once off (else held)
+    public bool BrioOnTop = true;               // (fork) GPose: Brio's edits of the arms and faces go on top of our grabs and faces
     public bool GposeAutoOpen = true;           // the GPose window opens by itself on going into GPose
     public bool KissCrouch = true;              // a kiss too low for a lean: crouched, down on the knees to it
     public bool GrabCrouchOn;                   // (experimental - off unless ticked) a grab out of the arms' reach: the legs take the body to it; was GrabCrouch
@@ -1578,6 +1579,7 @@ public sealed partial class Plugin : IDalamudPlugin {
             LegTrace("start");
             HeadTrace("start");
             using(Time("hair start")) HairStart();   // (first: the hair as the game left it)
+            using(Time("brio: off")) BrioLift();   // (fork: Brio's edits off the arms and faces we pose - back on below)
             LayTestClone();
             LayActors();
             HeadTrace("lay");
@@ -1631,6 +1633,7 @@ public sealed partial class Plugin : IDalamudPlugin {
             HeadTrace("faces");
             using(Time("mouth")) { ApplyMouths(); ApplyHoles(); ApplyClits(); }
             HeadTrace("mouth");
+            using(Time("brio: on top")) BrioPut();
             using(Time("fluids")) { ApplyDripTest(); ApplyFluidTest(); }
             using(Time("climax")) { ApplyClimax(); ApplyFlood(); ApplyStringDrip(); ApplyDrool(); ApplyPullOut(); TidyDripPools(); ApplyKeptCum(); ApplyCumEyes(); CaptureFrame(); }
             using(Time("sound demo")) SoundDemoTick();
