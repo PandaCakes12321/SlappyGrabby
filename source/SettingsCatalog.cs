@@ -87,6 +87,8 @@ public sealed partial class Plugin {
             Toggle(Page.General, "Plugin", "Enabled", "Enable plugin", "Turning this off ends interactions and disconnects Sync.", "on off pause", c => ref c.Enabled,
                 "Interactions are always disabled in combat and PvP."),
             Toggle(Page.General, "Plugin", "InGpose", "Allow in GPose", "Grab and slap while using Group Pose.", "camera photo", c => ref c.InGpose),
+            Toggle(Page.General, "Plugin", "BrioOnTop", "Brio edits on top", "In Group Pose, your Brio edits to arms and faces go on top of grabs and expressions.", "brio pose posing offset gpose priority", c => ref c.BrioOnTop,
+                "Edits made before a grab count too. If a hand lands off its spot, reset that arm in Brio."),
             Toggle(Page.General, "Plugin", "InDuty", "Allow in duties", "Grab and slap outside combat.", "dungeon instance", c => ref c.InDuty,
                 "Following by hand or leash is unavailable in duties and PvP."),
             Toggle(Page.General, "Features", "DpsOn", "Dynamic penetration system (18+)", "Enable DPS interactions and display them for pairs.", "dps", c => ref c.DpsOn),
