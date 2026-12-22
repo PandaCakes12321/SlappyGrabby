@@ -35,7 +35,7 @@ public sealed partial class Plugin {
         private (string Id, FontAwesomeIcon Icon, string Label, bool Lit, Action Do, string Tip)[] FunTiles() => new (string, FontAwesomeIcon, string, bool, Action, string)[] {
             ("fight", FontAwesomeIcon.FistRaised, "Fight", plugin.fightOn, () => plugin.FightCommand(string.Empty), "A fight with your target - or the fight's menu.  (/slappy fight)"),
             ("phone", FontAwesomeIcon.MobileAlt, "Phone", plugin.phoneUp, plugin.PhoneCommand, "A phone in your hand - selfies, the back camera, or watch yourself hold it. Very unfinished!  (/slappy phone)"),
-            ("dangle", FontAwesomeIcon.Feather, "Dangle", (plugin.config.DangleParts & LooseAll) != 0, plugin.dangleWindow.Toggle, "Which of your limbs hang loose.  (/slappy dangle)"),
+            ("dangle", FontAwesomeIcon.Feather, "Dangle", (plugin.config.DangleParts & LooseAll) != 0, plugin.optionsWindow.ShowDangle, "Which of your limbs hang loose.  (/slappy dangle)"),
             ("balloon", BalloonIcon, "Balloon", plugin.leashLines.Exists(l => l.Balloon), plugin.BalloonButton, "Your target on a string, floating above your hand like a balloon - an NPC or a pair. Nobody targeted: the Balloons window.  (/slappy balloon)"),
         };
 
@@ -260,7 +260,7 @@ public sealed partial class Plugin {
             changed |= DpsRoleSwitch(width - round * 2 - gap * 2, out _);
             ImGui.SetCursorScreenPos(new Vector2(rowTop.X + width - round, rowTop.Y));
             if(RoundIcon("dpssettings", FontAwesomeIcon.SlidersH, round)) plugin.OpenDps(true);
-            Tip("The DPS window - what's going on, the test toy, jiggle, sounds, moans, your spots  (/slappy dps)");
+            Tip("The DPS window - what's going on, starting and stopping, and its settings  (/slappy dps)");
             ImGui.SetCursorScreenPos(new Vector2(rowTop.X, rowTop.Y + round + gap));
             ImGui.Dummy(new Vector2(width, 0));
 

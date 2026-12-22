@@ -96,7 +96,7 @@ public sealed partial class Plugin {
     private void GposeActorPushOut(nint actor) {
         if(!gposeFilled.TryGetValue(actor, out var f)) return;
         var hole = f[1] ? 1 : 0;
-        if(DpsHoleFor(actor, hole) is not { Set: true }) { Say("[Slappy & Grabby] set up that hole first (Configure Holes)"); return; }
+        if(DpsHoleFor(actor, hole) is not { Set: true }) { Say("[Slappy & Grabby] set up that hole first (DPS settings > Hole positions)"); return; }
         floodExtremeNext = false;
         pendingFloodActor = actor;
         floodRestart = hole;

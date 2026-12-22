@@ -147,7 +147,7 @@ public sealed partial class Plugin {
             var fun = new (string Id, FontAwesomeIcon Icon, string Label, bool Lit, Action Do, string Tip)[] {
                 ("fight", FontAwesomeIcon.FistRaised, "Fight", plugin.fightOn, () => plugin.FightCommand(string.Empty), "A fight with your target - or the fight's menu.  (/slappy fight)"),
                 ("phone", FontAwesomeIcon.MobileAlt, "Phone", plugin.phoneUp, plugin.PhoneCommand, "A phone in your hand - selfies, the back camera, or watch yourself hold it. Very unfinished!  (/slappy phone)"),
-                ("dangle", FontAwesomeIcon.Feather, "Dangle", (config.DangleParts & LooseAll) != 0, plugin.dangleWindow.Toggle, "Which of your limbs hang loose.  (/slappy dangle)"),
+                ("dangle", FontAwesomeIcon.Feather, "Dangle", (config.DangleParts & LooseAll) != 0, plugin.optionsWindow.ShowDangle, "Which of your limbs hang loose.  (/slappy dangle)"),
                 ("balloon", BalloonIcon, "Balloon", plugin.leashLines.Exists(l => l.Balloon), plugin.BalloonButton, "Your target on a string, floating above your hand like a balloon - an NPC or a pair. Nobody targeted: the Balloons window.  (/slappy balloon)"),
             };
             // Character
@@ -2003,13 +2003,10 @@ public sealed partial class Plugin {
                 var afterSwitch = ImGui.GetCursorScreenPos();
                 ImGui.SetCursorScreenPos(new Vector2(left + width - heartSize, segAt.Y));
                 HeartRound("dpswindow", heartSize);
-                changed |= DpsSwitch("dpsautoalign", "Auto align", ref config.AutoAlign, new Vector2(left + inner, segAt.Y + (segment.Y - 18 * Scale) / 2));
-                Tip("Lined up on your partner before it starts - SimpleHeels moves you; animations synced with them.");
                 if(rows.Count > 0) {
                     // (Stop all: between the switch and Auto align - only while something's going on)
                     var stopSize = new Vector2(ImGui.CalcTextSize("STOP").X + 14 * Scale, ImGui.GetTextLineHeight() + 4 * Scale);
-                    var alignWidth = ImGui.CalcTextSize("Auto align").X + 8 * Scale + 36 * Scale;
-                    var stopX = MathF.Max(segAt.X + segmentWidth + 8 * Scale, left + inner - alignWidth - 22 * Scale - stopSize.X);
+                    var stopX = MathF.Max(segAt.X + segmentWidth + 8 * Scale, left + inner - stopSize.X);
                     ImGui.SetCursorScreenPos(new Vector2(stopX, segAt.Y + (segment.Y - stopSize.Y) / 2));
                     if(DpsPill("dpsstopall", "STOP", stopSize, Stop)) { plugin.DpsStopAll(); plugin.dpsPropOn = false; }
                     Tip("Ends every one going on with you - yours, and anyone's");
@@ -2042,80 +2039,23 @@ public sealed partial class Plugin {
             }
 
             // ---------------------------------------------------------------- SETTINGS
+            // (fork) all of them in the one settings window: here just the way there, and what's done rather than set
             {
-                // (a thin bar like the dropdowns below - no taller: a touch of colour at its left, its name, the arrow after it)
-                var barAt = ImGui.GetCursorScreenPos();
-                var open = config.DpsSettingsOpen;
-                var barHeight = ImGui.GetFontSize() + 4 * Scale;
-                var word = "Settings";
-                var wordSize = ImGui.CalcTextSize(word);
-                var barWidth = wordSize.X + 40 * Scale;
-                var pressed = ImGui.InvisibleButton("##dpssettingsfold", new Vector2(barWidth, barHeight));
-                var hovered = ImGui.IsItemHovered();
-                if(hovered) draw.AddRectFilled(barAt, barAt + new Vector2(barWidth, barHeight), ImGui.GetColorU32(TileBg), 4 * Scale);
-                draw.AddRectFilled(barAt, barAt + new Vector2(3 * Scale, barHeight), ImGui.GetColorU32(new Vector4(0.55f, 0.45f, 0.78f, 1f)), 2 * Scale);
-                draw.AddText(barAt + new Vector2(10 * Scale, (barHeight - wordSize.Y) / 2), ImGui.GetColorU32(hovered ? White : Soft), word);
-                IconText(draw, barAt + new Vector2(10 * Scale + wordSize.X + 10 * Scale, barHeight / 2), open ? FontAwesomeIcon.CaretDown : FontAwesomeIcon.CaretRight, hovered ? White : Soft, 0.8f);
-                if(pressed) { config.DpsSettingsOpen = !open; changed = true; }
-                // (at the bar's right: whether a DPS starting brings this window up)
-                changed |= DpsSwitch("dpsautoopen", "Auto open", ref config.DpsAutoOpen, new Vector2(left + width, barAt.Y + (barHeight - 18 * Scale) / 2));
-                Tip("Open this window when a DPS starts");
-                // (between the two: everyone in a DPS around you started over together - as /slappy sync)
-                {
-                    var syncLabel = "Sync Animations";
-                    var syncSize = new Vector2(ImGui.CalcTextSize(syncLabel).X + 36 * Scale, barHeight);
-                    var from = barAt.X + barWidth + 8 * Scale;
-                    var to = left + width - 36 * Scale - ImGui.CalcTextSize("Auto open").X - 16 * Scale;
-                    if(to - from >= barHeight) {
-                        var compact = to - from < syncSize.X;
-                        if(compact) syncSize.X = barHeight;
-                        ImGui.SetCursorScreenPos(new Vector2(from + (to - from - syncSize.X) / 2, barAt.Y));
-                        if(ActionButton("##dpssyncanims", FontAwesomeIcon.Sync, compact ? null : syncLabel, syncSize, false, Sky, TileBg)) plugin.AnimSyncCommand();
-                        Tip("Start everyone's DPS animations around you over together - on your screen");
-                    }
+                var third = (width - gap * 2) / 3;
+                var size = new Vector2(third, ImGui.GetFrameHeight() + 2 * Scale);
+                var at = ImGui.GetCursorScreenPos();
+                void Button(int n, string id, FontAwesomeIcon icon, string label, Vector4 accent, string tip, Action pressed) {
+                    ImGui.SetCursorScreenPos(at + new Vector2(n * (third + gap), 0));
+                    var fits = ImGui.CalcTextSize(label).X + 30 * Scale <= third;
+                    if(ActionButton("##" + id, icon, fits ? label : null, size, false, accent, TileBg)) pressed();
+                    Tip(tip);
                 }
-                ImGui.SetCursorScreenPos(new Vector2(left, barAt.Y + barHeight + 4 * Scale));
-                if(!open) return changed;   // (folded: just its name)
-                // (GPose, or an actor of yours about: whose settings these are - yours, or an actor's own - above the presets)
-                plugin.DrawGposeProfilePicker(Scale);
-                // (one row: the presets and Save on the left - the test toy and your spots' setup on the right; the toy lit while
-                // it's out - its settings then a dropdown of their own, first among the rest)
-                {
-                    var pillHeight = ImGui.GetFrameHeight();
-                    var setupLabel = "Configure Holes";
-                    var setupSize = new Vector2(ImGui.CalcTextSize(setupLabel).X + 36 * Scale, pillHeight);
-                    var toyLabel = "Test Toy";
-                    var toySize = new Vector2(ImGui.CalcTextSize(toyLabel).X + 36 * Scale, pillHeight);
-                    var rowAt = ImGui.GetCursorScreenPos();
-                    var rightWidth = setupSize.X + gap + toySize.X;
-                    DpsComboStyle(true);
-                    var saveWidth = OptionsWindow.PresetSaveWidth;
-                    var presetWidth = MathF.Max(40 * Scale, width - rightWidth - gap * 2 - saveWidth - ImGui.GetStyle().ItemSpacing.X);
-                    changed |= plugin.DpsPresetsBar(Scale, presetWidth / Scale, false);
-                    DpsComboStyle(false);
-                    var presetEnd = ImGui.GetCursorScreenPos();
-                    ImGui.SetCursorScreenPos(new Vector2(left + width - setupSize.X, rowAt.Y));
-                    if(ActionButton("##dpssetup", FontAwesomeIcon.SlidersH, setupLabel, setupSize, false, Amber, TileBg)) plugin.dpsConfigWindow.Toggle();
-                    Tip("Where your spots are and how they're entered");
-                    ImGui.SetCursorScreenPos(new Vector2(left + width - rightWidth, rowAt.Y));
-                    var toyOn = plugin.dpsPropOn;
-                    if(ToyButton("dpstoy", toyLabel, toySize, toyOn)) plugin.dpsPropOn = !toyOn;
-                    Tip(toyOn ? "Put the test toy away" : "A pink toy of your own, on your screen only, going in and out by itself - you react to it as to a pair's");
-                    ImGui.SetCursorScreenPos(new Vector2(left, MathF.Max(presetEnd.Y, rowAt.Y + pillHeight + 4 * Scale)));
-                }
-                plugin.optionsWindow.DpsSearchBox(width);
-                // (the sections: thin dropdowns, each lit while in use - scrolling in whatever height the window has left)
-                var rest = MathF.Max(ImGui.GetContentRegionAvail().Y, 60 * Scale);
-                var sectionsTop = ImGui.GetCursorPosY();
-                if(ImGui.BeginChild("##dpssections", new Vector2(width, rest), false)) {
-                    DpsHeaderStyle(true);
-                    ImGui.PushItemWidth(MathF.Min(200 * Scale, width - 120 * Scale));
-                    changed |= plugin.optionsWindow.DpsResults(config);
-                    ImGui.PopItemWidth();
-                    DpsHeaderStyle(false);
-                    dpsWantHeight = sectionsTop + ImGui.GetCursorPosY();   // (all of what's open in there, whole)
-                }
-                ImGui.EndChild();
+                Button(0, "dpssettings", FontAwesomeIcon.Cog, "DPS settings", Amber, "Every DPS setting, the presets and the hole positions - yours, or an actor's own", plugin.optionsWindow.ShowDps);
+                Button(1, "dpssyncanims", FontAwesomeIcon.Sync, "Sync animations", Sky, "Start everyone's DPS animations around you over together - on your screen", plugin.AnimSyncCommand);
+                Button(2, "dpsgroup", FontAwesomeIcon.Users, plugin.cumGroup.Count > 0 ? $"Group ({plugin.cumGroup.Count})" : "Group target", Coral,
+                    "Your target in or out of the climax group. Clear it: /slappy group clear", plugin.CumGroupToggle);
+                ImGui.SetCursorScreenPos(new Vector2(left, at.Y + size.Y + 2 * Scale));
+                ImGui.Dummy(new Vector2(1, 1));
             }
             return changed;
         }

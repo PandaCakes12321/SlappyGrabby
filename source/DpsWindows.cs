@@ -8,7 +8,7 @@ namespace GrabbySlappy;
 // The DPS window: up for both of you whenever a DPS starts (and on /slappy dps) - who with, the sound, the jiggle, the
 // dangling limbs. Its "DPS configurations" (top right): DPS itself, your spots, the test prop.
 public sealed partial class Plugin {
-    internal Window dpsWindow = null!, dpsConfigWindow = null!;
+    internal Window dpsWindow = null!;
     private bool dpsWindowWasIn;
 
     // The DPS window: any shape you drag it to - wider or narrower, taller or shorter, each on its own - at Dalamud's own
@@ -57,88 +57,12 @@ public sealed partial class Plugin {
         }
     }
 
-    // Your spots' setup: at Dalamud's own size like the DPS window (nothing grows or shrinks), its dropdowns the same thin
-    // violet bars; as big as what's open in it.
-    private sealed class DpsConfigWindow : Window {
-        public override void PreDraw() => ImGui.PushStyleColor(ImGuiCol.ResizeGrip, Vector4.Zero);
-        public override void PostDraw() => ImGui.PopStyleColor();
-        private readonly Plugin plugin;
+    // (fork) (the spots' setup: in the settings window - DPS, Hole positions)
+    internal int holesDrawnFrame = -1;    // (the last frame it was drawn there)
 
-        public DpsConfigWindow(Plugin plugin) : base("Configure Holes###GrabbySlappyDpsConfig", ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse) {
-            this.plugin = plugin;
-            Size = new Vector2(420, 120);
-            SizeCondition = ImGuiCond.FirstUseEver;
-            SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(320, 60), MaximumSize = new Vector2(4000, 4000) };
-        }
-
-        private float lastWant = -1f;   // (how tall what's in it was when last fitted)
-        public override void OnOpen() { plugin.optionsWindow.collapseSpots = true; lastWant = -1f; }
-
-        // (the see-through's only while this window's up)
-        public override void OnClose() => plugin.HoleSeeThroughOff();
-
-        public override void Draw() {
-            var was = UiZoom;
-            UiZoom = 1f;
-            var size = ImGui.GetWindowSize();
-            var global = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
-            // (its width's yours - its height follows what's open, up to most of the screen; past that it scrolls)
-            var cap = MathF.Min(780 * global, ImGui.GetMainViewport().Size.Y * 0.85f);
-            var want = 0f;
-            SettingsWindow.DpsHeaderStyle(true);
-            ImGui.PushItemWidth(MathF.Min(200 * global, ImGui.GetContentRegionAvail().X - 130 * global));
-            try {
-                if(ImGui.BeginChild("##spotsscroll", new Vector2(0, MathF.Max(ImGui.GetContentRegionAvail().Y, 20 * global)), false)) {
-                    // (GPose: whose spots - yours or an actor's own, GPose only; presets of them loaded and saved either way)
-                    plugin.FollowGposeTarget();
-                    // (one row: how see-through the character whose spots these are is drawn - on the right, the test toy, as
-                    // the DPS window's)
-                    {
-                        var pillHeight = ImGui.GetFrameHeight();
-                        var toyLabel = "Test Toy";
-                        var toySize = new Vector2(ImGui.CalcTextSize(toyLabel).X + 36 * global, pillHeight);
-                        var rowAt = ImGui.GetCursorScreenPos();
-                        var full = ImGui.GetContentRegionAvail().X;
-                        ImGui.TextUnformatted("See-through");
-                        ImGui.SameLine();
-                        ImGui.SetNextItemWidth(MathF.Max(60 * global, full - ImGui.GetCursorPosX() - toySize.X - 12 * global));
-                        var percent = (1f - plugin.holeSeeThrough) * 100f;
-                        if(ImGui.SliderFloat("##holeseethrough", ref percent, 0f, 85f, "%.0f%%")) plugin.holeSeeThrough = 1f - Math.Clamp(percent, 0f, 85f) / 100f;
-                        if(ImGui.IsItemHovered()) PluginTip.Text("Your character drawn see-through to place the spots - on your screen only, while this window's open");
-                        if(!SelfLalafell || Client.IsGPosing) {   // (as the presets: no DPS for a Lalafell outside GPose)
-                            ImGui.SetCursorScreenPos(new Vector2(rowAt.X + full - toySize.X, rowAt.Y));
-                            var toyOn = plugin.dpsPropOn;
-                            if(SettingsWindow.ToyButton("holetoy", toyLabel, toySize, toyOn)) plugin.dpsPropOn = !toyOn;
-                            if(ImGui.IsItemHovered()) PluginTip.Text(toyOn ? "Put the test toy away" : "A pink toy of your own, on your screen only, going in and out by itself - you react to it as to a pair's");
-                        }
-                        ImGui.SetCursorScreenPos(new Vector2(rowAt.X, rowAt.Y + pillHeight + ImGui.GetStyle().ItemSpacing.Y));
-                    }
-                    plugin.HoleSeeThroughApply();
-                    plugin.FollowGposeTarget();   // (GPose: another actor targeted - its settings shown)
-                    plugin.DrawGposeProfilePicker(global);
-                    // (the test toy out: its settings the same dropdown as the DPS window's - the same settings, both at once)
-                    if(plugin.dpsPropOn && (!SelfLalafell || Client.IsGPosing) && SettingsWindow.DpsHazardHeader("Test Toy###holetoysettings")) {
-                        ImGui.Indent();
-                        if(plugin.optionsWindow.DpsToySettings(plugin.config)) plugin.Save();   // (as the DPS window: yours)
-                        ImGui.Unindent();
-                    }
-                    if(!SelfLalafell || Client.IsGPosing) { plugin.HolePresetsBar(global); ImGui.Spacing(); }
-                    if(plugin.DrawDpsSettingsFor(c => plugin.optionsWindow.DpsConfig(c))) plugin.Save();
-                    want = ImGui.GetCursorPosY();
-                }
-                ImGui.EndChild();
-            } finally {
-                ImGui.PopItemWidth();
-                SettingsWindow.DpsHeaderStyle(false);
-                UiZoom = was;
-            }
-            var fit = MathF.Min(MathF.Ceiling(ImGui.GetCursorStartPos().Y + want + ImGui.GetStyle().WindowPadding.Y), cap);
-            // (fitted only when what's in it changes: dragged by you, it stays as you left it)
-            if(MathF.Abs(want - lastWant) > 0.5f) {
-                lastWant = want;
-                if(MathF.Abs(fit - size.Y) > 0.5f) ImGui.SetWindowSize(new Vector2(size.X, fit));
-            }
-        }
+    /// <summary>(Every frame) the spots' setup not drawn any more - folded, another page, the window shut or collapsed: solid again.</summary>
+    private void UpdateHoleSeeThrough() {
+        if(holeSeeThroughOn != 0 && ImGui.GetFrameCount() - holesDrawnFrame > 1) HoleSeeThroughOff();
     }
 
     // Configure Holes' see-through: the character whose spots are being set (you - in GPose, the actor picked) drawn faded,
