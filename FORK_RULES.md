@@ -83,6 +83,8 @@ After the merge, each of these must still be there and still be wired in:
   your body, Arm clearance, Smooth hands, Shoulder movement, Arm stretch, Natural arm limits, Arm realism), Grab > Hands (Ask before
   letting go of all), Interface > Main window (Original main window), DPS > Behavior (Phantom penis). If upstream redesigns settings
   again, every one of these needs a control again.
+- **DPS settings look like the original** (asked for by the owner, 2026-12-22): fold-out bars that light up while in use, each with its Reset, drawn by
+  `DrawDpsView()` in `DpsSettingsView.cs` with upstream's own `DpsSearchBox`, `DpsResults` and `DpsSection`. Never the flat row list for that window.
 - **GPose panel in order** (`GrabKiss()` in `GPose.cs`): Posing as, Holding, Options, Save pose, Others still holding on. Keep the headings and the actor
   picker at the top. `OpenSettings()` toggles the main window, so the plugin list's button closes it again.
 - **Brio on top** (asked for by the owner, 2026-12-22; `BrioOnTop`, Settings > General, default on): in GPose, Brio's edits of the arms and faces we

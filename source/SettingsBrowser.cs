@@ -42,9 +42,16 @@ public sealed partial class Plugin {
         private void TakeAsked() {
             if(askedFor is not { } asked) return;
             askedFor = null;
-            Navigate(asked.Page);
-            search = asked.Query;
-            if(asked.Unfold != null) expanded.Add(asked.Unfold);
+            if(dpsOnly) {
+                // (its sections are bars: the one asked for unfolded, none hidden by a search - DpsSettingsView.cs)
+                dpsQuery = "";
+                modifiedDps = false;
+                openSection = asked.Unfold is { } bar && bar.StartsWith("dps.", StringComparison.Ordinal) && int.TryParse(bar.AsSpan(4), out var section) ? section : -1;
+            } else {
+                Navigate(asked.Page);
+                search = asked.Query;
+                if(asked.Unfold != null) expanded.Add(asked.Unfold);
+            }
             ImGui.SetNextWindowCollapsed(false);
             ImGui.SetNextWindowFocus();
         }
@@ -124,7 +131,7 @@ public sealed partial class Plugin {
 
         public override void Draw() {
             using var style = new PanelStyle();
-            DrawSettings();
+            if(dpsOnly) DrawDpsView(); else DrawSettings();
         }
 
         private static float OverviewWidth(float ems) => ems < 33 ? 3 : Math.Clamp(ems * 0.22f,10,12);
