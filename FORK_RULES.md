@@ -87,6 +87,9 @@ After the merge, each of these must still be there and still be wired in:
   `DrawDpsView()` in `DpsSettingsView.cs` with upstream's own `DpsSearchBox`, `DpsResults` and `DpsSection`. Never the flat row list for that window.
 - **GPose panel in order** (`GrabKiss()` in `GPose.cs`): Posing as, Holding, Options, Save pose, Others still holding on. Keep the headings and the actor
   picker at the top. `OpenSettings()` toggles the main window, so the plugin list's button closes it again.
+- **Stroke range** (idea from Fei, 2026-12-22): DPS settings > Hands > Stroking has Start and End (`HandStroke.Low` / `High`, 0% base, 100% tip) instead of
+  Amount, which is now only the fingering depth. The sum is in `StrokeRange.cs`, used by `StrokeGripAt`; `Low` below 0 means upstream's amount formula, unchanged.
+  Sent to pairs as `"sr":[low,high]` beside upstream's `"sa"`. Upstream changes to `HandStrokeGrip` go into `StrokeRange.Span`.
 - **Brio on top** (asked for by the owner, 2026-12-22; `BrioOnTop`, Settings > General, default on): in GPose, Brio's edits of the arms and faces we
   pose go on top of our pose. `BrioLift()` runs near the start of the bone update (after `HairStart`), `BrioPut()` after the mouths and holes, before
   the fluids. Both calls in `OnRenderBones` have to survive. `BrioLayer.cs` reads Brio by reflection: check it if Brio changes its posing classes.

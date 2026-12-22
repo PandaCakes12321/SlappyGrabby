@@ -166,7 +166,7 @@ public sealed partial class Plugin {
         if(!DpsSoundHeard(hold.Actor)) { s.GripWas = grip; s.Turned = grip; return; }
         var bySpeed = Math.Clamp((hold.StrokeSpeed - 30f) / 120f, 0f, 1f);
         var loud = Math.Clamp(0.7f + hold.StrokeSpeed / 300f, 0.7f, 1.15f);
-        const float Turn = 0.03f;
+        var Turn = 0.03f * MathF.Min(1f, StrokeRange.Share(hold.StrokeSpan) * 3f);   // (fork: short strokes heard too)
         if(s.Way != 1 && grip < s.Turned - Turn) { s.Way = 1; DemoEvent(hold.Actor, DemoWhen.PushIn, DemoHands, hold.GripPointWorld, loud, bySpeed, 1); }
         else if(s.Way != 2 && grip > s.Turned + Turn) { s.Way = 2; DemoEvent(hold.Actor, DemoWhen.PullBack, DemoHands, hold.GripPointWorld, loud, bySpeed, 2); }
         if(s.Way == 1) s.Turned = MathF.Min(s.Turned, grip); else if(s.Way == 2) s.Turned = MathF.Max(s.Turned, grip); else s.Turned = grip;
