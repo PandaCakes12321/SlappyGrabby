@@ -83,6 +83,13 @@ After the merge, each of these must still be there and still be wired in:
   your body, Arm clearance, Smooth hands, Shoulder movement, Arm stretch, Natural arm limits, Arm realism), Grab > Hands (Ask before
   letting go of all), Interface > Main window (Original main window), DPS > Behavior (Phantom penis). If upstream redesigns settings
   again, every one of these needs a control again.
+- **Two settings windows, no setting in both** (asked for by the owner, 2026-12-22). "Settings" has the plugin's own, "DPS settings" has
+  every DPS one: two `OptionsWindow` instances (`optionsWindow`, `dpsOptionsWindow`, `dpsOnly`), split by `Here(page)` in
+  `SettingsBrowser.cs`. The Editing dropdown (`DrawGposeProfilePicker`), presets, hole positions and test toy are in DPS settings.
+  - The DPS window only starts, stops and syncs, with a button to DPS settings: no Settings fold, Auto open or Auto align switch.
+  - No Configure Holes window, Loose Limbs window, sync bar Sound / Permissions popups, or Auto Open in the GPose panel.
+  - Anything drawn by `DpsSections` that asks `DpsSection(...)` must ask `dpsOptionsWindow`, not `optionsWindow` (`HandDps.cs`).
+  - When upstream adds a setting to one of its windows, put it in the catalog instead. `DpsSearch.cs` and `Dps()` are unused, kept for merges.
 - Upstream's kept elbow swing (`ElbowSwing.cs`) ships off (`PlainSwingOn = false`); the fork's own-body `ClearPole` runs on the
   `!PlainSwingOn` path, and the eased elbow's `PoleSunk` check sits inside upstream's easing block. If upstream turns the swing on,
   check the arms in game before releasing.

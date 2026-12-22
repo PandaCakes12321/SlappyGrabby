@@ -108,15 +108,18 @@ public sealed partial class Plugin {
     }
 
     private sealed partial class OptionsWindow : Window {
-        public override void PreDraw() => ImGui.PushStyleColor(ImGuiCol.ResizeGrip, Vector4.Zero);
+        public override void PreDraw() { TakeAsked(); ImGui.PushStyleColor(ImGuiCol.ResizeGrip, Vector4.Zero); }   // (fork: TakeAsked - SettingsBrowser.cs)
         public override void PostDraw() => ImGui.PopStyleColor();
         private readonly Plugin plugin;
         private string itemFind = string.Empty, dyeFind = string.Empty;
         private const int MostShown = 250;
 
-        public OptionsWindow(Plugin plugin) : base("Slappy & Grabby - Settings###GrabbySlappyOptions") {
+        // (fork) two of these: the plugin's own settings, and the DPS ones - each setting in one of them only
+        private readonly bool dpsOnly;
+        public OptionsWindow(Plugin plugin, bool dpsOnly = false) : base(dpsOnly ? "Slappy & Grabby - DPS settings###GrabbySlappyDpsOptions" : "Slappy & Grabby - Settings###GrabbySlappyOptions") {
             this.plugin = plugin;
-            Size = new Vector2(1040, 620);
+            this.dpsOnly = dpsOnly;
+            Size = dpsOnly ? new Vector2(620, 680) : new Vector2(1040, 620);
             SizeCondition = ImGuiCond.FirstUseEver;
             SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(360, 240), MaximumSize = new Vector2(4000, 4000) };
             Flags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
@@ -549,7 +552,7 @@ public sealed partial class Plugin {
                 changed |= plugin.ResetIcon("LactateOnClimax");
                 // (where squirting and the drips come out - clicked on your pussy)
                 if(ImGui.Button(plugin.fluidPicking == 1 ? "Picking... (Esc: cancel)##liqpussy" : "Pick pussy liquid spot##liqpussy")) plugin.fluidPicking = plugin.fluidPicking == 1 ? 0 : 1;
-                if(ImGui.IsItemHovered()) PluginTip.Show(null, "Defaults to the vaginal opening in Configure Holes.", ("Select origin on body", "LMB"));
+                if(ImGui.IsItemHovered()) PluginTip.Show(null, "Defaults to the vaginal opening in DPS settings > Hole positions.", ("Select origin on body", "LMB"));
                 if(config.SquirtSpotSet) { ImGui.SameLine(); if(ImGui.Button("Clear##liqpussy")) { config.SquirtSpotSet = false; changed = true; } }
                 ImGui.SetNextItemWidth(160 * Scale);
                 var pussyThick = Math.Clamp(config.SquirtThickness, 0.3f, 6f) * 100f;

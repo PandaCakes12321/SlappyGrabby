@@ -611,6 +611,7 @@ public sealed partial class Plugin : IDalamudPlugin {
     private readonly WindowSystem devWindows = new("GrabbySlappyDev");   // (the dev window: stays with the game's UI hidden)
     internal readonly SettingsWindow settingsWindow;
     private readonly OptionsWindow optionsWindow;
+    private readonly OptionsWindow dpsOptionsWindow;
     internal readonly Window tuningWindow;
     private Hook<RenderDelegate>? renderHook;
     private string hookProblem = string.Empty;
@@ -1026,6 +1027,8 @@ public sealed partial class Plugin : IDalamudPlugin {
         windows.AddWindow(pairPermissions = new PairPermissionsWindow(this));
         optionsWindow = new OptionsWindow(this);
         windows.AddWindow(optionsWindow);
+        dpsOptionsWindow = new OptionsWindow(this, true);   // (fork: the DPS settings, a window of their own)
+        windows.AddWindow(dpsOptionsWindow);
         devWindow = new DevWindow(this);
         devWindows.AddWindow(devWindow);
         tuningWindow = new TuningWindow(this);
@@ -1048,14 +1051,10 @@ public sealed partial class Plugin : IDalamudPlugin {
         windows.AddWindow(timelineWindow);
         dpsDevWindow = new DpsDevWindow(this);
         windows.AddWindow(dpsDevWindow);
-        dpsConfigWindow = new DpsConfigWindow(this);
-        windows.AddWindow(dpsConfigWindow);
         statsWindow = new StatsWindow(this);
         windows.AddWindow(statsWindow);
         cageWindow = new CageWindow(this);
         windows.AddWindow(cageWindow);
-        dangleWindow = new DangleWindow(this);
-        windows.AddWindow(dangleWindow);
         idleFaceWindow = new IdleFaceWindow(this);
         windows.AddWindow(idleFaceWindow);
         signsWindow = new SignsWindow(this);
@@ -1130,7 +1129,7 @@ public sealed partial class Plugin : IDalamudPlugin {
                     }
                 }
                 else if(arg.Equals("test pushout", StringComparison.OrdinalIgnoreCase) || arg.Equals("test push out", StringComparison.OrdinalIgnoreCase)) {
-                    if(!FloodStart(1)) Chat.Print("[Slappy & Grabby] can't push out now - is your anus set up (Configure Holes)?");
+                    if(!FloodStart(1)) Chat.Print("[Slappy & Grabby] can't push out now - is your anus set up (DPS settings > Hole positions)?");
                     else holeFilled[1] = false;
                 }
                 else if(arg.Equals("climax test", StringComparison.OrdinalIgnoreCase)) {
@@ -1165,7 +1164,7 @@ public sealed partial class Plugin : IDalamudPlugin {
                 }
                 else if(arg.StartsWith("squirt", StringComparison.OrdinalIgnoreCase)) {
                     squirtLoop = arg.Contains("loop", StringComparison.OrdinalIgnoreCase);
-                    if(!SquirtStart()) Chat.Print("[Slappy & Grabby] can't squirt now - is the pussy's hole set up (Configure Holes), and Cum on?");
+                    if(!SquirtStart()) Chat.Print("[Slappy & Grabby] can't squirt now - is the pussy's hole set up (DPS settings > Hole positions), and Cum on?");
                 }
                 else if(arg.StartsWith("milk", StringComparison.OrdinalIgnoreCase) || arg.StartsWith("lactate", StringComparison.OrdinalIgnoreCase)) {
                     milkLoop = arg.Contains("loop", StringComparison.OrdinalIgnoreCase);
@@ -1174,7 +1173,7 @@ public sealed partial class Plugin : IDalamudPlugin {
                 else if(arg.Equals("fluids stop", StringComparison.OrdinalIgnoreCase)) FluidStop();
                 else if(arg.StartsWith("flood", StringComparison.OrdinalIgnoreCase)) {
                     var hole = arg.Contains("anus", StringComparison.OrdinalIgnoreCase) || arg.Contains("ass", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-                    if(!FloodStart(hole, arg.Contains("extreme", StringComparison.OrdinalIgnoreCase))) Chat.Print($"[Slappy & Grabby] can't flood now - is the {(hole == 0 ? "pussy" : "anus")}'s hole set up (Configure Holes)?");
+                    if(!FloodStart(hole, arg.Contains("extreme", StringComparison.OrdinalIgnoreCase))) Chat.Print($"[Slappy & Grabby] can't flood now - is the {(hole == 0 ? "pussy" : "anus")}'s hole set up (DPS settings > Hole positions)?");
                 }
                 else if(arg.Equals("dev", StringComparison.OrdinalIgnoreCase)) { if(IsDev()) devWindow.Toggle(); }
                 else if(arg.StartsWith("devkey ", StringComparison.OrdinalIgnoreCase)) {
@@ -1188,7 +1187,7 @@ public sealed partial class Plugin : IDalamudPlugin {
                     Say("[Slappy & Grabby] let go of everything - hands, leashes, walking with anyone.");
                 }
                 else if(arg.Equals("move", StringComparison.OrdinalIgnoreCase)) notesMoving = !notesMoving;
-                else if(arg.Equals("dangle", StringComparison.OrdinalIgnoreCase)) dangleWindow.Toggle();
+                else if(arg.Equals("dangle", StringComparison.OrdinalIgnoreCase)) optionsWindow.ShowDangle();
                 else if(arg.Equals("faces", StringComparison.OrdinalIgnoreCase) || arg.Equals("face", StringComparison.OrdinalIgnoreCase)) idleFaceWindow.Toggle();
                 else if(arg.Equals("signs", StringComparison.OrdinalIgnoreCase)) signsWindow.Toggle();
                 else if(arg.Equals("signs off", StringComparison.OrdinalIgnoreCase)) LowerSign();
@@ -1265,7 +1264,7 @@ public sealed partial class Plugin : IDalamudPlugin {
     }
 
     public void Dispose() {
-        try { optionsWindow.FlushChanges(); } catch(Exception ex) { Log.Error(ex, "Saving pending settings failed."); }
+        try { optionsWindow.FlushChanges(); dpsOptionsWindow.FlushChanges(); } catch(Exception ex) { Log.Error(ex, "Saving pending settings failed."); }
         try { HoleSeeThroughOff(); } catch(Exception) { }
         try { lineUp = null; if(lineUpFrozen.Count > 0) LineUpRelease(); } catch(Exception) { }
         try { foreach(var who in weaponsHidden) if(ObjectAlive(who)) SetWeaponsShown(who, true); weaponsHidden.Clear(); } catch(Exception) { }
@@ -1422,6 +1421,7 @@ public sealed partial class Plugin : IDalamudPlugin {
             NaturalArm.Strictness = config.ArmRealism;   // (fork: the Arm realism slider)
         });
         Step("let go confirm", DrawLetGoConfirm);   // (fork)
+        Step("hole see-through", UpdateHoleSeeThrough);   // (fork)
         Step("server info bar", UpdateServerInfoBar);
         Step("toys", UpdateToys, StopToys);   // (on or off: toys off with the plugin)
         Step("status notes", UpdateStatusNotes, () => { CloseNoteToasts(); RemoveNoteBars(); });

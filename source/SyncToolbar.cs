@@ -69,26 +69,15 @@ public sealed partial class Plugin {
             RefreshPairAudio();
             changed = true;
         }
-        if(ImGui.IsItemClicked(ImGuiMouseButton.Right)) ImGui.OpenPopup("##syncSoundOptions");
+        if(ImGui.IsItemClicked(ImGuiMouseButton.Right)) optionsWindow.ShowSound();
         if(ImGui.IsItemHovered())
             PluginTip.Show("Pair Sounds", "Mutes all pairs for this character until you turn sound back on. Personal and group settings are kept.",
                 (audio.AllMuted ? "Restore pair sounds" : "Mute all pairs", "LMB"), ("Plugin sound settings", "RMB"));
         ImGui.EndDisabled();
-        if(PluginTip.BeginPopup("##syncSoundOptions")) {
-            ImGui.TextDisabled("Plugin sound settings");
-            changed |= OptionsWindow.Sound(config);
-            PluginTip.EndPopup();
-        }
 
         ImGui.SameLine();
-        if(SyncTile("Permissions", FontAwesomeIcon.UserShield, size, null)) ImGui.OpenPopup("##syncPermissions");
+        if(SyncTile("Permissions", FontAwesomeIcon.UserShield, size, null)) optionsWindow.ShowConsent();
         if(ImGui.IsItemHovered()) PluginTip.Action("Open default permissions and requests");
-        if(PluginTip.BeginPopup("##syncPermissions")) {
-            ImGui.BeginDisabled(!config.Enabled);
-            changed |= optionsWindow.Consent(config);
-            ImGui.EndDisabled();
-            PluginTip.EndPopup();
-        }
         ImGui.Spacing();
         return changed;
     }

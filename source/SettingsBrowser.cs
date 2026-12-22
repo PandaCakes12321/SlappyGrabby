@@ -27,10 +27,71 @@ public sealed partial class Plugin {
 
         public override void OnClose() => FlushChanges();
 
+        // ---- (fork) one settings window: every other window's settings button comes here, to the setting itself
+
+        /// <summary>Opens the settings at a page - or, with a search, at just those settings, one of them unfolded.</summary>
+        private void ShowSettings(Page page, string query = "", string? unfold = null) {
+            if(!Here(page)) { (dpsOnly ? plugin.optionsWindow : plugin.dpsOptionsWindow).ShowSettings(page,query,unfold); return; }
+            // (asked for from anywhere - a command too, outside the drawing: done as the window's next drawn)
+            askedFor = new Asked(page,query,unfold);
+            IsOpen = true;
+        }
+        private sealed record Asked(Page Page, string Query, string? Unfold);
+        private volatile Asked? askedFor;
+
+        private void TakeAsked() {
+            if(askedFor is not { } asked) return;
+            askedFor = null;
+            Navigate(asked.Page);
+            search = asked.Query;
+            if(asked.Unfold != null) expanded.Add(asked.Unfold);
+            ImGui.SetNextWindowCollapsed(false);
+            ImGui.SetNextWindowFocus();
+        }
+        internal void ShowDps() => ShowSettings(Page.DPS);
+        internal void ShowSound() => ShowSettings(Page.Sound);
+        internal void ShowConsent() => ShowSettings(Page.Consent);
+        internal void ShowFaces() => ShowSettings(Page.Interface,"Lalafell face");
+        internal void ShowDangle() => ShowSettings(Page.DPS,"Dangling limbs","dps.11");
+
+        /// <summary>Whether this window has that page: the DPS one only DPS, the other everything else.</summary>
+        private bool Here(Page page) => (page == Page.DPS) == dpsOnly;
+
+        private static bool Folds(Option o) => o.Detail >= 0 || o.Id is "Holes" or "Toy";
+        /// <summary>Settings an actor can have its own of (the Editing dropdown) - the rest are always yours.</summary>
+        private static bool PerActor(Option o) => o.Detail >= 0 || o.Id == "Holes";
+
+        private nint editingSeen;
+        private bool SectionIsDefault(int section) {
+            var same = true;
+            plugin.DrawDpsSettingsFor(_ => { same = plugin.DpsSectionIsDefault(section); return false; });
+            return same;
+        }
+
+        /// <summary>The spots: how see-through you are while setting them, their presets, each one's place.</summary>
+        private bool HolesEditor() {
+            plugin.holesDrawnFrame = ImGui.GetFrameCount();
+            var percent = (1f - plugin.holeSeeThrough) * 100f;
+            ImGui.SetNextItemWidth(200 * Scale);
+            if(ImGui.SliderFloat("See-through##holeseethrough", ref percent, 0f, 85f, "%.0f%%")) plugin.holeSeeThrough = 1f - Math.Clamp(percent, 0f, 85f) / 100f;
+            if(ImGui.IsItemHovered()) PluginTip.Text("Your character drawn see-through to place the spots - on your screen only, while this is open");
+            plugin.HoleSeeThroughApply();
+            var changed = plugin.HolePresetsBar(Scale);
+            changed |= plugin.DrawDpsSettingsFor(DpsConfig);
+            return changed;
+        }
+
+        private bool ToyEditor(Settings c) {
+            var on = plugin.dpsPropOn;
+            if(ToolButton(on ? "Put the toy away" : "Bring out the toy",FontAwesomeIcon.Flask,14*Em,SettingsWindow.Coral,active:on)) plugin.dpsPropOn = !on;
+            return DpsToySettings(c);
+        }
+
         private Page Current {
             get {
+                if(dpsOnly) return Page.DPS;   // (fork)
                 var id = plugin.config.SettingsPage;
-                foreach(var p in Pages) if(p.Label == id) return p.Page;
+                foreach(var p in Pages) if(p.Label == id && Here(p.Page)) return p.Page;
                 return Page.General;
             }
         }
@@ -38,7 +99,7 @@ public sealed partial class Plugin {
         private void Navigate(Page page) {
             var c = plugin.config;
             var target = Pages[(int)page];
-            if(c.SettingsPage != target.Label) {
+            if(!dpsOnly && c.SettingsPage != target.Label) {
                 c.SettingsPage = target.Label;
                 navigationChanged = true;
             }
@@ -75,8 +136,8 @@ public sealed partial class Plugin {
             var frame = ImGui.GetFrameHeight();
             var gap = ImGui.GetStyle().ItemSpacing.X;
             var available = ImGui.GetContentRegionAvail().X;
-            var panelWidth = c.HideSettingsOverview ? 0 : OverviewWidth(available / Em) * Em;
-            var narrow = available - panelWidth < 33 * Em;
+            var panelWidth = c.HideSettingsOverview || dpsOnly ? 0 : OverviewWidth(available / Em) * Em;
+            var narrow = !dpsOnly && available - panelWidth < 33 * Em;
             if(!narrow) drawer = false;
             if(narrow) {
                 if(IconButton("##menu", FontAwesomeIcon.Bars, "Browse chapters", drawer)) {
@@ -84,8 +145,8 @@ public sealed partial class Plugin {
                 }
                 ImGui.SameLine();
             }
-            ImGui.SetNextItemWidth(MathF.Max(4 * Em, ImGui.GetContentRegionAvail().X - 3 * (frame + gap)));
-            if(ImGui.InputTextWithHint("##settingsSearch", "Search settings...", ref search, 128)) drawer = false;
+            ImGui.SetNextItemWidth(MathF.Max(4 * Em, ImGui.GetContentRegionAvail().X - (dpsOnly ? 2 : 3) * (frame + gap)));
+            if(ImGui.InputTextWithHint("##settingsSearch", dpsOnly ? "Search DPS settings..." : "Search settings...", ref search, 128)) drawer = false;
             ImGui.SameLine();
             if(IconButton("##clear", FontAwesomeIcon.Times, "Clear search")) {
                 search = "";
@@ -99,8 +160,8 @@ public sealed partial class Plugin {
                 resetPage = null;
                 detailChanges.Clear();
             }
-            ImGui.SameLine();
-            if(IconButton("##overview",FontAwesomeIcon.InfoCircle,c.HideSettingsOverview ? "Show connection and support" : "Hide connection and support",!c.HideSettingsOverview)) {
+            if(!dpsOnly) ImGui.SameLine();
+            if(!dpsOnly && IconButton("##overview",FontAwesomeIcon.InfoCircle,c.HideSettingsOverview ? "Show connection and support" : "Hide connection and support",!c.HideSettingsOverview)) {
                 c.HideSettingsOverview = !c.HideSettingsOverview;
                 changed = true;
             }
@@ -108,7 +169,7 @@ public sealed partial class Plugin {
             var showingChapters = narrow && drawer;
             SearchChanged();
             ImGui.Separator();
-            if(!narrow || drawer) {
+            if(!dpsOnly && (!narrow || drawer)) {
                 if(ImGui.BeginChild("##chapters", new Vector2(narrow ? 0 : 11.6f * Em, 0), false))
                     changed |= Sidebar(c);
                 ImGui.EndChild();
@@ -156,6 +217,8 @@ public sealed partial class Plugin {
                     }
                 }
                 if(c.ClosedSettingsChapters.Contains(p.Chapter)) continue;
+                // (fork: the DPS ones have a window of their own - this just opens it)
+                if(p.Page == Page.DPS) { if(NavItem("DPS settings...",p.Icon,false,false,PageColour(p.Page))) ShowDps(); continue; }
                 if(NavItem(p.Label,p.Icon,current == p.Page && search.Length == 0 && !modified,false,PageColour(p.Page))) {
                     Navigate(p.Page);
                     SearchChanged();
@@ -262,16 +325,27 @@ public sealed partial class Plugin {
                 if(cancel) resetPage = null;
             }
             if(page == Page.Consent && !results) ImGui.TextWrapped("Defaults for players without individual permissions. Deny declines requests silently.");
+            if(editingSeen != plugin.gposeEditing) { editingSeen = plugin.gposeEditing; detailChanges.Clear(); }
             visible.Clear();
             var count = searching ? matches.Count : Catalog.Length;
             for(var k = 0; k < count; k++) {
                 var o = searching ? matches[k] : Catalog[k];
+                if(!Here(o.Page)) continue;
                 if(!searching && !modified && (page == Page.Favorites ? !c.FavoriteSettings.Contains(o.Id) : page != o.Page)) continue;
                 if(modified && !IsModified(o,c)) continue;
                 visible.Add(o);
             }
             if(visible.Count == 0) ImGui.TextDisabled(page == Page.Favorites && !searching && !modified ?
-                "Use the star beside a setting to pin it here." : "No matching settings.");
+                "Use the star beside a setting to pin it here." : dpsOnly ? "No matching DPS settings." : "No matching settings. DPS ones are in their own window: DPS settings.");
+            // (fork) whose settings the DPS ones are - you, or an actor - and their presets, above them
+            var forActors = false;
+            foreach(var o in visible) if(PerActor(o)) { forActors = true; break; }
+            if(forActors && !dpsUnavailable) {
+                ImGui.Spacing();
+                plugin.DrawGposeProfilePicker(Scale);
+                if(!plugin.SceneMode && page == Page.DPS && !results) ImGui.TextColored(Secondary,"Editing: You. Enter GPose or spawn an actor to edit someone else.");
+                if(page == Page.DPS && !results) changed |= plugin.DpsPresetsBar(Scale);
+            }
             var alpha = Math.Clamp((float)((ImGui.GetTime() - fadeStart) / 0.14),0,1);
             if(searching && alpha < 1) ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * (0.55f + 0.45f * alpha));
             var statsDrawn = false;
@@ -281,6 +355,7 @@ public sealed partial class Plugin {
                 if(first) {
                     ImGui.Spacing();
                     GroupHeading(results ? o.Heading : o.Group,o.Page);
+                    if(!results && o.Page == Page.DPS && o.Group == "Behavior" && plugin.EditingAnActor) ImGui.TextColored(Secondary,"These are always your own, not the actor's.");
                 }
                 var last = i+1 == visible.Count || o.Group != visible[i+1].Group || o.Page != visible[i+1].Page;
                 ImGui.PushID(o.Id);
@@ -305,10 +380,11 @@ public sealed partial class Plugin {
                 foreach(var field in ToyFields)
                     if(!ResetIsDefault(c,SettingsDefaults,field)) return true;
             }
-            var detail = o.Id == "Effects" ? 17 : o.Detail;
+            if(o.Id == "Toy") return ToyModified(c);
+            var detail = o.Detail;
             if(detail < 0 || dpsUnavailable) return false;
             if(!detailChanges.TryGetValue(detail,out var changed))
-                detailChanges[detail] = changed = !plugin.DpsSectionIsDefault(detail);
+                detailChanges[detail] = changed = !SectionIsDefault(detail);
             return changed;
         }
 
@@ -321,8 +397,13 @@ public sealed partial class Plugin {
             else if(o.Id == "Devices") {
                 if(c.ToysOn) plugin.StopToys();
                 foreach(var field in ToyFields) ResetPut(c,SettingsDefaults,field);
-            } else if((o.Detail >= 0 || o.Id == "Effects") && !SelfLalafell)
-                plugin.DpsSectionReset(o.Id == "Effects" ? 17 : o.Detail);
+            } else if(o.Id == "Toy") {
+                c.DpsToyHole = SettingsDefaults.DpsToyHole;
+                c.DpsToySpeed = SettingsDefaults.DpsToySpeed;
+                c.DpsToySize = SettingsDefaults.DpsToySize;
+                if(c.DpsPropOffsets != null) Array.Clear(c.DpsPropOffsets);
+            } else if(o.Detail >= 0 && !SelfLalafell)
+                plugin.DrawDpsSettingsFor(_ => { plugin.DpsSectionReset(o.Detail); return true; });
         }
 
         private bool Row(Option o, Settings c, bool results, bool first, bool last, ref bool statsDrawn) {
@@ -369,7 +450,7 @@ public sealed partial class Plugin {
             if(!first) draw.AddLine(top + new Vector2(pad,0), new Vector2(end.X-pad,top.Y), ImGui.GetColorU32(ImGuiCol.Separator));
             var star = c.FavoriteSettings.Contains(o.Id);
             ImGui.SetCursorScreenPos(top + new Vector2(0,pad));
-            if((star || over) && IconButton("##pin", FontAwesomeIcon.Star, star ? "Remove from favorites" : "Add to favorites",star)) {
+            if(!dpsOnly && (star || over) && IconButton("##pin", FontAwesomeIcon.Star, star ? "Remove from favorites" : "Add to favorites",star)) {
                 if(star) c.FavoriteSettings.Remove(o.Id);
                 else c.FavoriteSettings.Add(o.Id);
                 changed = true;
@@ -402,17 +483,14 @@ public sealed partial class Plugin {
                     else { Reset(o,c); changed = true; }
                 }
             }
-            var open = editor && ((!results && o.Detail < 0 && o.Id != "Effects") || expanded.Contains(o.Id));
+            var open = editor && ((!results && !Folds(o)) || expanded.Contains(o.Id));
             ImGui.SetCursorScreenPos(controlAt);
             ImGui.BeginDisabled(reason != null);
             if(!editor) changed |= ControlFor(o,c,controlWidth);
             else if(o.Id == "Stats" && !results) {
                 if(IconButton("##statsWindow",FontAwesomeIcon.ExternalLinkAlt,"Open statistics in a separate window")) OpenStats();
             }
-            else if(o.Id == "Setup" && !results) {
-                if(IconButton("##config",FontAwesomeIcon.SlidersH,"DPS configurations")) plugin.dpsConfigWindow.Toggle();
-            }
-            else if(results || o.Detail >= 0 || o.Id == "Effects") {
+            else if(results || Folds(o)) {
                 var expand = IconButton("##expand", open ? FontAwesomeIcon.ChevronUp : FontAwesomeIcon.ChevronDown, open ? "Close editor" : "Edit here");
                 ImGui.SetCursorScreenPos(new Vector2(textLeft,top.Y));
                 expand |= ImGui.InvisibleButton("##editorLabel",new Vector2(MathF.Max(1,resetAt.X - textLeft),height));
@@ -436,8 +514,6 @@ public sealed partial class Plugin {
             }
             if(open && reason == null) {
                 if(o.Id == "Stats") statsDrawn = true;
-                if(o.Id == "Setup" && results && ToolButton("DPS configurations",FontAwesomeIcon.SlidersH,width,PageColour(o.Page)))
-                    plugin.dpsConfigWindow.Toggle();
                 changed |= Editor(o,c);
             }
             return changed;
@@ -452,13 +528,13 @@ public sealed partial class Plugin {
                         if(ToolButton("Open in separate window",FontAwesomeIcon.ExternalLinkAlt,ImGui.GetContentRegionAvail().X,PageColour(Page.Stats))) OpenStats();
                     Stats(c);
                     return false;
-                case "Setup": return Dps(c);
-                case "Effects": return DpsSoundsBody(c);
+                case "Holes": return HolesEditor();
+                case "Toy": return ToyEditor(c);
             }
             var previous = dpsDetail;
             try {
                 dpsDetail = o.Detail;
-                return DpsSections(c);
+                return plugin.DrawDpsSettingsFor(DpsSections);   // (fork: the actor picked - its own)
             } finally { dpsDetail = previous; }
         }
     }

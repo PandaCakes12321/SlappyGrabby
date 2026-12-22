@@ -451,16 +451,10 @@ public sealed partial class Plugin {
                 if(config.IdleFaceDrool)
                     ImGui.TextColored(SettingsWindow.Muted, "Drool: " + (plugin.renderFrame - plugin.droolStatusFrame < 60 ? plugin.droolStatus : "not running (no idle face worn on you right now?)"));
             }
-            // (fork) Lalafell face mode: every Lalafell face on your screen, idle face or not - never greyed
+            // (fork) Lalafell face mode is in the settings window, with every other setting: the way there
             ImGui.Spacing();
-            changed |= ImGui.Checkbox("Lalafell face mode##lalafaces", ref config.LalaFaces);
-            if(ImGui.IsItemHovered()) PluginTip.Text("Tones expressions down on Lalafell faces, so the eyes and mouth don't warp.\nApplies to every Lalafell face on your screen.");
-            if(config.LalaFaces) {
-                var lalaPercent = config.LalaFaceAmount * 100f;
-                ImGui.SetNextItemWidth(width * .6f);
-                if(ImGui.SliderFloat("Lalafell face strength##lalafaceamount", ref lalaPercent, 10f, 100f, "%.0f%%")) { config.LalaFaceAmount = Math.Clamp(lalaPercent / 100f, 0.1f, 1f); changed = true; }
-                if(ImGui.IsItemHovered()) PluginTip.Text("How much of each expression's movement a Lalafell face gets. 100% = as on other races.");
-            }
+            if(OptionsWindow.ToolButton("Lalafell face settings",FontAwesomeIcon.Cog,width,PanelAccent,
+                hint:"Tone expressions down on Lalafell faces - in Settings.")) plugin.optionsWindow.ShowFaces();
             ImGui.Spacing();
             var half = (width-gap)/2;
             if(OptionsWindow.ToolButton("Reset adjustments",FontAwesomeIcon.Redo,half,PanelAccent,

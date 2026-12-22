@@ -251,7 +251,6 @@ public sealed partial class Plugin {
     private readonly Dictionary<int, hkQsTransformf> looseStarts = new();
     private readonly HashSet<int> looseTouched = new();
     private readonly HashSet<int> looseTree = new();
-    internal Window dangleWindow = null!;
 
     private string DangleState() {
         if((config.DangleParts & LooseAll) == 0 || !config.Enabled) return string.Empty;
@@ -650,23 +649,6 @@ public sealed partial class Plugin {
                 ImGui.PopStyleVar(2);
             }
             return result;
-        }
-    }
-
-    private sealed class DangleWindow : ZoomWindow {
-
-        public DangleWindow(Plugin plugin) : base(plugin, "Loose Limbs###GrabbySlappyDangle", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse) {
-        }
-
-        protected override void DrawBody() {
-            var changed = UiToggle("Perma Dangle##permadangle", ref plugin.config.PermaDangle);
-            if(ImGui.IsItemHovered()) PluginTip.Text("Your loose limbs stay on: STOP ALL and /slappy stop leave them be.");
-            ImGui.Separator();
-            changed |= plugin.DrawDangleParts();
-            ImGui.Spacing();
-            changed |= UiToggle("Enable for NPCs (Cutscenes too)##danglenpcs", ref plugin.config.DangleNpcs);
-            if(ImGui.IsItemHovered()) PluginTip.Text("The same loose limbs on the NPCs close to the camera - in a cutscene, everyone in it. Only on your screen.");
-            if(changed) plugin.Save();
         }
     }
 }

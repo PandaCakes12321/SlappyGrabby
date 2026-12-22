@@ -87,15 +87,15 @@ public sealed partial class Plugin {
             ImGui.AlignTextToFramePadding();
             ImGui.TextUnformatted("Flood");
             ImGui.SameLine(110);
-            if(ImGui.Button("Pussy##flood") && !p.FloodStart(0)) Say("[Slappy & Grabby] set up the pussy's hole first (Configure Holes)");
+            if(ImGui.Button("Pussy##flood") && !p.FloodStart(0)) Say("[Slappy & Grabby] set up the pussy's hole first (DPS settings > Hole positions)");
             ImGui.SameLine();
-            if(ImGui.Button("Anus##flood") && !p.FloodStart(1)) Say("[Slappy & Grabby] set up the anus's hole first (Configure Holes)");
+            if(ImGui.Button("Anus##flood") && !p.FloodStart(1)) Say("[Slappy & Grabby] set up the anus's hole first (DPS settings > Hole positions)");
             ImGui.AlignTextToFramePadding();
             ImGui.TextUnformatted("Extreme flood");
             ImGui.SameLine(110);
-            if(ImGui.Button("Pussy##floodx") && !p.FloodStart(0, true)) Say("[Slappy & Grabby] set up the pussy's hole first (Configure Holes)");
+            if(ImGui.Button("Pussy##floodx") && !p.FloodStart(0, true)) Say("[Slappy & Grabby] set up the pussy's hole first (DPS settings > Hole positions)");
             ImGui.SameLine();
-            if(ImGui.Button("Anus##floodx") && !p.FloodStart(1, true)) Say("[Slappy & Grabby] set up the anus's hole first (Configure Holes)");
+            if(ImGui.Button("Anus##floodx") && !p.FloodStart(1, true)) Say("[Slappy & Grabby] set up the anus's hole first (DPS settings > Hole positions)");
             ImGui.EndDisabled();
             // (the stringy drip)
             ImGui.AlignTextToFramePadding();
@@ -111,12 +111,12 @@ public sealed partial class Plugin {
             ImGui.AlignTextToFramePadding();
             ImGui.TextUnformatted("Squirt");
             ImGui.SameLine(110);
-            if(ImGui.Button("Go##squirt") && !p.SquirtStart()) Say("[Slappy & Grabby] set up the pussy's hole first (Configure Holes)");
+            if(ImGui.Button("Go##squirt") && !p.SquirtStart()) Say("[Slappy & Grabby] set up the pussy's hole first (DPS settings > Hole positions)");
             ImGui.SameLine();
             UiToggle("Keep going##squirt", ref p.squirtLoop);
             ImGui.SameLine();
             if(ImGui.Button(p.fluidPicking == 1 ? "Picking...##squirtpick" : "Pick spot##squirtpick")) p.fluidPicking = p.fluidPicking == 1 ? 0 : 1;
-            if(ImGui.IsItemHovered()) PluginTip.Show(null, "Defaults to the vaginal opening in Configure Holes.", ("Select origin on body", "LMB"));
+            if(ImGui.IsItemHovered()) PluginTip.Show(null, "Defaults to the vaginal opening in DPS settings > Hole positions.", ("Select origin on body", "LMB"));
             if(p.mainConfig.SquirtSpotSet) { ImGui.SameLine(); if(ImGui.Button("Clear##squirtpick")) { p.mainConfig.SquirtSpotSet = false; p.Save(); } }
             FluidSliders("squirt", ref p.mainConfig.SquirtAim, ref p.mainConfig.SquirtAimSide, ref p.mainConfig.SquirtPower);
             ImGui.AlignTextToFramePadding();

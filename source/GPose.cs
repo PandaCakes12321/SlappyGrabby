@@ -414,8 +414,6 @@ public sealed partial class Plugin {
             if(plugin.config.HandLockKey != 0) { ImGui.SameLine(); ImGui.TextDisabled($"({ComboLabel(plugin.config.HandLockKey)})"); }
             // (GPose only: the legs take them down to a grab or a kiss - off, anyone down gets back up)
             UiToggle("Crouch to reach##gposecrouch", ref plugin.gposeCrouch);
-            // (off: the DPS window isn't brought up going into GPose - up already, it stays; /slappy dps still brings it up)
-            if(UiToggle("Auto Open in GPose##gposeautoopen", ref plugin.config.GposeAutoOpen)) plugin.Save();
             // letting go: each hand, the kiss, or all of it
             var hands = plugin.hands;
             if(ImGui.Button("Let go: left hand##gposeletl") && hands[0] != null) hands[0]!.Releasing = true;
