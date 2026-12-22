@@ -790,15 +790,37 @@ public sealed partial class Plugin {
     // (how far the eyes are left to the game's own look at a target - eased, not snapped)
     private readonly Dictionary<nint, (float Weight, double At)> eyesOnTarget = new();
 
+    /// <summary>Eyes this expression rolls back (Eyes Rolling Back, Ahegao): they stay so - not on a target, nor a camera.</summary>
+    private static bool RollsEyes(FaceMood m) => m.Style?.Id is 14 or AhegaoStyle && (m.StyleParts & FaceUpper) != 0;
+
+    // (how far each one's eyes are rolled back now, as worn - eased, so a face changed for another doesn't snap them)
+    private readonly Dictionary<nint, (float Weight, double At)> eyesRolled = new();
+
+    /// <summary>...how far, 0 to 1: as much of it as the face is showing.</summary>
+    private float EyesRolledBack(nint actor) {
+        var now = clock.Elapsed.TotalSeconds;
+        var want = faceMoods.TryGetValue(actor, out var m) && RollsEyes(m) ? Math.Clamp(m.Show * (1f - m.KissHide) * (1f - m.Sign.Weight) * (1f - m.GameFace), 0f, 1f) : 0f;
+        if(!eyesRolled.TryGetValue(actor, out var was)) {
+            if(want <= 0f) return 0f;
+            if(eyesRolled.Count > 64) eyesRolled.Clear();
+            was = (0f, now);
+        }
+        var step = (float)Math.Clamp(now - was.At, 0, 0.1) * 5f;
+        var weight = was.Weight + Math.Clamp(want - was.Weight, -step, step);
+        if(weight <= 0f && want <= 0f) eyesRolled.Remove(actor); else eyesRolled[actor] = (weight, now);
+        return SmoothStep(weight);
+    }
+
     /// <summary>Someone targeted - the eyes on them (the game's look): how far, 0 to 1, eased. The rolled-back eyes and
     /// the ahegao keep theirs.</summary>
     private unsafe float EyesOnTarget(nint actor, FaceMood m, double now) {
-        if(phoneUp && phoneCam == 0 && config.PhoneSelfie.Look && config.PhoneSelfie.Eyes && SelfActor()?.Address == actor) return 1f;
+        // (a selfie - yours, or a pair's: on the camera)
+        if(SelfActor()?.Address == actor ? phoneUp && phoneCam == 0 && config.PhoneSelfie.Look && config.PhoneSelfie.Eyes
+            : RemoteFor(actor) is { PhoneUp: true } && RemoteHeldShown(actor) is { Look: true, Eyes: true }) return 1f - EyesRolledBack(actor);
         var chara = (FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)actor;
         // (you: your target as the game's targeting has it - the character's own field isn't kept for you)
         var targeting = SelfActor()?.Address == actor ? selfTargeting && !Client.IsGPosing : (ulong)chara->TargetId is not (0 or 0xE0000000UL);
-        var rolled = m.Style?.Id is 14 or AhegaoStyle && (m.StyleParts & FaceUpper) != 0;
-        var on = targeting && !rolled;
+        var on = targeting && !RollsEyes(m);
         var (weight, at) = eyesOnTarget.TryGetValue(actor, out var was) ? was : (0f, now);
         var dt = (float)Math.Clamp(now - at, 0, 0.1);
         weight = Math.Clamp(weight + (on ? 1f : -1f) * dt * 4f, 0f, 1f);
@@ -810,9 +832,9 @@ public sealed partial class Plugin {
     // (left as the animation has them: the eyes' look and the iris, the head and jaw roots)
     private static readonly HashSet<string> FaceKept = new() { "j_kao", "j_ago", "j_f_face", "j_f_eye_l", "j_f_eye_r", "j_f_irisprm_l", "j_f_irisprm_r", "j_f_noanim_ago", "j_f_noanim_eyesize_l", "j_f_noanim_eyesize_r" };
     private readonly Dictionary<(nint Skeleton, int Count), bool[]> faceKeptOf = new();
-    /// <summary>Yours as set; a pair's as they say; anyone else's: over it, as ever.</summary>
+    /// <summary>Yours as set (the phone out: always); a pair's as they say; anyone else's: over it, as ever.</summary>
     private bool IdleFaceThroughEmotes(nint actor) =>
-        SelfActor() is { } me && me.Address == actor ? mainConfig.IdleFaceInEmotes : RemoteFor(actor) is not { } remote || remote.IdleFaceInEmotes;
+        SelfActor() is { } me && me.Address == actor ? phoneUp || mainConfig.IdleFaceInEmotes : RemoteFor(actor) is not { } remote || remote.IdleFaceInEmotes;
 
     /// <summary>Just standing or sitting there - its idle (any of them), a sit - with nothing played on top: an idle's
     /// own look is no expression to give way to.</summary>
