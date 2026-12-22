@@ -620,7 +620,10 @@ public sealed partial class Plugin {
                 ImGui.PushStyleColor(ImGuiCol.Header, colour);
                 ImGui.PushStyleColor(ImGuiCol.HeaderHovered, colour * new Vector4(1.12f, 1.12f, 1.12f, 1f));
             }
+            var asked = index == openSection;   // (fork: a button elsewhere asked for this one)
+            if(asked) ImGui.SetNextItemOpen(true, ImGuiCond.Always);
             var open = ImGui.CollapsingHeader(label, ImGuiTreeNodeFlags.AllowItemOverlap);   // (Reset over its bar: clicked, not the bar)
+            if(asked) { openSection = -1; ImGui.SetScrollHereY(0); }
             if(lit) ImGui.PopStyleColor(2);
             var barMin = ImGui.GetItemRectMin();
             var barMax = ImGui.GetItemRectMax();
