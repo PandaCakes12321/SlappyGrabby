@@ -177,6 +177,27 @@ public sealed partial class Plugin {
             }
             ImGui.EndDisabled();
             if(p.CapturingKey == 24 || p.CaptureMouseGuard > 0) p.settingsWindow.UpdateKeyCapture(config);
+            // (the target and the hole it goes into: the nearest, or one you pick from what's in reach)
+            PanelLabel("Target");
+            var targetOpts = p.ToyTargetOptions();
+            var targetLabel = config.ToyTargetPick.Length == 0 ? "Nearest" : "Not in reach";
+            foreach(var (ident, name) in targetOpts) if(ident == config.ToyTargetPick) targetLabel = name;
+            ImGui.SetNextItemWidth(width - PanelLabelWidth - ImGui.GetFrameHeight() - gap);
+            if(ImGui.BeginCombo("##toytarget", targetLabel)) {
+                if(ImGui.Selectable("Nearest", config.ToyTargetPick.Length == 0)) { config.ToyTargetPick = string.Empty; save = true; }
+                foreach(var (ident, name) in targetOpts) if(ImGui.Selectable(name, ident == config.ToyTargetPick)) { config.ToyTargetPick = ident; save = true; }
+                ImGui.EndCombo();
+            }
+            PanelLabel("Hole");
+            var spotOpts = p.ToySpotOptions();
+            var holeLabel = config.ToySpotPick < 0 ? "Nearest" : "Not in reach";
+            foreach(var spot in spotOpts) if(spot == config.ToySpotPick) holeLabel = Plugin.ToySpotName(spot);
+            ImGui.SetNextItemWidth(width - PanelLabelWidth - ImGui.GetFrameHeight() - gap);
+            if(ImGui.BeginCombo("##toyhole", holeLabel)) {
+                if(ImGui.Selectable("Nearest", config.ToySpotPick < 0)) { config.ToySpotPick = -1; save = true; }
+                foreach(var spot in spotOpts) if(ImGui.Selectable(Plugin.ToySpotName(spot), spot == config.ToySpotPick)) { config.ToySpotPick = spot; save = true; }
+                ImGui.EndCombo();
+            }
             if(!wand || strokes) {
                 PanelLabel("Pattern");
                 ImGui.SetNextItemWidth(width - PanelLabelWidth - ImGui.GetFrameHeight() - gap);

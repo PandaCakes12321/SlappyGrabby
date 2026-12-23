@@ -450,6 +450,8 @@ public sealed class Settings : IPluginConfiguration {
     public float[]? ToyWidths;                  // ...and thickness
     public float[]? ToyClears;                  // ...and how see-through (0: solid)
     public int ToyPattern;                      // the strokes' pattern (ToyBox.cs ToyPatternNames)
+    public string ToyTargetPick = string.Empty;   // (Toybox: who a toy goes into - their ident; empty: the nearest)
+    public int ToySpotPick = -1;                // (Toybox: which spot - -1 the nearest; else 0 pussy, 1 anus, 2 oral, 9 shaft)
     public Dictionary<string, float[]>? ToyEdits;   // the hand holding a toy moved: "toy:side" - as SignEdits
     public int DpsToyHole = -1;                 // ...the spot it goes into (-1: each in turn)              // the DPS test prop: each spot's own offset - pussy, butthole, mouth x (right, up, forward m; tilt, turn, roll deg)
     public float[] JiggleStrength = { 1f, 1f, 1f, 3f };      // ...and how strong (1: as it comes)

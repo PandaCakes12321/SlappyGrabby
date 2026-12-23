@@ -363,7 +363,15 @@ public sealed partial class Plugin {
             }
             foreach(var (npc, npcAt) in npcs) if(Vector3.Distance(npcAt, me.Position) <= 4f) AddToyTargets(targets, npc);
         }
-        toyTargetsNow = targets.ToArray();
+        // (the Toybox pickers: only the chosen target and spot, if one's set and in reach - else the nearest, as before)
+        var pickWho = config.ToyTargetPick.Length > 0 ? ToyTargetFor(config.ToyTargetPick) : 0;
+        var kept = new List<(nint, int)>();
+        foreach(var t in targets) {
+            if(config.ToyTargetPick.Length > 0 && (pickWho == 0 || t.Item1 != pickWho)) continue;
+            if(config.ToySpotPick >= 0 && t.Item2 != config.ToySpotPick) continue;
+            kept.Add(t);
+        }
+        toyTargetsNow = kept.ToArray();
         ToyAsks(me, on);
     }
 
@@ -431,6 +439,30 @@ public sealed partial class Plugin {
         targets.Add((who, 2));
         if(PenisModeOf(who) != PenisNone) targets.Add((who, ToySpotShaft));
     }
+
+    /// <summary>The targets the Toybox target picker offers: you, and pairs, that a toy can go into right now.</summary>
+    internal (string Ident, string Name)[] ToyTargetOptions() {
+        var list = new List<(string, string)>();
+        var me = SelfActor()?.Address ?? 0;
+        foreach(var (actor, _) in toyTargetsNow) {
+            if(actor == 0 || (actor != me && RemoteFor(actor) == null)) continue;
+            var ident = actor == me ? MyIdent() : IdentOf(actor);
+            var seen = false;
+            foreach(var (i, _) in list) if(i == ident) seen = true;
+            if(!seen) list.Add((ident, actor == me ? "You" : NameOf(actor)));
+        }
+        return list.ToArray();
+    }
+
+    /// <summary>The spots the Toybox hole picker offers right now.</summary>
+    internal int[] ToySpotOptions() {
+        var list = new List<int>();
+        foreach(var (_, spot) in toyTargetsNow) if(!list.Contains(spot)) list.Add(spot);
+        list.Sort();
+        return list.ToArray();
+    }
+
+    internal static string ToySpotName(int spot) => spot switch { 0 => "Pussy", 1 => "Anus", 2 => "Oral", ToySpotShaft => "Shaft", ToySpotBreasts => "Breasts", _ => "Spot " + spot };
 
     private bool DpsBetween(nint a, nint b) {
         foreach(var (from, on, _, _) in dpsNow) if((from == a && on == b) || (from == b && on == a)) return true;
