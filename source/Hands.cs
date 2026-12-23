@@ -4486,7 +4486,12 @@ public sealed partial class Plugin {
                 // (coming over on its way back - let go, or out of reach: to the animation's arm, not the one it held)
                 ArmPoints(body, pose, side, came != null && hold.Weight <= 0 ? blendFrom : null, out armTo) &&
                 ArmPoints(body, pose, side, came ?? blendFrom, out armFrom);
-            if(w < 0.999f) BlendArm(pose, armTree, blendsFrom, touched, w, arcs: hold.Slap ? null : hold.BlendArcs, frame: renderFrame);
+            // (fork) Staged reach: each joint on its own timing - the collarbone first, then the upper arm, forearm, hand - and the
+            // elbow lifted partway through, so the arm clears the body instead of cutting through it
+            var staged = config.StagedReach && !hold.Slap ? StagedWeights(body, pose, side, upper, fore, hand, armTree, hold.Weight,
+                hold.Actor == actor && (side == 0 ? palmTarget.X < -0.02f : palmTarget.X > 0.02f)) : null;
+            if(w < 0.999f) BlendArm(pose, armTree, blendsFrom, touched, w, each: staged == null ? null : i => staged.TryGetValue(i, out var sw) ? sw : w, arcs: hold.Slap ? null : hold.BlendArcs, frame: renderFrame);
+            if(staged != null && w < 0.999f) StagedElbowLift(body, pose, side, upper, hold.Weight, touched);
             if(hold is { Slap: true, Swing: { } swung }) SlapNote(body, pose, armTree, swung);
             if(came != null) BlendArm(pose, armTree, came, touched, over, arcs: hold.ComeArcs, frame: renderFrame);
             else hold.CameFrom = null;
@@ -4745,6 +4750,51 @@ public sealed partial class Plugin {
 
     private unsafe Vector3 PalmCentre(Body body, hkaPose* pose, int side, Vector3 wrist) =>
         Read(pose, BoneIndex(body, pose, $"j_naka_a_{SideName[side]}"), out var middle, out _) ? Vector3.Lerp(wrist, middle, 0.6f) : wrist;
+
+    /// <summary>(Fork) Staged reach: each arm bone's own blend weight from the hold's raw weight (0 animation .. 1 ours) - the
+    /// collarbone over the first part of it, the upper arm, the forearm, the hand over the last (going back: the hand first,
+    /// the collarbone last). Reaching across your body: the collarbone sooner still. Bones off the chain go with their
+    /// parent.</summary>
+    private unsafe Dictionary<int, float> StagedWeights(Body body, hkaPose* pose, int side, int upper, int fore, int hand, int[] tree, float raw, bool across) {
+        static float Stage(float t, float from, float to) => SmoothStep(Math.Clamp((t - from) / (to - from), 0f, 1f));
+        raw = Math.Clamp(raw, 0f, 1f);
+        var collar = BoneIndex(body, pose, $"j_sako_{SideName[side]}");
+        var weights = new Dictionary<int, float>(tree.Length);
+        var parents = pose->Skeleton->ParentIndices;
+        var plain = SmoothStep(raw);
+        foreach(var index in tree) {
+            float wb;
+            if(index == collar) wb = across ? Stage(raw, 0f, 0.3f) : Stage(raw, 0f, 0.45f);
+            else if(index == upper) wb = Stage(raw, 0.1f, 0.7f);
+            else if(index == fore) wb = Stage(raw, 0.25f, 0.88f);
+            else if(index == hand) wb = Stage(raw, 0.4f, 1f);
+            else {
+                var parent = index < parents.Length ? parents[index] : -1;
+                wb = parent >= 0 && weights.TryGetValue(parent, out var pw) ? pw : plain;
+            }
+            weights[index] = wb;
+        }
+        return weights;
+    }
+
+    /// <summary>(Fork) Staged reach's elbow lift: the upper arm (and all below it) turned about the shoulder so the elbow rises
+    /// up and out, most halfway through the reach and none at either end - the hand arcs in instead of sliding.</summary>
+    private unsafe void StagedElbowLift(Body body, hkaPose* pose, int side, int upper, float raw, HashSet<int> touched) {
+        var bump = MathF.Sin(Math.Clamp(raw, 0f, 1f) * MathF.PI);
+        var degrees = Math.Clamp(config.StagedLift, 0f, 60f) * bump;
+        if(degrees < 0.1f) return;
+        var fore = BoneIndex(body, pose, $"j_ude_b_{SideName[side]}");
+        if(fore < 0 || !Read(pose, upper, out var shoulder, out _) || !Read(pose, fore, out var elbow, out _)) return;
+        var way = elbow - shoulder;
+        if(way.LengthSquared() < 1e-8f) return;
+        way = Vector3.Normalize(way);
+        var lift = Vector3.Normalize(Vector3.UnitY + (side == 0 ? Vector3.UnitX : -Vector3.UnitX) * 0.5f);
+        var axis = Vector3.Cross(way, lift);
+        if(axis.LengthSquared() < 1e-6f) return;
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), degrees * MathF.PI / 180f);
+        if(!float.IsFinite(turn.W)) return;
+        RotateSubtree(body, pose, upper, shoulder, turn, touched);
+    }
 
     /// <summary>Blends an arm (its bones parent first) between the animation's and ours, joint by joint: each bone's turn
     /// and offset against its parent blended, then carried down the blended parent. Bone by bone in model space (as it
