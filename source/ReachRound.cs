@@ -720,7 +720,7 @@ public sealed partial class Plugin {
                 elbowLong += Vector3.Distance(before, put) * round.Unit;
                 before = put;
             }
-            hold.ReachFor = Math.Clamp(ReachTime + MathF.Max(wayLong, elbowLong) * ReachPerMetre, ReachTime, ReachTimeMost);
+            hold.ReachFor = MathF.Max(ReachTime, MathF.Min(ReachTime + MathF.Max(wayLong, elbowLong) * ReachPerMetre, ReachTimeMost));   // (the grab speed setting may be above ReachTimeMost: never a clamp with min above max)
         }
         // (between the steps: one line with no corner in it, nor in how fast it turns)
         var x = Math.Clamp(w, 0, 1) * Stages;
