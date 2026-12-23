@@ -1162,7 +1162,7 @@ public sealed partial class Plugin {
         output.Clear();
         which.Clear();
         var body = BodyFor(who);
-        var noHair = pickNoHair || HairRefused(who);
+        var noHair = pickNoHair || HairRefused(who) || config.HairOff;   // (fork: your hands never on anyone's hair while Prevent hair pulling is on)
         var lala = LalaGuard(who);
         void One(int n) {
             var v = cloud.Vertices[n];

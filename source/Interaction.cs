@@ -228,7 +228,7 @@ public sealed partial class Plugin {
             // skin's pick left (over the face, a breast, someone else in front...: the skin's)
             if(picked && skins.TryGetValue(pickedActor, out var hairCloud) && pickedVertex >= 0 && pickedVertex < hairCloud.Vertices.Count &&
                hairCloud.Vertices[pickedVertex].Area == TouchArea.Hair) {
-                if(config.ZoneOn(ZoneKind.Hair) && !HairRefused(pickedActor) && HairTarget(pickedActor, pickedVertex, pickCamera, out var hairTarget)) {
+                if(config.ZoneOn(ZoneKind.Hair) && !config.HairOff && !HairRefused(pickedActor) && HairTarget(pickedActor, pickedVertex, pickCamera, out var hairTarget)) {
                     targets.RemoveAll(t => t.Actor == pickedActor && t.Zone == HairZone);   // (their circle on the lock nearest the mouse: this one instead)
                     targets.Add(hairTarget);
                     hovered = targets.Count - 1;
@@ -524,7 +524,7 @@ public sealed partial class Plugin {
                 if(zone.Kind == ZoneKind.Hair) {
                     // hair: one circle, on the lock nearest the mouse where it's nearest (everything: on the lock being
                     // pulled - where a hand on it is looked for). Their hair set not to be grabbed: none
-                    if(!HairRefused(actor) && HairSpot(actor, camera, zone.Radius * size, heldZone.HasValue, out var hairLock, out var hairAlong, out var hairAt, out var hairDir, out var hairLever))
+                    if(!config.HairOff && !HairRefused(actor) && HairSpot(actor, camera, zone.Radius * size, heldZone.HasValue, out var hairLock, out var hairAlong, out var hairAt, out var hairDir, out var hairLever))
                         AddCircle(z, zone, hairAt, hairDir, hairDir, Vector3.Zero, hairAlong, hairLever, hairLock);
                     continue;
                 }
