@@ -154,6 +154,7 @@ public sealed partial class Plugin {
             var character = new (string Id, FontAwesomeIcon Icon, string Label, bool Lit, Action Do, string Tip)[] {
                 ("face", FontAwesomeIcon.Smile, "Face", plugin.mainConfig.IdleFace != 0, plugin.idleFaceWindow.Toggle, "Pick an idle face - worn out of a DPS. Pairs near you see it too.  (/slappy faces - or /slappy face <name>)"),
                 ("signs", FontAwesomeIcon.HandPaper, "Signs", plugin.characterSign.Kind != Gesture.None, plugin.signsWindow.Toggle, "Raise either hand or both and make a sign.  (/slappy signs - or /slappy sign <name>)"),
+                ("props", FontAwesomeIcon.GlassMartiniAlt, "RP Props", plugin.RpAnyMine, plugin.rpWindow.Toggle, "Drinks, smokes, flowers, a microphone, a camera: hold them and use them.  (/slappy props)"),
             };
             var togetherWide = TileRowWidth(tiles, true);
             var funWide = TileRowWidth(fun, true);
@@ -163,8 +164,9 @@ public sealed partial class Plugin {
             var sideWide = MathF.Max(togetherWide + BlockGap + funWide, least);
             var layout = Math.Clamp(size.X - padding.X * 2, least, sideWide);
             plugin.layoutLeft = left;
-            // (a key being set from a button's right-click: caught here, the keybinds tab not open)
-            if(plugin.CapturingKey != 0) UpdateKeyCapture(config);
+            // (a key being set from a button's right-click: caught here, the keybinds tab not open - and a mouse button just
+            // set let go of: till then no key's button takes a click)
+            if(plugin.CapturingKey != 0 || plugin.CaptureMouseGuard > 0) UpdateKeyCapture(config);
 
             if(!MainLayout.Valid(config.SectionOrder)) config.SectionOrder = MainLayout.Default();
             if(draftOrder != null) changed |= EditBar(layout);
@@ -313,6 +315,10 @@ public sealed partial class Plugin {
                 if(plugin.leashLines.Count == 0 && plugin.leashCarry) { if(NowRow(FontAwesomeIcon.Link, "Leash", "in your hands", null, "leashcarry")) { plugin.HideMyLeashNow(); plugin.leashCarry = false; } anything = true; }
                 if(plugin.fightOn) { if(NowRow(FontAwesomeIcon.FistRaised, "Fight", "you're in one", null, "fightnow")) plugin.FightCommand("leave"); anything = true; }
                 if(plugin.phoneUp) { if(NowRow(FontAwesomeIcon.MobileAlt, "Phone", "in your hand", null, "phonenow")) plugin.PutPhoneAway(); anything = true; }
+                if(plugin.RpMineNamed() is { Length: > 0 } props) { if(NowRow(FontAwesomeIcon.Smoking, "Props", props, null, "propsnow")) plugin.PutPropsAway(false); anything = true; }
+                if(plugin.HoldingToys) { if(NowRow(FontAwesomeIcon.HandHolding, "Toys", plugin.toyInHand[0] >= 0 && plugin.toyInHand[1] >= 0 ? "in both hands" : "in your hand", null, "toysnow")) plugin.toyInHand[0] = plugin.toyInHand[1] = -1; anything = true; }
+                var remoteRow = 0;
+                foreach(var (label, stop) in plugin.RemoteToyRows()) { if(NowRow(FontAwesomeIcon.Bolt, "Toy remote", label, null, $"remotenow{remoteRow++}")) stop(); anything = true; }
                 if((config.DangleParts & LooseAll) != 0) { if(NowRow(FontAwesomeIcon.Feather, "Dangle", "your limbs hang loose", null, "danglenow")) { config.DangleParts = 0; changed = true; } anything = true; }
                 if(!anything) {
                     var dps = plugin.GrabbingTits;
@@ -407,6 +413,7 @@ public sealed partial class Plugin {
         private void StopAll() {
             plugin.LetGoOfEverything("settings button");
             if(plugin.phoneUp) plugin.PutPhoneAway();
+            plugin.PutPropsAway();
             // (your sign and your face too - unless they're set to be kept)
             if(!plugin.mainConfig.PreserveSign) plugin.LowerSign();
             if(!plugin.mainConfig.PreserveEmotion && (plugin.mainConfig.IdleFace != 0 || plugin.mainConfig.IdleFaceMouth != 0)) {
@@ -663,7 +670,7 @@ public sealed partial class Plugin {
                         "hold" => config.HoldHandsKey, "carry" => config.CarryKey, "tail" => config.TailDragKey, "kiss" => config.LipKissKey,
                         "hug" => config.HugKey, "leash" => config.LeashKey, _ => 0
                     };
-                    var target = t.Id is "phone" or "dangle" or "leash" or "face" or "signs" ? null : Targets.Target;
+                    var target = t.Id is "phone" or "dangle" or "leash" or "face" or "signs" or "props" ? null : Targets.Target;
                     var heading = target == null ? t.Label : $"{t.Label} - Target: {target.Name.TextValue}";
                     var detail = waiting ? "Waiting for a response.\n" + t.Tip : missing ? "Select a target first.\n" + t.Tip : t.Tip;
                     var menu = TileKey(t.Id) == 0 ? "Command" : "Keybind and command";
@@ -867,7 +874,7 @@ public sealed partial class Plugin {
         private static int TileKey(string id) => id switch { "hold" => 5, "carry" => 13, "tail" => 23, "kiss" => 15, "hug" => 16, "leash" => 14, _ => 0 };
         private static string TileCommand(string id) => id switch {
             "hold" => "/slappy hold", "carry" => "/slappy carry", "tail" => "/slappy tail", "kiss" => "/slappy kiss target", "hug" => "/slappy hug",
-            "leash" => "/slappy leash", "fight" => "/slappy fight", "phone" => "/slappy phone", "dangle" => "/slappy dangle", "balloon" => "/slappy balloon", "face" => "/slappy faces", "signs" => "/slappy signs", _ => string.Empty,
+            "leash" => "/slappy leash", "fight" => "/slappy fight", "phone" => "/slappy phone", "dangle" => "/slappy dangle", "balloon" => "/slappy balloon", "face" => "/slappy faces", "signs" => "/slappy signs", "props" => "/slappy props", _ => string.Empty,
         };
         private static string DpsCommandText(int which, bool bottom) =>
             $"/slappy {(bottom ? "bot" : "top")} {(which switch { 0 => "pussy", 1 => "butthole", 2 => "mouth", DpsLeftHand => "lhand", DpsTits => "tits", _ => "rhand" })}";
@@ -875,11 +882,12 @@ public sealed partial class Plugin {
         /// <summary>(The climax heart) its popup, opened by a right-click: the heart's, Cum's or Aimed cum's keybind and command.</summary>
         internal void HeartBindPopup(string popup, int which) {
             if(!PluginTip.BeginPopup(popup)) return;
+            plugin.heartBindDrawnFrame = ImGui.GetFrameCount();
             var config = plugin.config;
             var (name, command) = which switch { 20 => ("Cum", "/slappy cum"), 21 => ("Aimed cum", "/slappy cum aim"), _ => ("Climax", "/slappy dps climax") };
             ImGui.TextColored(Soft, name);
             ImGui.Separator();
-            if(plugin.CapturingKey != 0) UpdateKeyCapture(config);
+            if(plugin.CapturingKey != 0 || plugin.CaptureMouseGuard > 0) UpdateKeyCapture(config);
             if(ImGui.BeginTable("##heartbindtable", 4, ImGuiTableFlags.SizingFixedFit)) {
                 ImGui.TableSetupColumn("what", ImGuiTableColumnFlags.WidthFixed, 70 * Scale);
                 ImGui.TableSetupColumn("key", ImGuiTableColumnFlags.WidthFixed, 170 * Scale);
@@ -1389,7 +1397,7 @@ public sealed partial class Plugin {
                     changed |= KeyRow(10, "Left Hand (Grab/Slap)", ref config.LeftHandKey, false, false, ref none, "With the grab key held: your left hand.");
                     changed |= KeyRow(11, "Right Hand (Grab/Slap)", ref config.RightHandKey, false, false, ref none, "With the grab key held: your right hand.");
                     changed |= KeyRow(12, "Slide (Hands/Mouth)", ref config.SlideKey, false, false, ref none, "Held: the hand on a body - or your mouth - follows the mouse over the skin.");
-                    changed |= KeyRow(1, "Grab / slap", ref config.Key, false, false, ref none, "Hold it and click a body: a quick click slaps, holding grabs and pulls.\nHolding: middle mouse slides the hand, the wheel turns your elbow.");
+                    changed |= KeyRow(1, "Grab / slap", ref config.Key, false, false, ref none, "Hold it and click a body: a quick click slaps, holding grabs and pulls.\nHolding: middle mouse slides the hand; the other hand's button, held and dragged, moves your elbow.\nA hand that stays there: drag its elbow with this key held.");
                     changed |= KeyRow(2, "Group grab", ref config.GroupKey, false, false, ref none, "Hold it instead of the grab key: both sides at once (both cheeks, both breasts).");
                     changed |= KeyRow(3, "Hand lock", ref config.HandLockKey, true, false, ref none, "Press: your hands keep holding after you let go of the mouse.\nPress again: the grabs let go (hand holding and leashes stay - \"Let go of all\" ends those).");
                     changed |= HideNoteTick(3, ref config.HideLockNote);
@@ -1522,6 +1530,7 @@ public sealed partial class Plugin {
             else if(which == 21) config.CumAimKey = combo;
             else if(which == 22) config.MilkKey = combo;
             else if(which == 23) config.TailDragKey = combo;
+            else if(which == 24) { config.ToyMotionKey = combo; plugin.NoteCombos(); }
             else config.Key = combo;
             plugin.Save();
         }
