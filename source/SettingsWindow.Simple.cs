@@ -27,6 +27,7 @@ public sealed partial class Plugin {
         private (string Id, FontAwesomeIcon Icon, string Label, bool Lit, Action Do, string Tip)[] CharacterTiles() => new (string, FontAwesomeIcon, string, bool, Action, string)[] {
             ("face", FontAwesomeIcon.Smile, "Face", plugin.mainConfig.IdleFace != 0, plugin.idleFaceWindow.Toggle, "Pick an idle face - worn out of a DPS. Pairs near you see it too.  (/slappy face)"),
             ("signs", FontAwesomeIcon.HandPaper, "Signs", plugin.characterSign.Kind != Gesture.None, plugin.signsWindow.Toggle, "Raise either hand or both and make a sign.  (/slappy signs)"),
+            ("props", FontAwesomeIcon.GlassMartiniAlt, "RP Props", plugin.RpAnyMine, plugin.rpWindow.Toggle, "Drinks, smokes, flowers, a microphone, a camera: hold them and use them.  (/slappy props)"),
         };
         private static readonly Vector4 Lilac = new(0.72f, 0.6f, 1f, 1f);
         private static readonly Vector4 LilacLit = new(0.5f, 0.38f, 0.82f, 1f);
