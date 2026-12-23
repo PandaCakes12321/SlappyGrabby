@@ -146,6 +146,7 @@ public sealed partial class Plugin {
             Toggle(Page.Grab,"Movement","GrabApproach","Walk into reach","Move closer to a target you cannot reach.", "approach",c=>ref c.GrabApproach),
             Toggle(Page.Grab,"Movement","GrabTwist","Turn toward target","Face the point you are grabbing.", "rotation twist",c=>ref c.GrabTwist),
             Toggle(Page.Grab,"Hair","HairOff","Prevent hair pulling","Redirect grabs to your head.", "ignore hair",c=>ref c.HairOff),
+            Toggle(Page.Grab,"Tail","Tail","Tail grabs","Your hands can take hold of tails (yours and everyone's). Off: tails can't be grabbed.", "tail grab hold drag stop annoying",c=>ref c.Tail),
             // (fork) the arm settings
             Toggle(Page.Grab,"Arms","AvoidBody","Keep arms out of your body","The elbow goes round your body instead of the arm sinking into it.", "clipping elbow avoid torso",c=>ref c.AvoidBody),
             new(Page.Grab,"Arms","ArmClearance","Arm clearance","How thick your arm counts as when keeping it off your body.", "clipping thickness elbow",
