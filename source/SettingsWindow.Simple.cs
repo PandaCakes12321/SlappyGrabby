@@ -37,6 +37,7 @@ public sealed partial class Plugin {
             ("fight", FontAwesomeIcon.FistRaised, "Fight", plugin.fightOn, () => plugin.FightCommand(string.Empty), "A fight with your target - or the fight's menu.  (/slappy fight)"),
             ("phone", FontAwesomeIcon.MobileAlt, "Phone", plugin.phoneUp, plugin.PhoneCommand, "A phone in your hand - selfies, the back camera, or watch yourself hold it.  (/slappy phone)"),
             ("dangle", FontAwesomeIcon.Feather, "Dangle", (plugin.config.DangleParts & LooseAll) != 0, plugin.optionsWindow.ShowDangle, "Which of your limbs hang loose.  (/slappy dangle)"),
+            ("toys", FontAwesomeIcon.Star, "Toys", plugin.HoldingToys || plugin.toyboxWindow.IsOpen, plugin.toyboxWindow.Toggle, "Toys to hold in either hand - pick, put away, and see the toys on your pairs."),
             ("balloon", BalloonIcon, "Balloon", plugin.leashLines.Exists(l => l.Balloon), plugin.BalloonButton, "Your target on a string, floating above your hand like a balloon - an NPC or a pair. Nobody targeted: the Balloons window.  (/slappy balloon)"),
         };
 
