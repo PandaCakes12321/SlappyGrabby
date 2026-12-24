@@ -57,7 +57,7 @@ public sealed partial class Plugin {
 
     internal const int ToySpotShaft = 9;                 // (a spot that's a shaft - the sleeve's)
     internal const int ToySpotBreasts = 10;              // (the wand on breasts - taking it: moans and the face, as any toy)
-    private const float ToyNear = 0.45f, ToyLetGo = 0.9f;   // (a spot this near the tip: gone for; this far: let go of)
+    private const float ToyNear = 1.1f, ToyLetGo = 1.6f;   // (a spot this near the tip: gone for; this far: let go of - Start looks further than before, so it finds one)
     private const float SleeveInner = 0.0132f;   // (its tightest: the ribs and the openings)           // (the sleeve's channel, its ribs in: toy-model metres)
     private const float WandNeck = 0.216f;               // (the wand: past here it buzzes)
     private const float ToyGripGap = 0.008f;             // (the fingers' thickness between the palm and the toy)
@@ -123,6 +123,7 @@ public sealed partial class Plugin {
         public double Phase, LastAt;
         public float Weight;                   // (into the motion: 0 held where set, 1 going)
         public nint Target; public int Spot = -1, End = 1;
+        public bool MotionPick;                // (the spot was picked by Motion - let go of when it stops)
         public bool Fixed; public Vector3 FixedAt, FixedWay;
         public ArmJoints Joints;               // (the arm as posed: for the elbow's handle)
         public Vector3 GizmoAt; public Quaternion GizmoHeading = Quaternion.Identity; public float GizmoLength; public int GizmoFrame = -100;
@@ -1072,7 +1073,13 @@ public sealed partial class Plugin {
                     }
                 }
                 run.Engaged = run.Target != 0;
-            } else run.Engaged = ToyByHand(run, def, run.Engaged, gripHeld, axis, inHand, free, modelOf);
+                run.MotionPick = run.Engaged;
+            } else {
+                // (Motion stopped: the spot Motion went for is let go of - it stops going in, and doesn't stay put in it.
+                // By hand from here: the opening the toy's held at, as before)
+                if(run.MotionPick) { run.Target = 0; run.Spot = -1; run.Engaged = false; run.MotionPick = false; }
+                run.Engaged = ToyByHand(run, def, run.Engaged, gripHeld, axis, inHand, free, modelOf);
+            }
         }
         run.HandIn = Math.Clamp(run.HandIn + dt / 0.18f * (run.Engaged ? 1 : -1), 0f, 1f);
         if(!run.Engaged && run.HandIn <= 0f && run.Weight <= 0f) { run.Target = 0; run.Spot = -1; run.Fixed = false; }
