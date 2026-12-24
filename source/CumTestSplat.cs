@@ -68,7 +68,7 @@ public sealed partial class Plugin {
             };
             if(!KeepSkinBlob(piece, null)) continue;
             put++;
-            if(at != Vector3.Zero) CumEyeHit(me, at);
+            if(at != Vector3.Zero) CumEyeHit(me, at, false);   // (the test splat: the face as drawn, not measured)
         }
         if(LoggingOn) Log.Warning($"[splat] {put} put on your skin ({centre.PartBone})");
     }
