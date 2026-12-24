@@ -253,7 +253,8 @@ public sealed partial class Plugin {
     private unsafe RpItem? RpEquip(nint who, int side, string type, float fill, out string why) {
         why = string.Empty;
         if(!RpReady()) { why = rpProblem.Length > 0 ? "The props couldn't be loaded." : "Still loading."; return null; }
-        if(!RpType(type) || rpItems.Values.Count(i => i.P.Owner == who && !i.Going) >= RpMost) { why = $"{RpMost} props at once at most."; return null; }
+        if(!RpType(type)) { why = $"This prop isn't in the loaded catalog: {type}."; return null; }
+        if(rpItems.Values.Count(i => i.P.Owner == who && !i.Going) >= RpMost) { why = $"{RpMost} props at once at most."; return null; }
         var scene = RpSceneNow();
         if(!RpTrack(who)) { why = "Your character isn't ready."; return null; }
         // (side -1, 2 - a pair's: there already, put down or between the lips)
