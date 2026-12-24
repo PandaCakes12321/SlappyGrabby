@@ -95,7 +95,8 @@ public sealed partial class Plugin {
             nativeGhostQueuedGeneration = generation;
             nativeGhostWork = Task.Run(() => PrepareNativeGhost(pose, generation, current));
         }
-        if(current == null || current.Generation != generation || now - current.Pose.Request.At > 350) {
+        // Geometry can lag the UI solve. Its generation ties it to the currently displayed actor.
+        if(current == null || current.Generation != generation) {
             HideNativeGhost();
             return;
         }

@@ -123,13 +123,13 @@ public sealed partial class Plugin {
         var dt = Math.Clamp(ImGui.GetIO().DeltaTime, 0f, 0.05f);
         var blend = 1f - MathF.Exp(-20f * dt);
         var next = handPreviewResult;
+        // Keep the last usable solve visible while the same target is being solved again.
         var valid = request != null && next != null && request.SameSubject(next.Request) &&
-            now - next.Request.At <= 300 && next.Mesh.Count != 0;
-        var show = request == null && handPreviewDisplay != null && now - handPreviewLastSeen < 65;
+            now - next.Request.At <= 900 && next.Mesh.Count != 0;
+        var show = request == null && handPreviewDisplay != null && now - handPreviewLastSeen < 250;
         if(valid && next is { } result && request is { } aim) {
-            var newHand = handPreviewDisplay == null || !result.Request.SameSubject(handPreviewDisplay.Request) ||
-                handPreviewDisplay.Sides != result.Sides;
-            // let the old ghost fade first if the cursor crosses to another actor or hand
+            var newHand = handPreviewDisplay == null || !result.Request.SameSubject(handPreviewDisplay.Request);
+            // Fade between actors. A change of hand on the same actor can update in place.
             if(!newHand || handPreviewOpacity <= 0.12f) {
                 var goal = result.Anchor;
                 // follow small changes in the picked contact while the next IK pose is being worked out
@@ -192,11 +192,13 @@ public sealed partial class Plugin {
     private unsafe void SolveHandPreview() {
         var now = Environment.TickCount64;
         if(Volatile.Read(ref handPreviewRequest) is not { } request) return;
-        if(!config.ShowHandPreview || now - request.At > 150) {
+        if(!config.ShowHandPreview) {
             if(ReferenceEquals(Interlocked.CompareExchange(ref handPreviewRequest, null, request), request))
                 handPreviewResult = null;
             return;
         }
+        // A stalled UI may have an old request. Keep the last result until a fresh request arrives.
+        if(now - request.At > 150) return;
         var previous = handPreviewResult;
         // expensive grips leave more time between solves; the display keeps gliding between them
         var interval = Math.Clamp(handPreviewSolveMs * (request.Partner == null ? 12.0 : 30.0), 90.0, 230.0);
@@ -306,6 +308,8 @@ public sealed partial class Plugin {
                 }
             }
         }
+        // A missed solve should not replace a recent usable pose with an empty mesh.
+        if(sideMask == 0 && previous != null && request.SameSubject(previous.Request) && now - previous.Request.At < 900) return;
         using var publish = Time("preview: publish");
         for(var hand = 0; hand < previewHolds.Length; hand++)
             if((sideMask & (1 << hand)) == 0) previewHolds[hand] = null;
