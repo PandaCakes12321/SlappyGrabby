@@ -123,14 +123,12 @@ public sealed partial class Plugin {
         var dt = Math.Clamp(ImGui.GetIO().DeltaTime, 0f, 0.05f);
         var blend = 1f - MathF.Exp(-20f * dt);
         var next = handPreviewResult;
-        // (a solve can lag a few frames behind the mouse, or skip a frame: the last good ghost stays up through that, so it
-        // doesn't fade out and back in - only a different actor or a long gap ends it)
         var valid = request != null && next != null && request.SameSubject(next.Request) &&
-            now - next.Request.At <= 900 && next.Mesh.Count != 0;
-        var show = request == null && handPreviewDisplay != null && now - handPreviewLastSeen < 250;
+            now - next.Request.At <= 300 && next.Mesh.Count != 0;
+        var show = request == null && handPreviewDisplay != null && now - handPreviewLastSeen < 65;
         if(valid && next is { } result && request is { } aim) {
-            // (a change of hand, or of which side is picked, swaps the ghost in place - it doesn't fade it out and back)
-            var newHand = handPreviewDisplay == null || !result.Request.SameSubject(handPreviewDisplay.Request);
+            var newHand = handPreviewDisplay == null || !result.Request.SameSubject(handPreviewDisplay.Request) ||
+                handPreviewDisplay.Sides != result.Sides;
             // let the old ghost fade first if the cursor crosses to another actor or hand
             if(!newHand || handPreviewOpacity <= 0.12f) {
                 var goal = result.Anchor;
@@ -194,13 +192,11 @@ public sealed partial class Plugin {
     private unsafe void SolveHandPreview() {
         var now = Environment.TickCount64;
         if(Volatile.Read(ref handPreviewRequest) is not { } request) return;
-        if(!config.ShowHandPreview) {
+        if(!config.ShowHandPreview || now - request.At > 150) {
             if(ReferenceEquals(Interlocked.CompareExchange(ref handPreviewRequest, null, request), request))
                 handPreviewResult = null;
             return;
         }
-        // (a frame that stalled: this request is too old to aim at, but the last ghost is still right - it stays)
-        if(now - request.At > 150) return;
         var previous = handPreviewResult;
         // expensive grips leave more time between solves; the display keeps gliding between them
         var interval = Math.Clamp(handPreviewSolveMs * (request.Partner == null ? 12.0 : 30.0), 90.0, 230.0);
@@ -310,8 +306,6 @@ public sealed partial class Plugin {
                 }
             }
         }
-        // (no hand reached this time: the last good ghost stays up a moment rather than a blank one replacing it - a flash)
-        if(sideMask == 0 && previous != null && request.SameSubject(previous.Request) && now - previous.Request.At < 900) return;
         using var publish = Time("preview: publish");
         for(var hand = 0; hand < previewHolds.Length; hand++)
             if((sideMask & (1 << hand)) == 0) previewHolds[hand] = null;
