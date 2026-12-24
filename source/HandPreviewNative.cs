@@ -15,7 +15,7 @@ namespace GrabbySlappy;
 
 public sealed partial class Plugin {
     private sealed record NativeGhostGeometry(HandPreviewResult Pose, int Generation, GhostSkinPose Skin);
-    private sealed record NativeGhostFrame(NativeGhostGeometry Geometry, Vector3 Anchor, Vector4 Tint, long At, bool AtOnce = false);
+    private sealed record NativeGhostFrame(NativeGhostGeometry Geometry, Vector3 Anchor, Vector4 Tint, long At, bool AtOnce = false, bool HandPreview = false);
     private NativeGhostFrame? nativeGhostFrame;
     private NativeGhostGeometry? nativeGhostGeometry;
     private Task<NativeGhostGeometry?>? nativeGhostWork;
@@ -106,7 +106,7 @@ public sealed partial class Plugin {
             GhostTrouble("the moment to draw it in the game's picture never came (something else drawing over the game can do that).", now);
             return;
         }
-        Volatile.Write(ref nativeGhostFrame, new NativeGhostFrame(current, handPreviewAnchor, PreviewTint(current.Pose.OutOfReach, now), now));
+        Volatile.Write(ref nativeGhostFrame, new NativeGhostFrame(current, handPreviewAnchor, PreviewTint(current.Pose.OutOfReach, now), now, HandPreview: true));
     }
 
     private const string GhostNoSmoothing = "the game's picture is drawn in a way it can't be put into (multisampled).";
@@ -257,7 +257,8 @@ public sealed partial class Plugin {
                             if(backbuffer != null && !passes.BeforeUi(context, count, targets, depth, solid, backbuffer, out on, overNames: true) && passes.Next(count, targets, depth, solid, backbuffer)) on = backbuffer;
                             if(on != null) {
                                 var late = Environment.TickCount64 - 150;
-                                if(frame != null && frame.At <= late) frame = null;
+                                // Hand previews are explicitly cleared when aiming stops. Allow a stalled UI frame to pass.
+                                if(frame != null && frame.At <= (frame.HandPreview ? Environment.TickCount64 - 2000 : late)) frame = null;
                                 if(smoke != null && smoke.At <= late) smoke = null;
                                 if(liquid != null && liquid.At <= late) liquid = null;
                                 if(mood != null && mood.At <= late) mood = null;

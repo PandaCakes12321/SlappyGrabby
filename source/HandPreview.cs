@@ -123,10 +123,14 @@ public sealed partial class Plugin {
         var dt = Math.Clamp(ImGui.GetIO().DeltaTime, 0f, 0.05f);
         var blend = 1f - MathF.Exp(-20f * dt);
         var next = handPreviewResult;
-        // Keep the last usable solve visible while the same target is being solved again.
+        // A solve may fail or take longer than a UI frame. Keep the displayed pose while aiming at the same actor.
         var valid = request != null && next != null && request.SameSubject(next.Request) &&
             now - next.Request.At <= 900 && next.Mesh.Count != 0;
         var show = request == null && handPreviewDisplay != null && now - handPreviewLastSeen < 250;
+        if(!valid && request != null && handPreviewDisplay is { } displayed && request.SameSubject(displayed.Request)) {
+            show = true;
+            handPreviewLastSeen = now;
+        }
         if(valid && next is { } result && request is { } aim) {
             var newHand = handPreviewDisplay == null || !result.Request.SameSubject(handPreviewDisplay.Request);
             // Fade between actors. A change of hand on the same actor can update in place.
@@ -180,7 +184,7 @@ public sealed partial class Plugin {
         try {
             SolveHandPreview();
         } catch(Exception ex) {
-            handPreviewResult = null;
+            // Keep the last good result if a transient pose read fails.
             var now = Environment.TickCount64;
             if(now - handPreviewErrorAt > 5000) {
                 handPreviewErrorAt = now;
@@ -309,7 +313,8 @@ public sealed partial class Plugin {
             }
         }
         // A missed solve should not replace a recent usable pose with an empty mesh.
-        if(sideMask == 0 && previous != null && request.SameSubject(previous.Request) && now - previous.Request.At < 900) return;
+        if(sideMask == 0) return;
+        if(Volatile.Read(ref handPreviewRequest) is not { } latest || !request.SameSubject(latest)) return;
         using var publish = Time("preview: publish");
         for(var hand = 0; hand < previewHolds.Length; hand++)
             if((sideMask & (1 << hand)) == 0) previewHolds[hand] = null;
