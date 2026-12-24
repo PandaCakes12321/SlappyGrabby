@@ -77,7 +77,7 @@ public sealed partial class Plugin {
         // an eye it covered: open again
         if(eyeCovers.TryGetValue(body, out var cover) && Root(body, out var rootAt, out var rootTurn, out var rootSize))
             for(var side = 0; side < 2; side++)
-                if(cover.Want[side] > 0f && EyeAt(body, side, rootAt, rootTurn, rootSize, out var eye) && Vector3.DistanceSquared(eye, palm) <= reach2 * 1.5f) {
+                if(cover.Want[side] > 0f && EyeAt(body, side, rootAt, rootTurn, rootSize, false, out var eye) && Vector3.DistanceSquared(eye, palm) <= reach2 * 1.5f) {
                     cover.Want[side] = 0f;
                     wiped++;
                 }
