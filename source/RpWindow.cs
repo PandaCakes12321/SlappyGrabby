@@ -250,7 +250,9 @@ public sealed partial class Plugin {
         private Vector2 at;
         private string mixName = string.Empty;
 
-        public RpPropsWindow(Plugin plugin) : base(plugin, "RP Props (Experimental)###GrabbySlappyRpProps") { }
+        public RpPropsWindow(Plugin plugin) : base(plugin, "RP Props (Experimental)###GrabbySlappyRpProps") {
+            Flags &= ~ImGuiWindowFlags.NoCollapse;   // (the title bar's arrow folds it to a bar, again opens it)
+        }
 
         public override void OnOpen() => plugin.RpReady();
 

@@ -58,7 +58,7 @@ public sealed partial class Plugin {
         private int hand = 1;             // (the one a picked toy goes in)
         private bool colourDirty;
 
-        public ToyboxWindow(Plugin plugin) : base(plugin, "Toys (Experimental)###GrabbySlappyToybox", ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize) { }
+        public ToyboxWindow(Plugin plugin) : base(plugin, "Toys (Experimental)###GrabbySlappyToybox", ImGuiWindowFlags.AlwaysAutoResize) { }   // (the title bar's arrow shrinks it to a bar, again opens it)
 
         protected override void DrawBody() {
             var p = plugin;
