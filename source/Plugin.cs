@@ -90,6 +90,7 @@ public sealed class Settings : IPluginConfiguration {
     // grab with hands: your character reaches out with a hand (out of reach: the normal grab)
     public bool UseHands = true;
     public bool GrabApproach;
+    public float GposeListRange = 30f;   // (GPose: the people listed in the DPS list - within this many metres of you)
     public bool GposePuppet = true;       // (GPose: your GPose target grabs and kisses)
     public bool GposeWindowOpens = true;  // (GPose: its window opens on going in)
     public bool GrabObjects = true;   // (a hand on walls, tables, whatever's there: SurfaceHands.cs)
