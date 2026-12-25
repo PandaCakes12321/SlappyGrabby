@@ -5,11 +5,7 @@
 		<Authors>CandyApple</Authors>
 		<Product>Slappy &amp; Grabby</Product>
 		<Title>Slappy &amp; Grabby</Title>
-<<<<<<< HEAD
 		<Version>0.1.1885.17</Version>
-=======
-		<Version>0.1.1885.16</Version>
->>>>>>> main
 		<VersionComponents>3</VersionComponents>
 
 		<TargetFramework>net10.0-windows</TargetFramework>
