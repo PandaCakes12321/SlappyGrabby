@@ -189,9 +189,12 @@ public sealed partial class Plugin {
             yaw = MathF.Abs(toward) <= (walks ? 12 : 38) ? 0 : toward - MathF.Sign(toward) * (walks ? 8 : 24);
         }
         if(step.Length() > LeanStepMost) step *= LeanStepMost / step.Length();
+        // (no stepping toward it unless Walk into reach is on: the arm just reaches as far as it can)
+        if(!LeanStepsAllowed) step = Vector2.Zero;
         return new(step.Length() < .05f ? default : step, yaw);
     }
 
+    internal static bool LeanStepsAllowed;   // (set from the settings each frame: Walk into reach)
     private const float LeanOverIt = .64f;                        // (something done over it, a bottle in the hand: nearer than to lean a hand on it)
     /// <summary>...for something to be done there, with so far to go before what's there (metres).</summary>
     internal static LeanStance LeanStands(in LeanBase from, Vector3? left, Vector3? right, float room) {
