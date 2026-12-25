@@ -1180,6 +1180,7 @@ public sealed partial class Plugin {
     private void UpdateLeans() {
         // (where you've stepped to: not kept in a fight, switched off. The crouch key's level: till you walk off)
         var mine = SelfActor()?.Address ?? 0;
+        LeanStepsAllowed = config.GrabApproach;
         leanStayOff = !config.Enabled || !config.GrabObjects || BetweenAreas || Conditions[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat];
         // (GPose: your own copy there has them on now)
         if(mine != 0 && leanMe != 0 && mine != leanMe) for(var side = 0; side < 2; side++) if(leans.Remove((leanMe, side), out var its)) leans[(mine, side)] = its;
