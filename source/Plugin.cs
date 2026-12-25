@@ -146,10 +146,10 @@ public sealed class Settings : IPluginConfiguration {
     public bool CancelArmChanges = true;        // while a hand grabs: undo Customize+ & co's changes on that arm (drawn as posed)
     public bool NpcsThroughTeleports = true;    // a led NPC's copy comes along through teleports / zone changes
     public bool KeepNpcsInView = true;          // a led NPC: a copy on your screen walks with you (never drops out of range)
-    public bool LeadByHand = true;              // holding someone's hand and slow-walking: they walk along (on your screen)
+    public bool LeadByHand = false;             // holding someone's hand and slow-walking: they walk along (on your screen) - off: no walking at all
     public bool ClickMoveTest = false;          // test: Shift + left-click the ground to walk there
     public bool VanillaFollow = false;          // led by the hand / on a leash: your game's own /follow does the walking (not the plugin's)
-    public bool WalkWithPair = true;            // a pair leading you by the hand: your character walks with them (the game's movement input - instead of /follow)
+    public bool WalkWithPair = false;           // a pair leading you by the hand: your character walks with them (the game's movement input - instead of /follow)
     public float LeadTrail = 0.05f;             // leading by the hand: how far they walk behind your shoulder, more the quicker you go (0 = level beside you)
     public float LeadStart = 0.4f;              // leading by the hand: the trail / drag they start with as you set off (eased to the sliders over the catch up time)
     public float LeadSettle = 1f;                // leading by the hand: how long (seconds) after setting off the trail / drag takes to ease to the sliders
@@ -547,10 +547,10 @@ public sealed class Settings : IPluginConfiguration {
     public float SoundVolume = 0.75f;              // their loudness (on top of the game's sound effects volume)
     public float SoundDistance = 15f;              // how far from the camera they're still heard (m, 5-35) - full loudness within a tenth of it
     public float LeadDrag = 0.08f;              // leading by the hand: how sluggishly they take your steps - getting going a moment after you (0 = at once)
-    public bool WalkWhenHolding = true;         // holding someone's hand: you slow-walk (your walk toggle, put back after)
+    public bool WalkWhenHolding = false;        // holding someone's hand: you slow-walk (your walk toggle, put back after)
     public bool PairCopies = true;              // a synced pair you lead: a copy of them walks with you on your screen (smooth; their mods on it)
     public bool MatchFacing = true;             // test: walking with a pair / click-to-move keeps the facing (strafing / backpedalling) instead of turning to run
-    public bool FollowWhenLed = true;           // a pair holding your hand walks off: your game follows them (/follow)
+    public bool FollowWhenLed = false;          // a pair holding your hand walks off: your game follows them (/follow)
     public bool SyncEnabled = true;
     public string SyncServer = string.Empty;    // empty: the default server
     public string DevKey = string.Empty;
@@ -1142,6 +1142,18 @@ public sealed partial class Plugin : IDalamudPlugin {
             // (everything that goes by the shape of a body, as it's measured: on once; turned off after this, it stays off)
             config.MeasuredSpots = true;
             config.Version = 51;
+            Save();
+        }
+        if(config.Version < 52) {
+            // (all walking off, once: no walking together, no leading by hand, no following, no walk into reach, no delayed following, no crouch-to-reach step. Never turned back on by an update.)
+            config.WalkWithPair = false;
+            config.LeadByHand = false;
+            config.WalkWhenHolding = false;
+            config.FollowWhenLed = false;
+            config.DelayedFollowing = false;
+            config.GrabApproach = false;
+            config.GrabCrouchOn = false;
+            config.Version = 52;
             Save();
         }
         if(!ArmFewCores()) Log.Warning("[arm] APE's own number of cores kept");
