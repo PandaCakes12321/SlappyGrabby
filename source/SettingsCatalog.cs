@@ -217,6 +217,7 @@ public sealed partial class Plugin {
                 Requires:c=>c.LalaFaces ? null : "Enable Lalafell face mode."),
             Toggle(Page.Interface,"Main window","ClassicMainWindow","Original main window","Use the original card layout instead of the simple one.", "simple layout classic view",c=>ref c.ClassicMainWindow,
                 "The icon in each main window's top row switches too."),
+            new(Page.DPS,"Interaction settings","GposeListRange","GPose list range","How far away people are listed in the GPose DPS list.","gpose list range distance nearby",c=>c.GposeListRange,(c,v)=>c.GposeListRange=v,Control.Slider,5f,100f,"%.0f m"),
             Toggle(Page.Walking,"Hand holding","DelayedFollowing","Delay following","Start, turn and stop slightly after your partner.", "random walking",c=>ref c.DelayedFollowing,
                 "The delay varies slightly. Only your character is affected.", "Experimental. Works with hand holding only, not leashes."),
             new(Page.Walking,"Hand holding","DelayedFollowSeconds","Follow delay","", "late",c=>c.DelayedFollowSeconds,(c,v)=>c.DelayedFollowSeconds=v,

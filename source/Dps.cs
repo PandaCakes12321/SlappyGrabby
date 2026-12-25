@@ -102,20 +102,32 @@ public sealed partial class Plugin {
     private readonly DpsHole[] dpsDefaults = { DpsDefault(0), DpsDefault(1), DpsDefault(2) };
 
     /// <summary>The characters standing in GPose (not Lalafell), with their names - a number added where two share one.</summary>
+    // the GPose list is worked out once a second: names sorted A to Z, people within the range setting of you
+    private (long At, List<(nint Address, string Name)> List) poseActorsCache = (0, new());
     internal unsafe List<(nint Address, string Name)> DpsPoseActors() {
-        var list = new List<(nint, string)>();
         // (out of GPose: an actor of your own - Actors.cs)
-        if(!Client.IsGPosing) { foreach(var a in actors) if(ObjectAlive(a.Address) && !DrawnLalafell(a.Address)) list.Add((a.Address, a.Label)); return list; }
-        var seen = new Dictionary<string, int>();
+        if(!Client.IsGPosing) { var own = new List<(nint Address, string Name)>(); foreach(var a in actors) if(ObjectAlive(a.Address) && !DrawnLalafell(a.Address)) own.Add((a.Address, a.Label)); return own; }
+        var now = Environment.TickCount64;
+        if(now - poseActorsCache.At < 1000) return poseActorsCache.List;
+        var me = Objects.LocalPlayer;
+        var range = Math.Clamp(config.GposeListRange, 5f, 100f);
+        var found = new List<(nint Address, string Name)>();
         foreach(var obj in Objects) {
-            // (players nearby - synced or not, friend or not - are listed too: they're the lower numbers. Not your own character)
-            if(obj.ObjectIndex == 0 || obj is not Dalamud.Game.ClientState.Objects.Types.ICharacter) continue;
+            if(obj.ObjectIndex == 0 || obj is not Dalamud.Game.ClientState.Objects.Types.ICharacter) continue;   // (not your own character)
+            if(me != null && System.Numerics.Vector3.Distance(obj.Position, me.Position) > range) continue;
             if(Pose(obj.Address, out _) == null || DrawnLalafell(obj.Address) || IsStandIn(obj.Address)) continue;   // (people only - not our own stand-ins (fluid, leashes...), minions, props)
             var name = ActorLabelOf(obj.Address) ?? obj.Name.TextValue;   // (an actor of your own: as its panel calls it)
             if(name.Length == 0) name = $"Actor {obj.ObjectIndex}";
-            seen[name] = seen.TryGetValue(name, out var n) ? n + 1 : 1;
-            list.Add((obj.Address, seen[name] > 1 ? $"{name} ({seen[name]})" : name));
+            found.Add((obj.Address, name));
         }
+        found.Sort((x, y) => string.Compare(x.Name, y.Name, StringComparison.OrdinalIgnoreCase));
+        var seen = new Dictionary<string, int>();
+        var list = new List<(nint Address, string Name)>();
+        foreach(var (address, name) in found) {
+            seen[name] = seen.TryGetValue(name, out var count) ? count + 1 : 1;
+            list.Add((address, seen[name] > 1 ? $"{name} ({seen[name]})" : name));
+        }
+        poseActorsCache = (now, list);
         return list;
     }
 
