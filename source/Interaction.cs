@@ -14,6 +14,9 @@ namespace GrabbySlappy;
 
 // Holding the key: circles over the parts in reach; click = slap, hold = grab and pull.
 public sealed partial class Plugin {
+    // walk-into-reach is off for good: a grab (Alt, or a click) never walks you over to someone out of reach
+    private static readonly bool WalkIntoReachAllowed = false;
+
     /// <summary>A part's circle this frame.</summary>
     private readonly record struct Target(nint Actor, int Zone, Vector3 Centre, Vector2 Screen, float Pixels,
         Vector3 Outward, Vector3 SpinAxis, float Size, Quaternion RootRotation, Vector3 RootScale,
@@ -424,7 +427,8 @@ public sealed partial class Plugin {
                         $"movement hook {(walkHook != null)}, hands grab it {HandsGrab(ZoneDef.All[press.Target.Zone])}, riding {SelfRiding()}, " +
                         $"{FlatDistance(ActorAt(press.Target.Actor), why.Position):0.0} m away - {handsMissWhy}");
                 // too far for your hand (someone else - not far off): you walk over to them, and it's grabbed once in reach
-                if(!press.Hands && config.UseHands && config.GrabApproach && walkHook != null && SelfActor() is { } approacher && press.Target.Actor != approacher.Address &&
+                // (walking over to them when out of reach: switched off for good - holding Alt no longer walks you to people)
+                if(!press.Hands && WalkIntoReachAllowed && config.UseHands && config.GrabApproach && walkHook != null && SelfActor() is { } approacher && press.Target.Actor != approacher.Address &&
                         HandsGrab(ZoneDef.All[press.Target.Zone]) && !SelfRiding() &&
                         FlatDistance(ActorAt(press.Target.Actor), approacher.Position) < 12f) {
                     press.Approaching = true;
