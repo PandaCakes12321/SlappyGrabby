@@ -16,6 +16,8 @@ public sealed partial class Plugin {
         private Page? resetPage;
         private double fadeStart = -1;
         private string? pendingReset;
+        private bool factoryAsk;   // (General: every setting back to factory - asked first, typed)
+        private string factoryTyped = string.Empty;
         private readonly Dictionary<int,bool> detailChanges = new();
         private bool savePending, dpsUnavailable;
 
@@ -315,6 +317,26 @@ public sealed partial class Plugin {
                 ImGui.SameLine();
                 ImGui.SetCursorPosX(ImGui.GetCursorPosX() + MathF.Max(0,ImGui.GetContentRegionAvail().X - ImGui.GetFrameHeight()));
                 if(IconButton("##resetPage",FontAwesomeIcon.Redo,"Reset section")) resetPage = page;
+            }
+            if(page == Page.General && !results) {
+                if(ImGui.Button("Reset everything to factory settings###factoryreset")) { factoryAsk = true; factoryTyped = string.Empty; }
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Puts EVERY setting back to how it was when Slappy & Grabby was first installed. Cannot be undone.");
+                if(factoryAsk) {
+                    ImGui.TextWrapped("This resets EVERY setting and preference of Slappy & Grabby to factory. It cannot be undone. Type Yes, I'm sure to confirm.");
+                    ImGui.SetNextItemWidth(220 * Scale);
+                    ImGui.InputText("##factorytype", ref factoryTyped, 32);
+                    ImGui.SameLine();
+                    var sure = factoryTyped.Trim() == "Yes, I'm sure";
+                    ImGui.BeginDisabled(!sure);
+                    if(ImGui.Button("Reset everything###factoryyes") && sure) {
+                        foreach(var option in Catalog) Reset(option,c);
+                        factoryAsk = false;
+                        changed = true;
+                    }
+                    ImGui.EndDisabled();
+                    ImGui.SameLine();
+                    if(ImGui.Button("Cancel###factorycancel")) factoryAsk = false;
+                }
             }
             if(resetPage == page && !results) {
                 ImGui.TextWrapped(page switch {
