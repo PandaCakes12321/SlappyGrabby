@@ -108,7 +108,8 @@ public sealed partial class Plugin {
         if(!Client.IsGPosing) { foreach(var a in actors) if(ObjectAlive(a.Address) && !DrawnLalafell(a.Address)) list.Add((a.Address, a.Label)); return list; }
         var seen = new Dictionary<string, int>();
         foreach(var obj in Objects) {
-            if(obj.ObjectIndex < 200 || obj is not Dalamud.Game.ClientState.Objects.Types.ICharacter) continue;
+            // (players nearby - synced or not, friend or not - are listed too: they're the lower numbers. Not your own character)
+            if(obj.ObjectIndex == 0 || obj is not Dalamud.Game.ClientState.Objects.Types.ICharacter) continue;
             if(Pose(obj.Address, out _) == null || DrawnLalafell(obj.Address) || IsStandIn(obj.Address)) continue;   // (people only - not our own stand-ins (fluid, leashes...), minions, props)
             var name = ActorLabelOf(obj.Address) ?? obj.Name.TextValue;   // (an actor of your own: as its panel calls it)
             if(name.Length == 0) name = $"Actor {obj.ObjectIndex}";
