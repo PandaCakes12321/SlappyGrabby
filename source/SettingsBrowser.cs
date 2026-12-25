@@ -322,11 +322,11 @@ public sealed partial class Plugin {
                 if(ImGui.Button("Reset everything to factory settings###factoryreset")) { factoryAsk = true; factoryTyped = string.Empty; }
                 if(ImGui.IsItemHovered()) ImGui.SetTooltip("Puts EVERY setting back to how it was when Slappy & Grabby was first installed. Cannot be undone.");
                 if(factoryAsk) {
-                    ImGui.TextWrapped("This resets EVERY setting and preference of Slappy & Grabby to factory. It cannot be undone. Type Yes, I'm sure to confirm.");
+                    ImGui.TextWrapped("This resets EVERY setting and preference of Slappy & Grabby to factory. It cannot be undone. Type yes to confirm.");
                     ImGui.SetNextItemWidth(220 * Scale);
                     ImGui.InputText("##factorytype", ref factoryTyped, 32);
                     ImGui.SameLine();
-                    var sure = factoryTyped.Trim() == "Yes, I'm sure";
+                    var sure = factoryTyped.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase);
                     ImGui.BeginDisabled(!sure);
                     if(ImGui.Button("Reset everything###factoryyes") && sure) {
                         foreach(var option in Catalog) Reset(option,c);
