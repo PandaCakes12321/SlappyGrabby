@@ -16,7 +16,8 @@ public sealed partial class Plugin {
         private Page? resetPage;
         private double fadeStart = -1;
         private string? pendingReset;
-        private bool factoryAsk;   // (General: the whole plugin back to factory settings - asked first)
+        private bool factoryAsk;   // (General: every setting back to factory - asked first, typed)
+        private string factoryTyped = string.Empty;
         private readonly Dictionary<int,bool> detailChanges = new();
         private bool savePending, dpsUnavailable;
 
@@ -318,16 +319,23 @@ public sealed partial class Plugin {
                 if(IconButton("##resetPage",FontAwesomeIcon.Redo,"Reset section")) resetPage = page;
             }
             if(page == Page.General && !results) {
-                if(ImGui.Button("Reset everything to factory settings###factoryreset")) factoryAsk = true;
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Every setting back to how it was when Slappy & Grabby was first installed.");
+                if(ImGui.Button("Reset everything to factory settings###factoryreset")) { factoryAsk = true; factoryTyped = string.Empty; }
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Puts EVERY setting back to how it was when Slappy & Grabby was first installed. Cannot be undone.");
                 if(factoryAsk) {
-                    ImGui.TextWrapped("Reset EVERY setting to factory? Saved presets, pairs and statistics are kept. This cannot be undone.");
-                    if(ConfirmReset("Reset everything",out var factoryCancel)) {
+                    ImGui.TextWrapped("This resets EVERY setting and preference of Slappy & Grabby to factory. It cannot be undone. Type yes to confirm.");
+                    ImGui.SetNextItemWidth(220 * Scale);
+                    ImGui.InputText("##factorytype", ref factoryTyped, 32);
+                    ImGui.SameLine();
+                    var sure = factoryTyped.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase);
+                    ImGui.BeginDisabled(!sure);
+                    if(ImGui.Button("Reset everything###factoryyes") && sure) {
                         foreach(var option in Catalog) Reset(option,c);
                         factoryAsk = false;
                         changed = true;
                     }
-                    if(factoryCancel) factoryAsk = false;
+                    ImGui.EndDisabled();
+                    ImGui.SameLine();
+                    if(ImGui.Button("Cancel###factorycancel")) factoryAsk = false;
                 }
             }
             if(resetPage == page && !results) {
