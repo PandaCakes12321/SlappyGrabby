@@ -1235,6 +1235,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         SharpFonts.Start(Interface.UiBuilder, Client.ClientLanguage);
         Interface.UiBuilder.Draw += OnDraw;
         Framework.Update += OnFrameworkUpdate;
+        saveDirect = false;   // (from here on the game's tick does it - Saving.cs)
         WarmUp();   // (all our code compiled ahead - Warm.cs)
         ActorAnimsListen();   // (your animation mods, as they're loaded - for an actor copying your animation, Actors.cs)
         PenumbraStartListen();
@@ -1517,28 +1518,10 @@ public sealed partial class Plugin : IDalamudPlugin {
         Step(() => { SequenceStop(); CaptureStop(); if(TimelinePausedNow) TimelinePause(false); });   // (an animation held on the timeline: played on)
         Step(() => windows.RemoveAllWindows());
         Step(() => devWindows.RemoveAllWindows());
+        Step(SaveEnd);   // (last: whatever the steps above changed)
     }
 
     private void OpenSettings() => settingsWindow.Toggle();   // (fork: the plugin list's button - clicked again, closed)
-    internal void Save() {
-        AutoPrefsFollow();   // (a default changed: the auto pairs it wasn't changed for go along - ConsentRules.cs)
-        ipcSettingsTouched = true;   // (IPC: whether they're other than they were, told - IpcGpose.cs)
-        var from = System.Diagnostics.Stopwatch.GetTimestamp();
-        try { SaveNow(); } finally { savedMs += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds; }
-    }
-
-    private void SaveNow() {
-        // (in GPose: your DPS settings as they were before it saved - what's changed there is GPose's only)
-        if(gposeMineBefore != null) {
-            var copy = CopyOfMySettings();
-            GposeMineRestore(copy);
-            Configs.Save(copy, ConfigName, Interface.WorkingPluginId);
-            WriteSyncFile();   // (pairs and what they may do aren't GPose's: kept now - the game may be closed from here)
-            return;
-        }
-        Configs.Save(mainConfig, ConfigName, Interface.WorkingPluginId); WriteSyncFile();
-    }
-
     // (each of the frame's steps on its own: one that fails doesn't stop the ones after it - said once every few
     // seconds, not every frame)
     private readonly Dictionary<string, DateTime> stepFailedAt = new();

@@ -58,6 +58,7 @@ public sealed partial class Plugin {
     }
 
     private void OnFrameworkUpdate(Dalamud.Plugin.Services.IFramework framework) {
+        SaveTick();
         if(!CodeReady) return;   // (loading - Warm.cs)
         using var allUpdate = Time("all: update");
         StandInKindsBack();   // (first: before the game's own update - LeashActor.cs)

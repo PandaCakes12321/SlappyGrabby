@@ -104,6 +104,7 @@ public sealed partial class Plugin {
             // without it: an older or a new code would be written over it)
             if((DateTime.UtcNow - syncFileBusyAt).TotalSeconds < 1) return;
             var before = config.SyncKey;
+            Writes.Settle(TimeSpan.FromSeconds(5));   // (its own from a moment ago may still be being written)
             var own = ReadSyncFile(character, out var busy);
             if(busy) { syncFileBusyAt = DateTime.UtcNow; return; }
             if(own is { Key.Length: > 0 }) { config.SyncKey = own.Key; config.SyncPairs = own.Pairs ?? new List<SyncPair>(); }
@@ -115,7 +116,7 @@ public sealed partial class Plugin {
         if(sync == null) {
             var endpoint = syncEndpoint;
             if(endpoint == null) return;
-            if(string.IsNullOrEmpty(config.SyncKey)) { config.SyncKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)); Save(); }
+            if(string.IsNullOrEmpty(config.SyncKey)) { config.SyncKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)); SaveAtOnce(); }
             sync = new SyncClient();
             sync.Start(endpoint, config.SyncKey);
         }
@@ -194,13 +195,15 @@ public sealed partial class Plugin {
         if(syncFileFor == 0 || syncFileFor != mainConfig.SyncOwner || mainConfig.SyncKey.Length == 0) return;
         try {
             var text = JsonSerializer.Serialize(new CharacterSync { Key = mainConfig.SyncKey, Pairs = mainConfig.SyncPairs }, SyncFileJson);
-            if(text == syncFileWritten) return;
+            if(text == syncFileWritten && !syncFileFailed) return;
             var path = SyncFileOf(syncFileFor);
-            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-            var temp = path + ".tmp";
-            System.IO.File.WriteAllText(temp, text);
-            System.IO.File.Move(temp, path, true);
-            syncFileWritten = text;
+            (syncFileWritten, syncFileFailed) = (text, false);
+            Writes.Put(path, () => {
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+                var temp = path + ".tmp";
+                System.IO.File.WriteAllText(temp, text);
+                System.IO.File.Move(temp, path, true);
+            });
         } catch(Exception ex) { Log.Warning($"[sync] couldn't write this character's sync file: {ex.Message}"); }
     }
 
@@ -221,7 +224,7 @@ public sealed partial class Plugin {
         config.SyncKey = mine.Key;
         config.SyncPairs = mine.Pairs ?? new List<SyncPair>();
         config.SyncOwner = character;
-        Save();
+        SaveAtOnce();
         Log.Warning($"[sync] another character - its own sync code ({config.SyncPairs.Count} pairs)");
         return true;
     }
