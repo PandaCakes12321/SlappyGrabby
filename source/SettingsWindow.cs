@@ -838,7 +838,7 @@ public sealed partial class Plugin {
             if(plugin.PluginHere(Plappy).Opens) {
                 ImGui.SetCursorScreenPos(new Vector2(rowAt.X + width - 70 * Scale, top));
                 if(ActionTile("plappy", FontAwesomeIcon.Film, null, new Vector2(height), plugin.AnimOn || plugin.AnimAsks().Count > 0, Amber, AmberLit)) OpenPlugin(Plappy);
-                if(ImGui.IsItemHovered()) PluginTip.Show("Plappy", "Plappy's library: pick a partner animation and play it with your pairs - again: away.  (/plappy)", ("Plappy", "LMB"), ("Command", "RMB"));
+                if(ImGui.IsItemHovered()) PluginTip.Show("Plappy", "Plappy's library: pick a partner animation and play it with your pairs - again: away.  (" + PlappyCommand + ")", ("Plappy", "LMB"), ("Command", "RMB"));
                 BindPopup("plappy", "Plappy", 0, TileCommand("plappy"));
             }
             ImGui.SetCursorScreenPos(new Vector2(rowAt.X + width - 36 * Scale, top));
@@ -924,7 +924,7 @@ public sealed partial class Plugin {
         private static int TileKey(string id) => id switch { "hold" => 5, "carry" => 13, "tail" => 23, "kiss" => 15, "hug" => 16, "leash" => 14, _ => 0 };
         private static string TileCommand(string id) => id switch {
             "hold" => "/slappy hold", "carry" => "/slappy carry", "tail" => "/slappy tail", "kiss" => "/slappy kiss target", "hug" => "/slappy hug",
-            "leash" => "/slappy leash", "fight" => "/slappy fight", "phone" => "/slappy phone", "dangle" => "/slappy dangle", "balloon" => "/slappy balloon", "face" => "/slappy faces", "signs" => "/slappy signs", "props" => "/slappy props", "status" => "/slappy status", "plappy" => "/plappy", _ => string.Empty,
+            "leash" => "/slappy leash", "fight" => "/slappy fight", "phone" => "/slappy phone", "dangle" => "/slappy dangle", "balloon" => "/slappy balloon", "face" => "/slappy faces", "signs" => "/slappy signs", "props" => "/slappy props", "status" => "/slappy status", "plappy" => PlappyCommand, _ => string.Empty,
         };
         private static string DpsCommandText(int which, bool bottom) =>
             $"/slappy {(bottom ? "bot" : "top")} {(which switch { 0 => "pussy", 1 => "butthole", 2 => "mouth", DpsLeftHand => "lhand", DpsTits => "tits", _ => "rhand" })}";

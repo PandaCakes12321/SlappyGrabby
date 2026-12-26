@@ -10,7 +10,8 @@ namespace GrabbySlappy;
 
 // The other plugins Slappy works with: whether each is here and running, opened from here - or found in the installer.
 public sealed partial class Plugin {
-    private const string Plappy = "Plappy";
+    // (the original goes by its own name, and answers to another command)
+    private const string Plappy = "Plappy4ALL", OriginalPlappy = "Plappy";
     private const int PluginAskedEvery = 1000;
 
     private enum PluginState { Missing, Off, Outdated, Running }
@@ -21,7 +22,7 @@ public sealed partial class Plugin {
         ("Glamourer", "Glamourer", "Undressing, and your outfit on copies of you."),
         ("CustomizePlus", "Customize+", "Your body's sizes on copies of you."),
         ("SimpleHeels", "Simple Heels", "Lines you up with your partner before a DPS."),
-        (Plappy, "Plappy", "A library of partner animations to play with your pairs, by your Animation Sync permission."),
+        (Plappy, "Plappy4ALL", "A library of partner animations to play with your pairs, by your Animation Sync permission."),
         (Honorific, "Honorific", "Your stats as the title on your nameplate. Set it up in Basics, Honorific."),
     };
 
@@ -29,7 +30,11 @@ public sealed partial class Plugin {
     private long pluginsAskedAt = -PluginAskedEvery;
 
     private static IExposedPlugin? InstalledPlugin(string id) =>
-        Interface.InstalledPlugins.Where(p => p.InternalName == id).OrderByDescending(p => p.IsLoaded).FirstOrDefault();
+        Interface.InstalledPlugins.Where(p => p.InternalName == id || (id == Plappy && p.InternalName == OriginalPlappy))
+            .OrderByDescending(p => p.IsLoaded).ThenByDescending(p => p.InternalName == id).FirstOrDefault();
+
+    /// <summary>What opens Plappy's library: whichever of the two is here.</summary>
+    private static string PlappyCommand => InstalledPlugin(Plappy)?.InternalName == OriginalPlappy ? "/plappy" : "/plap";
 
     /// <summary>Whether it's here - asked about at most once a second.</summary>
     private (PluginState State, string Version, bool Opens) PluginHere(string id) {
