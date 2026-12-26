@@ -254,7 +254,8 @@ public sealed partial class Plugin {
     /// <summary>Plappy's animation over, for everyone in it - or the invitation taken back.</summary>
     private void AnimStop() {
         if(!AnimOn) return;
-        try { Commands.ProcessCommand("/plappy stop"); } catch(Exception ex) { Log.Warning($"[anim] couldn't stop it: {ex.Message}"); }
+        // (whichever of the two runs - both: the one that has nothing on does nothing)
+        foreach(var command in PlappyCommandsHere) try { Commands.ProcessCommand(command + " stop"); } catch(Exception ex) { Log.Warning($"[anim] couldn't stop it: {ex.Message}"); }
     }
 
     // ------------------------------------------------------------------ where it stands, for the main window

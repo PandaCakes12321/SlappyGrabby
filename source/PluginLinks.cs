@@ -36,6 +36,17 @@ public sealed partial class Plugin {
     /// <summary>What opens Plappy's library: whichever of the two is here.</summary>
     private static string PlappyCommand => InstalledPlugin(Plappy)?.InternalName == OriginalPlappy ? "/plappy" : "/plap";
 
+    /// <summary>The commands of those that run: Plappy4ALL's, the original's.</summary>
+    private static List<string> PlappyCommandsHere {
+        get {
+            var running = Interface.InstalledPlugins.Where(p => p.IsLoaded).Select(p => p.InternalName).ToHashSet();
+            var commands = new List<string>();
+            if(running.Contains(Plappy)) commands.Add("/plap");
+            if(running.Contains(OriginalPlappy)) commands.Add("/plappy");
+            return commands;
+        }
+    }
+
     /// <summary>Whether it's here - asked about at most once a second.</summary>
     private (PluginState State, string Version, bool Opens) PluginHere(string id) {
         var now = Environment.TickCount64;
