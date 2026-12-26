@@ -268,7 +268,7 @@ public sealed partial class Plugin {
         rpScene.Permission = RpAllows;
         rpScene.Mine = p => rpItems.TryGetValue(p.Id, out var item) && (item.From.Length == 0 || item.LetsIn);
         rpScene.Caught += RpCaught;
-        rpScene.Ended += (r, why) => { if(why == PropScene.OutOfReach && SelfActor()?.Address == (nint)r.Actor) rpSaid = "Too far away. Step closer."; else if(why == PropScene.NoAnswer && SelfActor()?.Address == (nint)r.Actor) rpSaid = $"{RpFirstName((nint)r.Interviewee)} didn't say yes."; };
+        rpScene.Ended += (r, why) => { Log.Information($"[props] ended: {why} (actor {(nint)r.Actor:X})"); if(why == PropScene.OutOfReach && SelfActor()?.Address == (nint)r.Actor) rpSaid = "Too far away. Step closer."; else if(why == PropScene.NoAnswer && SelfActor()?.Address == (nint)r.Actor) rpSaid = $"{RpFirstName((nint)r.Interviewee)} didn't say yes."; };
         rpScene.Strain = RpStrain;
         RpTossReady(rpScene);
         rpScene.Drank += RpDrank;
@@ -288,14 +288,14 @@ public sealed partial class Plugin {
     /// <summary>A prop taken in a hand. Null: it couldn't be (said why).</summary>
     private unsafe RpItem? RpEquip(nint who, int side, string type, float fill, out string why, bool test = false) {
         why = string.Empty;
-        if(!RpReady()) { why = rpProblem.Length > 0 ? "The props couldn't be loaded." : "Still loading."; return null; }
-        if(!RpType(type) || !test && RpCountOf(who) >= RpMost) { why = $"{RpMost} props at once at most."; return null; }
+        if(!RpReady()) { why = rpProblem.Length > 0 ? "The props couldn't be loaded." : "Still loading."; Log.Information($"[props] {type} not taken: {why}"); return null; }
+        if(!RpType(type) || !test && RpCountOf(who) >= RpMost) { why = $"{RpMost} props at once at most."; Log.Information($"[props] {type} not taken: {why} (in the catalog: {RpType(type)}, here: {RpCountOf(who)})"); return null; }
         var scene = RpSceneNow();
-        if(!RpTrack(who)) { why = "Your character isn't ready."; return null; }
+        if(!RpTrack(who)) { why = "Your character isn't ready."; Log.Information($"[props] {type} not taken: {why}"); return null; }
         // (side -1, 2 - a pair's: there already, put down or between the lips)
         if(side is 0 or 1 && RpHeld(who, side) is { } had) RpRemove(had.P.Id);
         var slot = test ? RpTestFree() : RpFreeSlot(who);
-        if(slot == 0) { why = "Too many props around."; return null; }
+        if(slot == 0) { why = "Too many props around."; Log.Information($"[props] {type} not taken: {why}"); return null; }
         try {
             var size = PropScene.Fixture(rpRigs![type].Kind) ? 1 : RpSizeFor(who, side == 1 ? 1 : 0, rpRigs![type].Kind == "purse") * RpTypeSize(type);
             var item = new RpItem { P = side is 0 or 1 ? scene.Equip(who, RpHand(side), type, fill, size) : scene.Arrive(who, type, fill, size), Slot = slot, Test = test };
