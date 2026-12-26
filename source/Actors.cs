@@ -459,7 +459,8 @@ public sealed partial class Plugin {
             var walked = led.ContainsKey(LedKey(a.Address));
             if((a.Offset != Vector3.Zero || a.Turn != 0f || a.Crouch != 0f) && ActorLed(a.Address)) { a.Offset = Vector3.Zero; a.Turn = 0f; a.Crouch = 0f; }
             // (locked into an animation: kept in it - but walked along, its walk)
-            if(a.Anim != 0 && !walked) {
+            // (another plugin playing one on it: that one's - back in this after)
+            if(a.Anim != 0 && !walked && !AnimHeld(a.Address)) {
                 // (being started over: a frame or two out of it first - then played anew, loaded by its mods as they are now)
                 if(a.AnimHold > 0) {
                     if(--a.AnimHold == 0) { chara->Timeline.BaseOverride = a.Anim; chara->Timeline.TimelineSequencer.PlayTimeline(a.Anim); }
@@ -671,7 +672,7 @@ public sealed partial class Plugin {
         var shown = actorsShown;
         if(shown.Length == 0) return;
         foreach(var a in shown) {
-            if(!a.Drawn || (a.Offset == Vector3.Zero && a.Turn == 0f && a.Lift == 0f) || !IsActor(a.Address)) continue;
+            if(!a.Drawn || (a.Offset == Vector3.Zero && a.Turn == 0f && a.Lift == 0f) || !IsActor(a.Address) || AnimHeld(a.Address)) continue;   // (held: where it is is the other plugin's)
             var copy = (GameObjectStruct*)a.Address;
             var draw = copy->DrawObject;
             if(draw == null) continue;

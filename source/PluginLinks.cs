@@ -10,7 +10,7 @@ namespace GrabbySlappy;
 
 // The other plugins Slappy works with: whether each is here and running, opened from here - or found in the installer.
 public sealed partial class Plugin {
-    // (the original goes by its own name, and answers to another command)
+    // (Plappy4ALL goes by the original's name since 1.0.4, and answers to its command too; before, by its own, and to another)
     private const string Plappy = "Plappy4ALL", OriginalPlappy = "Plappy";
     private const int PluginAskedEvery = 1000;
 
@@ -36,7 +36,7 @@ public sealed partial class Plugin {
     /// <summary>What opens Plappy's library: whichever of the two is here.</summary>
     private static string PlappyCommand => InstalledPlugin(Plappy)?.InternalName == OriginalPlappy ? "/plappy" : "/plap";
 
-    /// <summary>The commands of those that run: Plappy4ALL's, the original's.</summary>
+    /// <summary>The commands of those that run: "/plappy" for the original and Plappy4ALL since 1.0.4, "/plap" for older ones.</summary>
     private static List<string> PlappyCommandsHere {
         get {
             var running = Interface.InstalledPlugins.Where(p => p.IsLoaded).Select(p => p.InternalName).ToHashSet();

@@ -139,11 +139,12 @@ public sealed partial class Plugin {
         var into = t - partStart;
         var group = TimelineGroup(who);
         SequenceMood(group, p, now);
+        var told = group.Exists(AnimHeld);   // (another plugin plays it: told how fast, and where it's held - AnimPace.cs)
         // (only what plays this animation - the same length as it; the face's and the ears' own little ones left alone,
         // they came apart from the head held at another time)
         var controls = new List<nint>();
         foreach(var actor in group) {
-            if(TimedByIpc(actor)) continue;   // (its playing's the other plugin's: it comes, at that speed)
+            if(TimedByIpc(actor)) continue;   // (its playing's the other plugin's)
             var lead = TimelineBase(actor, out _, out var leadLength);
             foreach(var pointer in AnimationControls(actor)) {
                 var c = (hkaDefaultAnimationControl*)pointer;
@@ -233,6 +234,7 @@ public sealed partial class Plugin {
             // (a mouth bobbing on a shaft in it: paced by it too, against where it started - Oral.cs)
             seqOralPace = seqBase > 0.01f && float.IsFinite(speed) ? speed / seqBase : 1f;
             seqOralGroup = group.ToArray();
+            if(told) animPace.Set(speed, now);
             foreach(var pointer in controls) {
                 var c = (hkaDefaultAnimationControl*)pointer;
                 var own = seqSpeeds.TryGetValue(pointer, out var s) ? s : 1f;
@@ -264,6 +266,7 @@ public sealed partial class Plugin {
                 at = seqHoldTo + 1.2f * MathF.Sin(since * MathF.PI * 2f / 3.2f);
             }
         }
+        if(told) animPace.Hold((at - seqFrame) / TimelineFps, now);
         seqFrame = at;
         var seconds = ((at % seqFrames) + seqFrames) % seqFrames / TimelineFps;
         foreach(var pointer in controls) {
