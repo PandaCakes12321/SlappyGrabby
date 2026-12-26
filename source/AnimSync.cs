@@ -58,6 +58,9 @@ public sealed partial class Plugin {
         Add(() => send.RegisterFunc((uids, token, title, data) => IpcTry("Anim.Send", () => IpcAnimSend(uids, token, title, data), "Slappy & Grabby couldn't send it.")), send.UnregisterFunc);
         var hold = Interface.GetIpcProvider<int[], object>("GrabbySlappy.Anim.Hold");
         Add(() => hold.RegisterAction(indexes => IpcTry("Anim.Hold", () => IpcAnimHold(indexes))), hold.UnregisterAction);
+        // (how far ahead of its usual time it's to be, and how fast it goes: the DPS speed's and the climax's - AnimPace.cs)
+        var pace = Interface.GetIpcProvider<(double, float)>("GrabbySlappy.Anim.Pace");
+        Add(() => pace.RegisterFunc(() => animPace.At(clock.Elapsed.TotalSeconds)), pace.UnregisterFunc);
         ipcAnimReceived = Interface.GetIpcProvider<string, int, string, string, long, object>("GrabbySlappy.Anim.Received");
     }
 
@@ -240,6 +243,7 @@ public sealed partial class Plugin {
     // ------------------------------------------------------------------ whose timing it is
 
     private volatile nint[] animHeld = Array.Empty<nint>();
+    private readonly AnimPace animPace = new();
     private long animHeldAt;
 
     /// <summary>The other plugin times and places this one now: not started over, sped up or lined up here.</summary>

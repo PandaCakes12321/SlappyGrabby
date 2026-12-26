@@ -96,13 +96,15 @@ public sealed partial class Plugin {
     }
 
     private bool IpcDpsPoseAdd(int giverIndex, int receiverIndex, int spot) {
-        if(!Client.IsGPosing || spot is < 0 or > 5) return false;
+        if(!SceneMode || spot is < 0 or > 5) return false;
         var giver = IpcActorAt(giverIndex);
         var receiver = IpcActorAt(receiverIndex);
         if(giver == 0 || receiver == 0 || (giver == receiver && !DpsHand(spot))) return false;
         // (only those the DPS tab would offer)
-        var actors = DpsPoseActors();
-        if(!actors.Any(a => a.Address == giver) || !actors.Any(a => a.Address == receiver)) return false;
+        // (out of GPose: between you and actors of your own, as their panel's Scene has it)
+        var actors = DpsPoseActors().Select(a => a.Address).ToHashSet();
+        if(!Client.IsGPosing && giver != receiver && !SelfLalafell && Objects.LocalPlayer is { } me) actors.Add(me.Address);
+        if(!actors.Contains(giver) || !actors.Contains(receiver)) return false;
         var was = dpsPoseByIpc.Contains((giver, receiver));
         DpsPoseAdd(giver, receiver, spot);
         var added = dpsPose.Contains((giver, receiver, spot));   // (16 already: not added)

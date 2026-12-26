@@ -113,6 +113,8 @@ public sealed partial class Plugin {
             }
         }
         if(group.Count > 0) Chain(group, DpsSpeedNow(group));
+        // (another plugin plays it: told the speed instead - the sequence tells its own)
+        if(sequenced == null || !sequenced.Any(AnimHeld)) animPace.Set(group.Exists(AnimHeld) ? DpsSpeedNow(group) : 1f, now);
         if(config.Enabled && !Client.IsGPosing)
             foreach(var (from, _, _, _) in dpsNow) {
                 if(done.Contains(from)) continue;
