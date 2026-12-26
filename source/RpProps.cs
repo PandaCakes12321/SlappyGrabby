@@ -111,7 +111,7 @@ public sealed partial class Plugin {
     // ---- the props
 
     private const int RpPoseFirst = 4;                     // (how a cigarette, a joint are held till you've chosen: Reversed)
-    private const int RpMost = 40;                         // (one character's at once: two in hand, the rest put down - a bar's worth)
+    private const int RpMost = 60;                         // (one character's at once: two in hand, the rest put down - up to the 64 prop slots)
     private const int RpSlotFirst = 100, RpSlots = 64;     // (their models: their "leashed" half a number of its own)
     private const int RpFlashSlot = 170;
     private static bool RpSlot(nint leashed) => leashed is >= RpSlotFirst and < RpSlotFirst + RpSlots or RpFlashSlot or >= RpWreckFirst and < RpWreckFirst + RpWreckSlots or >= RpTestSlot and < RpTestSlot + RpTestMost + RpMost;
