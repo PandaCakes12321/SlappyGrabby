@@ -62,24 +62,37 @@ public sealed class Settings : IPluginConfiguration {
     public bool ShowCircles;
     public bool ShowHandPreview = true;         // (a ghost of your hand where a grab or slap would land)
     public Dictionary<string, float[]>? RpEdits;   // (RP props: how you've moved the hand that holds each - by prop and hand)
+    public Dictionary<string, string>? RpDyes;   // (RP props: a bag's four colours, by its kind)
     public Dictionary<string, int>? RpPoses;      // (RP props: how a cigarette, a joint are held)
     public float RpHead = 1, RpWears = 1;         // (a drink: how fast it goes to your head, how fast it wears off - 0: never)
+    public bool RpBreaks = true; public float RpShards = 25;   // (glass that's thrown breaks; how long its pieces lie there, seconds. RpBreaking.cs)
+    public bool RpTumble = true, RpKick = true, RpCatch = true;  // (props have weight: dropped, thrown, lifted; walked into, they go flying. RpTumble.cs)
+    public bool RpPassOut = true;                // (too much, and you pass out: RpPassOut.cs)
+    public float RpSleepFor = 45, RpScreenOut = 1;   // (the first: not asked any more, it's a minute. How dark it gets)
     public bool RpTipsyBody = true, RpTipsyWalk = true;   // (drunk, high: the body shows it, the walk too)
     public float RpScreenDrunk = 1, RpScreenHigh = 1;     // (...and your own screen: how much)
     public bool RpScreen = true;                  // (...once a switch for both: read over into them as it loads)
     public int RpTab;                             // (the RP Props window: which tab)
     public Dictionary<string, bool> RpSections = new();   // (...which of its sections are open, by their names)
+    public bool RpCaffeineBody = true;            // (too much caffeine: the body jitters. RpJittery.cs)
+    public float RpScreenCaffeine = 1; public int RpCaffeineLooks = 127;   // (...and your own screen: how much, and which of its looks)
     public bool RpScreenCalm;                     // (...without anything on it moving about)
+    public bool RpEarsOn = true, RpEarsAll = true; public float RpEars = 1;   // (...and your own ears: at all, the game's sounds too; how much. RpEars.cs. All: "RpEarsGame" in 0.1.1931, off there as it came)
     public List<Plugin.RpKeptMix> RpMixes = new();        // (drinks of your own: mixed and kept)
+    public int RpFed;                             // (a sip, a puff out of a pair's hand: 0 you're asked, 1 they may, 2 never. RpFeed.cs)
+    public bool RpLetIn = true;                   // (what you smoke, the glass you hold: your pairs may light it, pour into it. RpSharing.cs)
+    public float RpBurnsFor = 6, RpTossStays = 6;  // (smokes that burn down: how long, in minutes; how long a tossed one lies there. RpTossing.cs)
+    public bool RpTossSpent, RpRealSmokes;         // (...tossed by itself once it\'s burnt down; the ones out of a pack too)
     public bool RpShare = true;                   // (what you put down: your pairs may take it up)
     public bool RpBubble = true;                  // (the little bubble for what you hold: PropBubble.cs)
     public bool RpLoose = true;                                  // (the props' models with no character to them: RpWeapon.cs)
     public float RpBubbleScale = 1, RpBubbleOpacity = 1;
     public System.Numerics.Vector2 RpBubbleAt = new(-1, -1);      // (...where it was left; -1: not placed yet)
     public bool RpIce = true;                     // (a glass taken out that comes with ice: with it)
-    public float RpLipAt;                         // (...and where in the lips: 0 their middle, 1 the left corner, -1 the right)
+    public float RpLipAt, RpLollyAt;              // (...and where in the lips: 0 their middle, 1 the left corner, -1 the right. The other: a lollipop)
     public bool RpSmoke = true;                 // (RP props: smoke off a cigarette, blown out, a vape's - and a fizzy drink's bubbles: RpSmoke.cs)
     public int RpHolds;                        // (RP props: whose own places are the new ones - an old move on one of those would come on top)
+    public float RpPuffs = 1;                   // (RP props: how often one that's puffed on by itself is: 1 as it is, 2 twice as often)
     public float RpLife = 1;                    // (RP props: how much a hand that only holds one moves by itself, 0 to 2)
     public bool ShowPosePreview = true;         // (a sign's or a toy's hand lit itself, to move it by - HandleGhost.cs; off: a circle)
     public System.Numerics.Vector3 HandPreviewColor = new(0.28f, 0.65f, 0.88f);      // (the preview's colour)
@@ -490,12 +503,19 @@ public sealed class Settings : IPluginConfiguration {
     public string SignFile = string.Empty;                      // (dev: the Blender export to try signs from)
     // (below: the phone's settings from before each mode had its own - read once, into the three above; the camera's,
     // the limits, the guides, the size and the case are still used from here)
-    // (counted on your own game only - never sent)
+    // (counted on your own game only - never sent, but for what you put in your Honorific title)
     public bool StatsOn = true;                 // (counting your stats - off: nothing counted)
     public int StatSlapsGiven, StatSlapsTaken, StatHandsHeld, StatLeashesClipped, StatTimesLeashed, StatKissesGiven, StatKissesTaken;
     public int StatImpactsGiven, StatImpactsTaken;
     public int StatFilled, StatCame, StatClimaxes;   // (filled up by a pair; came yourself (shot); climaxes of any kind)
     public int StatSucksGiven, StatSucksTaken, StatUndressed, StatKills, StatDeaths, StatHugsGiven, StatHugsTaken, StatStrokesGiven, StatStrokesTaken;   // (DPS impacts - saved now and then, not on each one)
+    public bool HonorificOn, HonorificUnder, HonorificColourOn, HonorificSupporter;   // (your stats as your title: HonorificTitle.cs)
+    public Dictionary<string, HonorificStat> HonorificStats = new();
+    public string HonorificLast = string.Empty;   // (the stat last shown)
+    public bool HonorificAlways;                  // (one after another all the time - off: only what just went up, this many seconds)
+    public int HonorificSeconds = 5;
+    public System.Numerics.Vector3 HonorificColour = new(1f, 1f, 1f), HonorificGlow = new(1f, 0.45f, 0.7f), HonorificGlow2 = new(0.45f, 0.72f, 1f);
+    public int HonorificGlowKind, HonorificGradient, HonorificMotion = 1;   // (the glow: none, one colour, a gradient - which: -1 two colours of your own; how it moves: StatTitle.cs)
     public int CountsReset;                     // (how often they've been put back to 0: CountsFile.cs)
     public bool PhoneGrid = true, PhonePortrait, PhoneSquare;   // (the last two: from before there were more shapes - read once, into the one below)
     public string PhoneShape = "16:9";          // (the shot's shape - PhoneCaption.cs)
@@ -540,7 +560,7 @@ public sealed class Settings : IPluginConfiguration {
     public bool ShowPairGaze = true;            // (fork, testing) pairs' eyes and head as their LivelyEyes moves them
     public float PovHeadSink = 15f;             // ...moved down this far (cm)
     public float PovHeadSize = 1f;              // ...shrunk to this (% of its size)
-    public bool RpSounds = true;                // props: a lighter, smoke breathed out
+    public bool RpSounds = true;                // props: what they're heard doing (RpSounds.cs)
     public bool SoundLeash = true, SoundSlaps = true, SoundKiss = true, SoundDps = true;   // leash / chain, slaps, kisses, DPS (moans, impacts, sucks, gags)
     public bool SoundChainMoving = true;        // the leash's chain clinking while it swings (walking, dancing) - off: only its clicks, pops, rattles and yanks
     public float SoundLeashVolume = 1f;         // the leash's sounds this loud (on top of the volume; 1: as they come)
@@ -687,11 +707,11 @@ public sealed partial class Plugin : IDalamudPlugin {
             config.RpHolds = 1;
         }
         // (no switches for these any more: a hand's own little motion, smoke and all - always, as they come)
-        (config.RpLife, config.RpSmoke) = (1, true);
+        (config.RpLife, config.RpSmoke, config.RpPuffs) = (1, true, 1);
         // (once: a cigarette, a joint start out held Reversed - what was picked before that's let go of)
         if(config.RpHolds < 2) {
             config.RpPoses = null;
-            config.RpLipAt = 0;
+            config.RpLipAt = config.RpLollyAt = 0;
             config.RpHolds = 2;
         }
         // (the leash skins: no glow - any tuned with some had it put to 0, once)
@@ -1159,6 +1179,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         }
         if(!ArmFewCores()) Log.Warning("[arm] APE's own number of cores kept");
         GiveAutoPrefsCodes();
+        AutoPrefsFollow();
         settingsWindow = new SettingsWindow(this);
         windows.AddWindow(settingsWindow);
         windows.AddWindow(pairPermissions = new PairPermissionsWindow(this));
@@ -1200,6 +1221,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         windows.AddWindow(idleFaceWindow);
         signsWindow = new SignsWindow(this);
         windows.AddWindow(signsWindow);
+        windows.AddWindow(statusWindow = new StatusWindow(this));
         windows.AddWindow(rpWindow = new RpPropsWindow(this));
         QuickBarStart();
         faceCaptureWindow = new FaceCaptureWindow(this);
@@ -1220,6 +1242,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         WarmUp();   // (all our code compiled ahead - Warm.cs)
         ActorAnimsListen();   // (your animation mods, as they're loaded - for an actor copying your animation, Actors.cs)
         PenumbraStartListen();
+        HonorificListen();
         Client.Logout += OnLogout;
         ContextMenu.OnMenuOpened += OnPairMenuOpened;
         Interface.UiBuilder.OpenMainUi += OpenSettings;
@@ -1231,6 +1254,7 @@ public sealed partial class Plugin : IDalamudPlugin {
                 if(arg.Equals("floor", StringComparison.OrdinalIgnoreCase)) { if(IsDev()) StartFloorProbe(); }
                 else if(arg.Equals("tuning", StringComparison.OrdinalIgnoreCase)) { if(TuningAllowed()) tuningWindow.Toggle(); }
                 else if(arg.Equals("freeze", StringComparison.OrdinalIgnoreCase)) { if(IsDev()) ToggleFreezeTest(); }
+                else if(arg.Equals("caffeine", StringComparison.OrdinalIgnoreCase) || arg.StartsWith("caffeine ", StringComparison.OrdinalIgnoreCase)) CaffeineCommand(arg[8..].Trim());
                 else if(arg.Equals("prop dev", StringComparison.OrdinalIgnoreCase) || arg.StartsWith("prop dev ", StringComparison.OrdinalIgnoreCase)) LooseCommand(arg[8..].Trim());
                 else if(arg.Equals("cumactors", StringComparison.OrdinalIgnoreCase)) { if(IsDev()) SayCumActors(); }
                 else if(arg.Equals("sticks", StringComparison.OrdinalIgnoreCase)) { if(IsDev()) { collideShown = !collideShown; Chat.Print($"[Slappy & Grabby] the bodies' sticks {(collideShown ? "shown" : "hidden")}"); } }
@@ -1338,6 +1362,8 @@ public sealed partial class Plugin : IDalamudPlugin {
                 else if(arg.Equals("dangle", StringComparison.OrdinalIgnoreCase)) optionsWindow.ShowDangle();
                 else if(arg.Equals("faces", StringComparison.OrdinalIgnoreCase) || arg.Equals("face", StringComparison.OrdinalIgnoreCase)) idleFaceWindow.Toggle();
                 else if(arg.Equals("signs", StringComparison.OrdinalIgnoreCase)) signsWindow.Toggle();
+                else if(arg.Equals("status", StringComparison.OrdinalIgnoreCase)) statusWindow.Toggle();
+                else if(arg.StartsWith("status ", StringComparison.OrdinalIgnoreCase)) StatusByName(arg[7..].Trim());
                 else if(arg.Equals("props", StringComparison.OrdinalIgnoreCase)) rpWindow.Toggle();
                 else if(arg.Equals("bar", StringComparison.OrdinalIgnoreCase)) QuickBarToggle();
                 else if(arg.Equals("bar settings", StringComparison.OrdinalIgnoreCase)) quickBarWindow.OpenFor(-1);
@@ -1363,6 +1389,10 @@ public sealed partial class Plugin : IDalamudPlugin {
                 else if(arg.StartsWith("remote ", StringComparison.OrdinalIgnoreCase)) RemoteToyCommand(arg[7..].Trim());
                 else if(DpsCommandText(arg)) { }
                 else if(arg.Equals("fight", StringComparison.OrdinalIgnoreCase)) FightCommand(string.Empty);
+                else if(arg.Equals("drop", StringComparison.OrdinalIgnoreCase)) RpDropAll();
+                else if(arg.Equals("prop count", StringComparison.OrdinalIgnoreCase)) { if(IsDev()) RpCountCommand(); }
+                else if(arg.StartsWith("prop test", StringComparison.OrdinalIgnoreCase)) { if(IsDev()) RpPropTest(arg[9..]); }
+                else if(arg.StartsWith("throw", StringComparison.OrdinalIgnoreCase)) RpThrowNow(arg[5..]);
                 else if(arg.StartsWith("fight ", StringComparison.OrdinalIgnoreCase)) FightCommand(arg[6..].Trim());
                 else if(arg.Equals("gpose", StringComparison.OrdinalIgnoreCase)) { dpsWindow.IsOpen = true; gposeDrawerOpen = true; }
                 else if(arg.Equals("hold", StringComparison.OrdinalIgnoreCase) || arg.Equals("handhold", StringComparison.OrdinalIgnoreCase)) HoldCommand();
@@ -1393,7 +1423,7 @@ public sealed partial class Plugin : IDalamudPlugin {
                 else if(arg.Equals("settings", StringComparison.OrdinalIgnoreCase) || arg.Equals("config", StringComparison.OrdinalIgnoreCase)) optionsWindow.IsOpen = true;
                 else if(arg.Equals("intro", StringComparison.OrdinalIgnoreCase) || arg.Equals("introduction", StringComparison.OrdinalIgnoreCase)) introWindow.IsOpen = true;
                 else if(arg.Length == 0) settingsWindow.Toggle();
-                else Chat.Print("[Slappy & Grabby] /slappy - settings. /slappy leash [type] - a leash in your hands. /slappy leashes - who's on them. /slappy phone - the phone. /slappy cpose - the leash pose, or (holding hands / carrying) the next way of it. /slappy carry - pick your target up (a pair, or an NPC; up to 4), on them again: put down. /slappy carries - who you carry. /slappy tail - a hand takes your target's tail and, walking off, you drag them along by it (a pair, or an NPC; one at a time), on them again: let go. /slappy kiss target - a short kiss on your target (a pair is asked first). /slappy hug - your arms round your target (again: let go). /slappy balloon - your target goes on your retractable leash and floats above your hand like a balloon (again: back down; no target: everyone on your leash). /slappy sync (or animsync) - everyone in a DPS around you: their animations started over together. /slappy intro - the introduction again. /slappy gpose - the GPose window (your GPose target grabs and kisses; export the pose for Brio). /slappy handhold (or hold) - as the hold hands key on toggle: your target's hand taken, again on them: let go. /slappy yank - yank your leash. /slappy stop (or letgo) - let go of everything. /slappy unleash - slip off a pair's leash. /slappy move - drag the status notes where you want them. /slappy redress - back on, what the undress key took off. /slappy dangle - loose limbs on yourself. /slappy dress target - asks your target (a pair) to get dressed again. /slappy top <pussy | butthole | mouth> - DPS: yours into your target's (a pair); /slappy bot <...> - theirs into yours. /slappy dps - its settings (and, in GPose, who gives and receives). /slappy remote - the toy remote: buzz your target's toys (a pair is asked first) or set up your own; /slappy remote stop - your remote off. /slappy fight - invites your target (a pair) to a fight; /slappy fight leave - out of it. /slappy on / off / toggle - the whole plugin on or off. /slappy toys on / off - your toys (Intiface Central - the settings' Toys tab); /slappy toys stop - every toy stops at once, toys off. /slappy debug - logging for a bug report.");
+                else Chat.Print("[Slappy & Grabby] /slappy - settings. /slappy leash [type] - a leash in your hands. /slappy leashes - who's on them. /slappy phone - the phone. /slappy cpose - the leash pose, or (holding hands / carrying) the next way of it. /slappy carry - pick your target up (a pair, or an NPC; up to 4), on them again: put down. /slappy carries - who you carry. /slappy tail - a hand takes your target's tail and, walking off, you drag them along by it (a pair, or an NPC; one at a time), on them again: let go. /slappy kiss target - a short kiss on your target (a pair is asked first). /slappy hug - your arms round your target (again: let go). /slappy balloon - your target goes on your retractable leash and floats above your hand like a balloon (again: back down; no target: everyone on your leash). /slappy sync (or animsync) - everyone in a DPS around you: their animations started over together. /slappy intro - the introduction again. /slappy gpose - the GPose window (your GPose target grabs and kisses; export the pose for Brio). /slappy handhold (or hold) - as the hold hands key on toggle: your target's hand taken, again on them: let go. /slappy yank - yank your leash. /slappy stop (or letgo) - let go of everything. /slappy unleash - slip off a pair's leash. /slappy move - drag the status notes where you want them. /slappy status - a status over your name (/slappy status <name>, /slappy status off). /slappy redress - back on, what the undress key took off. /slappy dangle - loose limbs on yourself. /slappy dress target - asks your target (a pair) to get dressed again. /slappy top <pussy | butthole | mouth> - DPS: yours into your target's (a pair); /slappy bot <...> - theirs into yours. /slappy dps - its settings (and, in GPose, who gives and receives). /slappy remote - the toy remote: buzz your target's toys (a pair is asked first) or set up your own; /slappy remote stop - your remote off. /slappy fight - invites your target (a pair) to a fight; /slappy fight leave - out of it. /slappy on / off / toggle - the whole plugin on or off. /slappy toys on / off - your toys (Intiface Central - the settings' Toys tab); /slappy toys stop - every toy stops at once, toys off. /slappy debug - logging for a bug report.");
             }) {
                 HelpMessage = "Open Slappy & Grabby settings. /slappy on | off: the whole plugin. /slappy stop (or letgo): let go of everything. /slappy clean: wipe all the cum around away (clean me: just you). /slappy climax: the heart's buttons out (again: away). /slappy cum: climax now. /slappy soft | hard: your penis (/slappy penis 0-100: how hard). /slappy flood (extreme) (pussy | anus): let it out. /slappy unleash: slip off a pair's leash. /slappy move: drag the status notes where you want them.",
                 ShowInHelp = name == CommandNames[0],
@@ -1402,13 +1432,14 @@ public sealed partial class Plugin : IDalamudPlugin {
             var address = Scanner.ScanText(RenderSignature);
             HookRender(address);
         } catch(Exception ex) {
-            hookProblem = "Couldn't hook into the game's rendering (a game update may have moved it). Grabbing is off.";
+            hookProblem = "Couldn't hook into the game's rendering.\nRestart the game to fix it. If this is still here after that, a game update may have moved it.";
             Log.Error(ex, "Render hook failed.");
         }
         StartWalkHook();
         StartCrashTrace();
         StartLookAtHook();
         StartIpc();
+        NamePlates.OnNamePlateUpdate += WriteStatusLines;   // (first: a hidden one shows none)
         NamePlates.OnNamePlateUpdate += HideHiddenNamePlates;
         NamePlates.OnPostDataUpdate += HideHiddenPlateNodes;
         AddonLifecycle.RegisterListener(Dalamud.Game.Addon.Lifecycle.AddonEvent.PreDraw, new[] { "_TargetCursor", "_TargetCursorGround" }, TargetArrowPreDraw);
@@ -1442,6 +1473,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         Step(StopIpc);
         Step(ActorAnimsUnlisten);   // (Penumbra's file loads: not into code that's gone)
         Step(PenumbraStartUnlisten);
+        Step(HonorificStop);   // (your own title back)
         Step(() => PutPartsBack());   // (partial undressing: our temporary mod settings don't outlive us)
         Step(StopWalkHook);
         Step(StopLookAtHook);
@@ -1468,6 +1500,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         Step(RestoreLegacyMovement);
         Step(RestoreWalkToggle);   // (your walk / run as it was)
         Step(DisposeFreezeTest);
+        Step(() => NamePlates.OnNamePlateUpdate -= WriteStatusLines);
         Step(() => NamePlates.OnNamePlateUpdate -= HideHiddenNamePlates);
         Step(() => NamePlates.OnPostDataUpdate -= HideHiddenPlateNodes);
         Step(() => AddonLifecycle.UnregisterListener(Dalamud.Game.Addon.Lifecycle.AddonEvent.PreDraw, new[] { "_TargetCursor", "_TargetCursorGround" }, TargetArrowPreDraw));
@@ -1479,6 +1512,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         Step(StopLead);
         Step(BringBackFloatedOff);
         Step(StopSounds);
+        Step(EarsDispose);   // (the game's sound: as it was, and its thread not in ours any more)
         Step(ActorsRemoveAll);   // (actors: their collections, Customize+ profiles and Glamourer state with them)
         Step(RemoveAllLeashActors);
         Step(LooseBodiesGone);
@@ -1491,6 +1525,7 @@ public sealed partial class Plugin : IDalamudPlugin {
 
     private void OpenSettings() => settingsWindow.Toggle();   // (fork: the plugin list's button - clicked again, closed)
     internal void Save() {
+        AutoPrefsFollow();   // (a default changed: the auto pairs it wasn't changed for go along - ConsentRules.cs)
         ipcSettingsTouched = true;   // (IPC: whether they're other than they were, told - IpcGpose.cs)
         var from = System.Diagnostics.Stopwatch.GetTimestamp();
         try { SaveNow(); } finally { savedMs += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds; }
@@ -1513,8 +1548,11 @@ public sealed partial class Plugin : IDalamudPlugin {
     private readonly Dictionary<string, DateTime> stepFailedAt = new();
     private void Step(string name, Action step, Action? failed = null) {
         var stepStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        var open = UiTidy.Now();
         try { using(Time(name)) step(); }
         catch(Exception ex) {
+            // (what it had open and pushed: shut, taken back - or the rest of the UI is drawn into it)
+            try { UiTidy.Back(open); } catch(Exception) { }
             if(!stepFailedAt.TryGetValue(name, out var said) || (DateTime.UtcNow - said).TotalSeconds > 5) {
                 stepFailedAt[name] = DateTime.UtcNow;
                 Log.Error(ex, $"Slappy & Grabby: {name} failed.");
@@ -1650,6 +1688,8 @@ public sealed partial class Plugin : IDalamudPlugin {
         Step("toys", UpdateToys, StopToys);   // (on or off: toys off with the plugin)
         Step("measured bodies", UpdateMeasured, MeasuredDrop);   // (off: let go of; before anything that asks for one)
         Step("status notes", UpdateStatusNotes, () => { CloseNoteToasts(); RemoveNoteBars(); });
+        Step("statuses", UpdateStatusLines);   // (on or off: off with the plugin)
+        Step("honorific title", UpdateHonorificTitle);   // (so too)
         // (the plugin turned off: everything lets go, the pairs told - then sync disconnects and nothing more runs)
         if(!config.Enabled) {
             duoState = null;
@@ -1740,11 +1780,11 @@ public sealed partial class Plugin : IDalamudPlugin {
         Step("render order", KeepRenderOrder);
         Step("phone", UpdatePhone);
         Step("toybox", UpdateToybox);
-        Step("rp props", () => { UpdateRpPairs(); UpdateRpProps(); UpdateLeans(); UpdateTipsy(); }, () => { RpClear(); leans.Clear(); tipsies.Clear(); });
+        Step("rp props", () => { UpdateRpPairs(); UpdateRpProps(); UpdateRpTest(); UpdateRpTumble(); UpdateLeans(); UpdateTipsy(); UpdatePassOut(); }, () => { RpClear(); leans.Clear(); tipsies.Clear(); outBodies.Clear(); sleepy.Clear(); outMine = null; });
         Step("sign handles", () => { BeginHandles(); DrawSignGizmos(); DrawDpsHandGizmos(); DrawHandDemoWall(); DrawToyGizmos(); DrawRpHandles(); DrawLegHandles(); LightHoldElbow(); EndHandles(); });
-        Step("prop bubbles", DrawPropBubbles, () => bubbles.Clear());
+        Step("prop bubbles", () => { DrawPropBubbles(); DrawRpOffers(); DrawOutBubble(); }, () => bubbles.Clear());
         Step("face pose export", UpdateFacePoseExport);
-        Step("interaction", () => { selfTargeting = Targets.Target != null || Targets.SoftTarget != null; if(fightMe.Down || UpdateDroolPick() || signGizmoBusy) return; if(!UpdateDpsPick() && !UpdatePenisTipPick() && !UpdateFluidPick() && !UpdateLipsPick() && !UpdateCumAim() && !UpdateNippleSpot() && !UpdateMinionSpot() && !UpdateLeashSpot() && !UpdateLeashClick() && !UpdateYankClick()) UpdateInteractionAs(); }, EndGrab);
+        Step("interaction", () => { selfTargeting = Targets.Target != null || Targets.SoftTarget != null; if(fightMe.Down || OutNow || UpdateDroolPick() || signGizmoBusy) return; if(!UpdateDpsPick() && !UpdatePenisTipPick() && !UpdateFluidPick() && !UpdateLipsPick() && !UpdateCumAim() && !UpdateNippleSpot() && !UpdateMinionSpot() && !UpdateLeashSpot() && !UpdateLeashClick() && !UpdateYankClick()) UpdateInteractionAs(); }, EndGrab);
         Step("zoom lock", UpdateZoomLock);
         Step("hand debug", DrawHandDebug);
         Step("draw skin dots", DrawSkin);
@@ -1782,7 +1822,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         Try(() => { RemoteStop(null); toyRuns = Array.Empty<ToyRun>(); remoteToyFelt = 0f; remoteToySides.Clear(); remoteToyOnce.Clear(); remoteHold = null; });
         Try(LetGoAllHeld);
         Try(() => { for(var s = 0; s < 2; s++) { hands[s] = null; parkedHands[s] = null; preGposeHands[s] = null; } });
-        Try(() => { tipsy.Sober(); tipsies.Clear(); });
+        Try(() => { tipsy.Sober(); caffeine.Clear(); tipsies.Clear(); });
         Try(partners.Clear);
         Try(gposeHands.Clear);
         // (the listener stays on - it's never started again on login; what it learned about this character goes)
@@ -1833,6 +1873,7 @@ public sealed partial class Plugin : IDalamudPlugin {
             HeadTrace("physics");
             CrouchBeforeHands();
             using(Time("tipsy")) TipsyBodies();
+            using(Time("passed out")) OutBodies();
             HeadTrace("crouch-first");
             // (the test toy in your hands: placed first - the hands hold it where it is this frame)
             if(DpsPropInHands) using(Time("dps prop")) ApplyDpsProp();
