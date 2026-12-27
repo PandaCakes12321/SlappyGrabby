@@ -150,7 +150,7 @@ public sealed partial class Plugin {
         return paths;
     }
     private string WriteOneBone() {
-        var folder = Path.Combine(Interface.GetPluginConfigDirectory(), "leash");
+        var folder = Path.Combine(Plugin.ConfigDirectory, "leash");
         var file = Path.Combine(folder, "skl_m8146b0001_one.sklb");
         using var stream = typeof(Plugin).Assembly.GetManifestResourceStream("GrabbySlappy.Leash.skl_m8146b0001_one.sklb");
         if(stream == null) { rpBakeFewBones = false; return leashPaths[LeashSkeletonPath]; }
