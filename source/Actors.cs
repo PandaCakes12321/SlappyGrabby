@@ -63,6 +63,7 @@ public sealed partial class Plugin {
         public Vector2 KissTilt, KissPressMouse;
         public bool KissLocked, KissHeldDown;
         public float Lift;                    // (a clone of you: drawn this much above where it stands - as your heels had you when it was made, m)
+        public bool AnimBegun;                // (put into your animation once, as it came - not again by itself)
         public int AnimHold;                  // (frames left out of it: started over once they're up)
         public int AnimRestarts;
         public readonly Dictionary<string, string> AnimLent = new(StringComparer.OrdinalIgnoreCase);   // (your animation mods' files lent to its collection: game path - file)
@@ -461,6 +462,11 @@ public sealed partial class Plugin {
             // (hand in hand, leashed, carried: where it is is yours - its own offset gone)
             var walked = led.ContainsKey(LedKey(a.Address));
             if((a.Offset != Vector3.Zero || a.Turn != 0f || a.Crouch != 0f) && ActorLed(a.Address)) { a.Offset = Vector3.Zero; a.Turn = 0f; a.Crouch = 0f; }
+            // (new, and its look on: into your animation, as Set Anim would - once; Free Anim lets it go for good)
+            if(!a.AnimBegun && a.Drawn && obj->DrawObject != null && a.Look is null or { Stage: >= 3 } && !walked && !AnimHeld(a.Address) && !AnimHeld(animSelf)) {
+                a.AnimBegun = true;
+                if(a.Anim == 0) ActorCopyAnim(a);
+            }
             // (locked into an animation: kept in it - but walked along, its walk)
             // (another plugin playing one on it: that one's - back in this after)
             if(a.Anim != 0 && !walked && !AnimHeld(a.Address)) {
