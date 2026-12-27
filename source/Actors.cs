@@ -36,6 +36,8 @@ public sealed partial class Plugin {
         public int Checks;         // (looked at again after it's all on: whether it kept it)
         public bool OthersCollection;   // (given another collection by someone else - Brio, by hand: theirs, left alone)
         public double Since;
+        public Task<Dictionary<string, string>>? Wardrobe;   // (what else it can wear: your mods that are on, being read)
+        public bool Dressable;     // (...asked for already)
     }
 
     private sealed class ActorOne {
@@ -48,6 +50,7 @@ public sealed partial class Plugin {
         public string Label = string.Empty;   // (what it's called in the lists)
         public string Note = string.Empty;
         public Vector3 Offset;                // (moved: cm - its left, up, forward, as it faces)
+        public Vector3 Base, Written;         // (animated: where it was before the offset, and where the offset put it last frame)
         public float Turn;                    // (turned: degrees)
         public ushort Anim;                   // (the animation it's locked into - 0: its own)
         public float Crouch;                  // (down as the crouch key has you: 0 standing - CrouchMost)
@@ -672,7 +675,7 @@ public sealed partial class Plugin {
         var shown = actorsShown;
         if(shown.Length == 0) return;
         foreach(var a in shown) {
-            if(!a.Drawn || (a.Offset == Vector3.Zero && a.Turn == 0f && a.Lift == 0f) || !IsActor(a.Address) || AnimHeld(a.Address)) continue;   // (held: where it is is the other plugin's)
+            if(!a.Drawn || (a.Offset == Vector3.Zero && a.Turn == 0f && a.Lift == 0f) || !IsActor(a.Address)) continue;   // (held by another plugin's animation: its offset still moves it - it's yours to move)
             var copy = (GameObjectStruct*)a.Address;
             var draw = copy->DrawObject;
             if(draw == null) continue;
@@ -680,12 +683,20 @@ public sealed partial class Plugin {
             if(pose == null || skeleton == null) continue;
             var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, copy->Rotation);
             var turn = Quaternion.Normalize(yaw * Quaternion.CreateFromAxisAngle(Vector3.UnitY, a.Turn * MathF.PI / 180f));
-            var at = (Vector3)copy->Position + Vector3.Transform(a.Offset / 100f, yaw) + new Vector3(0f, a.Lift, 0f);
+            // (animated: the offset goes on top of where the animation has it - its own movement kept. Not animated: where it stands)
+            var animated = a.Anim != 0 || AnimHeld(a.Address);
+            var root = (Vector3)copy->Position;
+            if(animated && a.Written != default) {
+                var seen = (Vector3)draw->Object.Position;
+                root = Vector3.Distance(seen, a.Written) > 0.0005f ? seen : a.Base;   // (moved by the animation since: from there - else from before our offset)
+            }
+            var at = root + Vector3.Transform(a.Offset / 100f, yaw) + new Vector3(0f, a.Lift, 0f);
             if(!float.IsFinite(at.X + at.Y + at.Z) || !float.IsFinite(turn.W)) continue;
             draw->Object.Position = at;
             draw->Object.Rotation = turn;
             skeleton->Transform.Position = at;
             skeleton->Transform.Rotation = turn;
+            if(animated) { a.Base = root; a.Written = at; }
         }
     }
 
@@ -767,6 +778,7 @@ public sealed partial class Plugin {
             if(said.Count > 0) actor.Note = string.Join(", ", said) + ".";
             return false;
         }
+        if(look.Stage == 3) ActorWardrobeUpdate(actor, look, index);
         // (all on: looked at again a second, then three, after - whether it kept it; what it lost put back)
         if(look.Stage == 3 && look.Checks < 2 && now - look.Since >= (look.Checks == 0 ? 1.0 : 3.0)) {
             look.Checks++;
@@ -774,6 +786,39 @@ public sealed partial class Plugin {
         }
         return false;
     }
+
+    /// <summary>The rest of your mods that are on put under its look, so it can be dressed in them (Glamourer): its own
+    /// collection only has the files it was made with, and anything else put on it showed as the game's. Read off the game's
+    /// thread. It isn't drawn again for it: what it has on now is its look's.</summary>
+    private unsafe void ActorWardrobeUpdate(ActorOne actor, ActorLook look, ushort index) {
+        if(look.Collection == Guid.Empty) return;
+        if(!look.Dressable) {
+            look.Dressable = true;
+            if(Objects.LocalPlayer is not { } self) return;
+            try {
+                var (valid, _, (yours, _)) = Interface.GetIpcSubscriber<int, (bool, bool, (Guid, string))>("Penumbra.GetCollectionForObject.V5").InvokeFunc(((GameObjectStruct*)self.Address)->ObjectIndex);
+                var root = Interface.GetIpcSubscriber<string>("Penumbra.GetModDirectory").InvokeFunc();
+                if(!valid || string.IsNullOrEmpty(root)) return;
+                var (_, mods) = PenumbraFunc<Guid, bool, bool, int, (int, Dictionary<string, (bool, int, Dictionary<string, List<string>>, bool, bool)>?)>("Penumbra.GetAllModSettings", yours, false, false, 0);
+                if(mods == null) return;
+                var on = mods.Where(m => m.Value.Item1).Select(m => (m.Key, m.Value.Item2, m.Value.Item3)).ToList();
+                look.Wardrobe = Task.Run(() => ActorWardrobe.Files(root, on));
+            } catch(Exception ex) { Log.Warning($"[actor] your mods couldn't be asked for its wardrobe: {ex.Message}"); }
+            return;
+        }
+        if(look.Wardrobe is not { IsCompleted: true } read) return;
+        look.Wardrobe = null;
+        if(!read.IsCompletedSuccessfully) { Log.Warning($"[actor] its wardrobe couldn't be read: {read.Exception?.GetBaseException().Message}"); return; }
+        try {
+            var files = read.Result;
+            // (a look from a file: what it shows of the game's own stays the game's)
+            if(!look.FromYou && Interface.GetIpcSubscriber<ushort[], Dictionary<string, HashSet<string>>?[]>("Penumbra.GetGameObjectResourcePaths.V5").InvokeFunc(new[] { index }) is { Length: > 0 } all && all[0] is { } shown)
+                foreach(var paths in shown.Values) foreach(var path in paths) files.Remove(path);
+            var added = PenumbraFunc<string, Guid, Dictionary<string, string>, string, int, int>("Penumbra.AddTemporaryMod.V5", ActorWardrobeTag, look.Collection, files, string.Empty, ActorWardrobePriority);
+        } catch(Exception ex) { Log.Warning($"[actor] Penumbra couldn't take its wardrobe: {ex.Message}"); }
+    }
+    private const string ActorWardrobeTag = "SlappyActorWardrobe";
+    private const int ActorWardrobePriority = -2;   // (under its look, 0)
 
     /// <summary>The look made sure of: Penumbra still giving it its own mods (not, or no more: given again, and drawn
     /// again to load them), and what it wears and its body put on again through Glamourer - whatever Glamourer had kept
@@ -1020,7 +1065,7 @@ public sealed partial class Plugin {
                     if(ImGui.IsItemHovered()) PluginTip.Action("Return to standing", "RMB");
                     if(crouchMoved && !ledNow && picked != null) ActorCrouchPut(picked, Math.Clamp(down, 0f, 100f) / 100f * CrouchMost);
                     if(!ledNow && picked != null) {
-                        picked.Offset = Vector3.Clamp(by, new Vector3(-300f), new Vector3(300f));
+                        picked.Offset = Vector3.Clamp(by, new Vector3(-10000f), new Vector3(10000f));
                         picked.Turn = WrapDegrees(turn);
                     }
                     ImGui.EndDisabled();

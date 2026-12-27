@@ -20,6 +20,7 @@ public sealed partial class Plugin {
     private ICallGateProvider<int, int, int, bool>? ipcDpsPoseAdd;
     private ICallGateProvider<int, int, int, bool>? ipcDpsPoseRemove;
     private ICallGateProvider<object>? ipcDpsPoseClear;
+    private ICallGateProvider<object>? ipcDpsOpenActors;
     private ICallGateProvider<uint, float, float, object>? ipcGazeSet;   // (fork, testing: from LivelyEyes)
 
     private void StartIpc() {
@@ -45,6 +46,9 @@ public sealed partial class Plugin {
         ipcDpsPoseRemove.RegisterFunc((giver, receiver, spot) => IpcTry("remove", () => IpcDpsPoseRemove(giver, receiver, spot), false));
         ipcDpsPoseClear = Interface.GetIpcProvider<object>("GrabbySlappy.Dps.Pose.Clear");
         ipcDpsPoseClear.RegisterAction(() => IpcTry("clear", () => { dpsPose.Clear(); DpsPoseByIpcPrune(); }));
+        // (Plappy4ALL's button: opens the DPS window with its actor panel out)
+        ipcDpsOpenActors = Interface.GetIpcProvider<object>("GrabbySlappy.Dps.OpenActors");
+        ipcDpsOpenActors.RegisterAction(() => IpcTry("open actors", () => { dpsWindow.IsOpen = true; actorDrawerOpen = true; }));
         // (fork, testing) LivelyEyes: who your eyes are on (entity id, 0 nobody) and your head's turn (side, up - degrees)
         ipcGazeSet = Interface.GetIpcProvider<uint, float, float, object>("GrabbySlappy.Gaze.Set");
         ipcGazeSet.RegisterAction((target, side, up) => IpcTry("gaze", () => SetGaze(target, side, up)));
@@ -64,6 +68,7 @@ public sealed partial class Plugin {
         Off(() => ipcDpsPoseAdd?.UnregisterFunc());
         Off(() => ipcDpsPoseRemove?.UnregisterFunc());
         Off(() => ipcDpsPoseClear?.UnregisterAction());
+        Off(() => ipcDpsOpenActors?.UnregisterAction());
         Off(() => ipcGazeSet?.UnregisterAction());
         foreach(var off in ipcGposeOff) Off(off);
         ipcGposeOff.Clear();
