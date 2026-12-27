@@ -387,7 +387,7 @@ public sealed partial class Plugin {
                 int spotSide = leashLine?.Side ?? 1, spotSlot = leashLine?.Slot ?? 0;
                 var isBalloon = leashLine is { Balloon: true };
                 var wantWay = LeashSpotWay(self.Rotation, spotSide, spotSlot, isBalloon);
-                var spotDistance = LeashSpot(spotSide, spotSlot, isBalloon).Distance * LeashBodyScaleKnown(who) * Math.Clamp(leashLine?.Length ?? 1, 0.3f, 1f);   // (smaller ones: a shorter leash, closer - free mode's goes shorter than a follow mode's does)
+                var spotDistance = LeashSpot(spotSide, spotSlot, isBalloon).Distance * (isBalloon ? LeashBodyScaleKnown(who) : LeashReachScale(self.Address, who)) * Math.Clamp(leashLine?.Length ?? 1, 0.3f, 1f);   // (smaller ones: a shorter leash, closer - free mode's goes shorter than a follow mode's does)
                 var off = Horizontal(l.At - at);
                 var reach = off.Length();
                 // pulled: once you're past the leash's length - and it stays that way while you keep going (only once you

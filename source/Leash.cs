@@ -592,6 +592,17 @@ public sealed partial class Plugin {
     private float LeashBodyScaleKnown(nint actor) =>
         !config.LeashScaleByBody ? 1 : leashBodyScales.TryGetValue(actor, out var s) ? s : PairOfCopy(actor) is var r and not 0 && leashBodyScales.TryGetValue(r, out var t) ? t : 1;
 
+    /// <summary>How far a leash goes between these two, by their sizes: the leashed one's - or, held by someone taller, halfway
+    /// between the two. Someone as small as a Lalafell (by size, not by race): a full-sized leash, or the holder's if that's
+    /// longer - their own was so short they stood at a tall one's feet.</summary>
+    private float LeashReachScale(nint holder, nint leashed) {
+        var theirs = LeashBodyScaleKnown(leashed);
+        var holders = LeashBodyScaleKnown(holder);
+        var between = MathF.Max(theirs, (theirs + holders) / 2);
+        var small = Math.Clamp((0.65f - theirs) / 0.1f, 0f, 1f);   // (0 from 65% of full size up, 1 from 55% down: Lalafells)
+        return between + (MathF.Max(between, MathF.Max(holders, 1f)) - between) * small;
+    }
+
     // ------------------------------------------------------------------ the command
 
     // Leashes: each one clipped on someone is a line - its handle in one of your hands (up to 3 a hand, 6 in all), them
@@ -726,7 +737,7 @@ public sealed partial class Plugin {
         var distances = front ? config.LeashFrontDistance : config.LeashSpotDistance;
         var angle = angles is { Length: 6 } ? angles[i] : (front ? 20f + slot * 25f : 28f + slot * 30f);
         var distance = distances is { Length: 6 } ? distances[i] : (front ? 1f : 1.15f);
-        return (angle * MathF.PI / 180, Math.Clamp(distance * Math.Clamp(config.LeashDistanceScale, 0.3f, 1f), 0.3f, 4f));
+        return (angle * MathF.PI / 180, Math.Clamp(distance * Math.Clamp(config.LeashDistanceScale, 0.3f, 2f), 0.3f, 4f));
     }
 
     private bool LeashFront => config.LeashMode == 1;
@@ -780,7 +791,7 @@ public sealed partial class Plugin {
                 var way = LeashSpotWay(self.Rotation, side, slot);
                 LeashLine? taken = null;
                 foreach(var line in leashLines) if(line.Side == side && line.Slot == slot) taken = line;
-                var spot = at + way * (LeashSpot(side, slot).Distance * (taken != null ? LeashBodyScaleKnown(taken.Actor) * taken.Length : 1));
+                var spot = at + way * (LeashSpot(side, slot).Distance * (taken != null ? LeashReachScale(self.Address, taken.Actor) * taken.Length : 1));
                 var hue = side == 0 ? new Vector4(0.35f, 0.75f, 1f, 1f) : new Vector4(1f, 0.55f, 0.35f, 1f);
                 if(taken == null) hue.W = 0.45f;
                 if(leashSpotHovered == side * LeashesPerHand + slot) hue = new Vector4(1f, 1f, 0.3f, 1f);
@@ -1523,6 +1534,9 @@ public sealed partial class Plugin {
         var span = Vector3.Distance(collar, ring);
         // a reel: the cord as long as it needs to be (up to as far as it goes) - nearly straight, never a heap of slack
         if(type == "retract") link = Math.Clamp(span / last * 1.03f, 0.015f * size, Math.Max(config.LeashRetractMax, 0.5f) / last);
+        // one plain chain on someone smaller than its holder: longer, as they walk further off - not thicker
+        var lengthens = leashed != 0 && type is not ("retract" or "plug" or "cockring" or "cuffs" or "nipple") && LeashLineFor(holder, leashed) is not { Balloon: true };
+        if(lengthens) link *= Math.Clamp(LeashReachScale(holder, leashed) / MathF.Max(LeashBodyScaleKnown(leashed), 0.1f), 1f, 4f);
         endAt[last] = ring;
         // free mode: the chain shortened - its hand end taken up into the holder's hand, what's left of it hanging free
         // from the handle
@@ -1638,6 +1652,8 @@ public sealed partial class Plugin {
             }
             rope.WasTight = tight;
         }
+        // (pulled further than it reaches: its links drawn as long as they're spread, no gaps between them)
+        var drawnLink = lengthens && free > 0 ? MathF.Max(link, MathF.Min(freeSpan / free, link * 3)) : link;
         // the bones: each run's links from their heads toward the next (turned on from the one before - no twisting
         // flips); a run's first turned by its end's facing (or the end's own turn: the plug, the cuffs)
         var root = skeleton->Transform;
@@ -1690,7 +1706,7 @@ public sealed partial class Plugin {
                 bone->Scale.X = thick; bone->Scale.Y = thick;
                 if(i == 0 && type == "cockring" && leashed != 0) { bone->Scale.X = bone->Scale.Y = bone->Scale.Z = k * ringSize; bone->Scale.W = 1; continue; }   // (the ring: its own size)
                 // (a reel's cord stretched to its links' length now)
-                bone->Scale.Z = type == "retract" ? link / LeashLink / rootScale : k;
+                bone->Scale.Z = type == "retract" || lengthens ? drawnLink / LeashLink / rootScale : k;
             }
             bone->Scale.W = 1;
         }

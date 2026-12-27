@@ -339,12 +339,12 @@ public sealed partial class Plugin {
             if(config.LeashMode != 2) {
                 ImGui.SetNextItemWidth(150 * scale);
                 var percent = (int)MathF.Round(config.LeashDistanceScale * 100);
-                if(ImGui.SliderInt("How far from you", ref percent, 40, 100, "%d%%")) config.LeashDistanceScale = percent / 100f;
+                if(ImGui.SliderInt("How far from you", ref percent, 40, 200, "%d%%")) config.LeashDistanceScale = percent / 100f;
                 if(ImGui.IsItemDeactivatedAfterEdit()) {
                     plugin.Save();
                     foreach(var line in plugin.leashLines) line.Relocating = true;
                 }
-                if(ImGui.IsItemHovered()) PluginTip.Text("All their spots nearer to you (100%: as set up).");
+                if(ImGui.IsItemHovered()) PluginTip.Text("All their spots nearer to you, or further away (100%: as set up).");
             }
             // (pulled behind only: in front they're walked, in free mode nobody's led)
             if(config.LeashMode == 0) {
