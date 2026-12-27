@@ -61,14 +61,19 @@ public sealed partial class Plugin {
 
     private sealed class RemotePlayer {
         public readonly ToySent?[] Toybox = new ToySent?[2];      // (their Toybox toys, by hand - ToyBox.cs)
-        public float Drunk, High;              // (how drunk, how high they are: RpDrunk.cs)
+        public float Drunk, High, Wired;       // (how drunk, how high they are, how much caffeine's in them: RpDrunk.cs)
         public int TipsySeed = 1;
+        public int Status;                     // (what's over their name: CharacterStatus.cs)
+        public OutBody? Out;                   // (passed out: RpPassOut.cs)
+        public float OutWave;                  // (...or about to)
         public (Vector3 At, int Round)? Stood;            // (...and where they are themselves then, as they say)
         public LeanStood? Stance;                         // (where they've stepped to, no hand on it: SurfaceBody.cs)
         public LegPose[]? Legs;                           // (their legs put by hand there: LegHandle.cs)
         public LeanSaid[]? Leans;                         // (their hands on things: SurfaceHands.cs)
         public bool TipsyWalks = true;
         public List<RpSaid> RpProps = new();   // (what they hold: RpSync.cs)
+        public (string Key, int What, int N)? RpShares; public int RpSharesSeen; public double RpSharesAt;   // (a hand of theirs on its way to what you hold out; not now: RpSharing.cs)
+        public bool RpAsks; public long RpMissesFrom, RpAskedAt;   // (they've not heard all of mine; since when there's one of theirs I don't know what it is - 0: none; when theirs was last seen to)
         public Dictionary<int, (int As, RpSaid Said)>? RpKnown;   // (...each as last heard of: RpTold.cs)
         public readonly float[] SignSwing = new float[2], ToySwing = new float[2];   // (their elbows', by hand: ElbowHandle.cs)
         public readonly ToyGlide[] ToyGlides = { new(), new() };  // (...as they're drawn: between one word of them and the next)
@@ -156,7 +161,10 @@ public sealed partial class Plugin {
         public int KissVertex = -1;
         public Vector2 KissTilt;
         public readonly HashSet<string> KissAccepts = new(), KissDenies = new();   // (whose kisses they take, right now - and whose they've just said no to)
-        public readonly HashSet<string> TouchDenies = new();   // (whose grabs and slaps they've turned off - HandConsent.cs)
+        public readonly HashSet<string> TouchDenies = new(), TouchAllows = new();   // (whose grabs and slaps they've turned off - "*": everyone's but those - HandConsent.cs)
+        public bool Refuses(string ident) => TouchDenies.Contains(ident) || (TouchDenies.Contains("*") && !TouchAllows.Contains(ident));
+        public readonly HashSet<string> HandDenies = new();   // (whose hand they've just said no to, by code)
+        public string Ident = string.Empty;                  // (their character's hash)
         public bool KissCrouch = true;                       // (their legs take part in a kiss - on them, too: their own setting)
         public float[] DangleStrength = { 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f };
         public bool? MouthOpens;                             // (DPS mouth: their face goes with it - and the jaw how far)
@@ -229,6 +237,7 @@ public sealed partial class Plugin {
         public DateTime SlapSoundsFrom;                      // (their slaps' sounds this second - a few at most)
         public int SlapSounds;
         public DateTime YankedAt;
+        public bool UndressSaidNo;                           // (they're saying no to your undressing them)
         public int UndressCount = -1, UndressWanted;         // (their asks to undress you: a new one - and the piece asked for, waiting for your answer)
         public DateTime UndressAskedAt;
         public bool HuggingMe;                             // (their hug on you: counted once, when it starts)
@@ -401,13 +410,14 @@ public sealed partial class Plugin {
         text.Append(HoldNudgeState());
         text.Append(HoldChainState());   // (your hair: not to be grabbed)
         text.Append(DuoPacket());
+        text.Append(StatusState());
         text.Append(AnimState());
         if(!config.KissCrouch) text.Append(",\"kc\":0");   // (your legs take no part in a kiss on your lips)
         if(config.GrabCrouchOn) text.Append(",\"gc\":1");   // (you crouch and kneel to reach a grab: pairs see you do it)
         if(holdPoseStep != 0 || holdPoseAt > 0) text.Append(",\"hps\":").Append(holdPoseStep);
         if(holdPoseAt > 0) text.Append(FormattableString.Invariant($",\"hpa\":{holdPoseAt:0.###}"));
         text.Append(HoldPosesState());   // (which way of holding hands: /slappy cpose)
-        return text.Append(LeadState()).Append(",\"lc\":").Append(claimCount).Append(HandConsentState()).Append(LeashConsentState()).Append(",\"lg\":").Append(letGoCount).Append(leashCarry ? $",\"lo\":1,\"lks\":\"{leashCarrySkin}\"" : string.Empty).Append(SelfSpotState()).Append(PhoneState()).Append(SignState()).Append(FaceState()).Append(CrouchState()).Append(DangleState()).Append(FollowState()).Append(UndressState()).Append(HugState()).Append(FightState()).Append(DpsState()).Append(RemoteToyState()).Append(ToyboxState()).Append(RpState()).Append(TipsyState()).Append(LeanState()).Append(StanceState()).Append(LegsState()).Append(JiggleState()).Append(ReactState()).Append(PlapState()).Append(KnotState()).Append(TipState()).Append(CageState()).Append(MoanState()).Append(FaceMoodState()).Append(IdleFaceState()).Append(DpsSpeedState()).Append(RateState()).Append(ClimaxSyncState()).Append(CumStyleState()).Append(PenisModeState()).Append(PenisSoftState()).Append(LipsState()).Append(CleanSyncState()).Append(KeptSyncSaysState()).Append('}');
+        return text.Append(LeadState()).Append(",\"lc\":").Append(claimCount).Append(HandConsentState()).Append(LeashConsentState()).Append(",\"lg\":").Append(letGoCount).Append(leashCarry ? $",\"lo\":1,\"lks\":\"{leashCarrySkin}\"" : string.Empty).Append(SelfSpotState()).Append(PhoneState()).Append(SignState()).Append(FaceState()).Append(CrouchState()).Append(DangleState()).Append(FollowState()).Append(UndressState()).Append(HugState()).Append(FightState()).Append(DpsState()).Append(RemoteToyState()).Append(ToyboxState()).Append(RpState()).Append(TipsyState()).Append(PassOutState()).Append(LeanState()).Append(StanceState()).Append(LegsState()).Append(JiggleState()).Append(ReactState()).Append(PlapState()).Append(KnotState()).Append(TipState()).Append(CageState()).Append(MoanState()).Append(FaceMoodState()).Append(IdleFaceState()).Append(DpsSpeedState()).Append(RateState()).Append(ClimaxSyncState()).Append(CumStyleState()).Append(PenisModeState()).Append(PenisSoftState()).Append(LipsState()).Append(CleanSyncState()).Append(KeptSyncSaysState()).Append('}');
     }
 
     /// <summary>A hand on a lock of hair: how far along it ("g"), which lock ("hb": its tip bone) and where the held spot
@@ -464,8 +474,11 @@ public sealed partial class Plugin {
         // (more than there's room for: your props left out of it - said, so they stay as they were there - before nothing goes at all)
         if(built.Length > MaxStateLength - 60) {
             rpLeftOut = true;
-            try { built = HandsState(); } finally { rpLeftOut = false; }
-            StateNumbers(built);
+            try {
+                built = HandsState();
+                StateNumbers(built);
+                if(built.Length > MaxStateLength - 60) { consentShort = true; built = HandsState(); StateNumbers(built); }
+            } finally { rpLeftOut = consentShort = false; }
             if(!rpLeftOutSaid) { rpLeftOutSaid = true; Log.Warning("[sync] too much at once: your props aren't sent for now, the rest is"); }
         } else rpLeftOutSaid = false;
         // (a page of the cum on you, if one's due and there's room for it beside the rest: it goes even with nothing else
@@ -499,8 +512,11 @@ public sealed partial class Plugin {
         if(!d.TryGetProperty("h", out var list) || list.ValueKind != JsonValueKind.Array) return;
         if(remotes.TryGetValue(uid, out var previous) && previous.BoundActor != 0 && previous.BoundActor != owner)
             DropRemote(uid);
-        if(!remotes.TryGetValue(uid, out var remote)) remotes[uid] = remote = new RemotePlayer { Uid = uid };
-        remote.BoundActor = owner;
+        var back = !remotes.TryGetValue(uid, out var remote);
+        if(back) remotes[uid] = remote = new RemotePlayer { Uid = uid };
+        remote!.BoundActor = owner;
+        remote.Ident = IdentOf(owner);
+        if(back) OnceAgain(uid, remote);   // (gone for a moment only: ConsentRules.cs)
         var wanted = new WantedHold?[2];
         foreach(var h in list.EnumerateArray()) {
             if(h.ValueKind != JsonValueKind.Object) continue;
@@ -611,6 +627,7 @@ public sealed partial class Plugin {
         ReceiveMoan(remote, d);
         ReceiveFaceMood(remote, d);
         ReceiveIdleFace(remote, d);
+        ReceiveStatus(remote, d);
         ReceiveDpsSpeed(remote, d);
         ReceiveRates(remote, d);
         ReceiveClimaxSync(remote, d);
@@ -627,6 +644,7 @@ public sealed partial class Plugin {
         try { ReceiveToybox(remote, d); } catch(Exception) { }
         try { ReceiveRpProps(remote, d); } catch(Exception) { }
         try { ReceiveTipsy(remote, d); } catch(Exception) { }
+        try { ReceivePassOut(remote, d); } catch(Exception) { }
         try { remote.Stood = ReadStood(d); } catch(Exception) { }
         try { ReceiveLeans(remote, d); } catch(Exception) { }
         try { if(ReadStance(d) is var stood && stood != remote.Stance) remote.Stance = stood; } catch(Exception) { }
@@ -645,7 +663,7 @@ public sealed partial class Plugin {
         var yankTo = Str(d, "ykt");
         var yankMine = Objects.LocalPlayer is { } yankSelf ? IdentOf(yankSelf.Address) : string.Empty;
         if(remote.YankCount >= 0 && theirYanks > remote.YankCount && remote.Owner != 0 && byIdent.TryGetValue(yankTo, out var yankedHere) &&
-           leashes.Any(w => w.To == yankTo && (yankTo == yankMine ? IAcceptLeash(remote.Uid, w.Balloon) : LeashTakenBy(yankedHere, w, remote.Uid))) &&
+           leashes.Any(w => w.To == yankTo && (yankTo == yankMine ? IAcceptLeash(remote.Uid, w) : LeashTakenBy(yankedHere, w, remote.Uid))) &&
            (DateTime.UtcNow - remote.YankedAt).TotalSeconds >= 0.35) {   // (as often as your own clicks can - not a stream of them)
             remote.YankedAt = DateTime.UtcNow;
             TriggerYank(remote.Owner, yankedHere);
@@ -654,7 +672,7 @@ public sealed partial class Plugin {
         // (they put you on their leash: your hand on theirs lets go - and your hold hands key with them goes off)
         if(remote.Owner != 0 && Objects.LocalPlayer is { } leashSelf && IdentOf(leashSelf.Address) is { Length: > 0 } mine)
             foreach(var w in leashes)
-                if(w.To == mine && IAcceptLeash(remote.Uid, w.Balloon)) {
+                if(w.To == mine && IAcceptLeash(remote.Uid, w)) {
                     var real = PairOfCopy(remote.Owner) is var lr and not 0 ? lr : remote.Owner;
                     if(IHoldHandOf(real)) { ReleaseHandsOn(remote.Owner); Log.Warning($"[leash] pair {remote.Uid} put you on their leash - your hand lets go"); }
                     if(holdHandsWith == real) { holdHandsMode.On = false; holdHandsWith = 0; }
@@ -713,6 +731,7 @@ public sealed partial class Plugin {
     /// <summary>A pair left, unpaired or went elsewhere: their hands let go.</summary>
     private void DropRemote(string uid) {
         if(!remotes.Remove(uid, out var remote)) return;
+        KeepOnce(uid, remote);
         handsOnce.Remove(uid);
         keptSyncSeen.Remove(uid);   // (gone and back between two sends - a reconnect, a new body: new to you all the same - CumKeepSync.cs)
         handsJoinedAt.Remove(uid);
@@ -735,6 +754,10 @@ public sealed partial class Plugin {
         if(fightAsking == uid) fightAsking = string.Empty;
         foreach(var hold in remote.Hands) ReleaseRemoteHold(hold);
     }
+
+    /// <summary>Between two others: as far as you're told, one of them has said yes to the other's DPS.</summary>
+    private bool StrokeAgreed(RemotePlayer remote, nint on) => RemoteFor(on) is not { } them || IdentOf(remote.Owner) is not { Length: > 0 } by || IdentOf(on) is not { Length: > 0 } whose ||
+        them.Dps.Accepts.Contains(by) || remote.Dps.Accepts.Contains(whose);
 
     private void DropAllRemotes() {
         foreach(var uid in new List<string>(remotes.Keys)) DropRemote(uid);
@@ -789,7 +812,7 @@ public sealed partial class Plugin {
                     else on = byIdent.TryGetValue(w.To, out var found) ? found : 0;
                     if(on == 0 || on == remote.Owner) continue;
                     if(w.To != "mself" && !w.Balloon && (DrawnLalafell(on) || (owner != 0 && DrawnLalafell(owner)))) continue;   // (left out - whatever their side sends; a balloon: Lalafell too)
-                    if(w.To != "mself" && (on == self ? !IAcceptLeash(remote.Uid, w.Balloon) : !LeashTakenBy(on, w, remote.Uid))) continue;
+                    if(w.To != "mself" && (on == self ? !IAcceptLeash(remote.Uid, w) : !LeashTakenBy(on, w, remote.Uid))) continue;
                     lines.Add(new LeashLine { Actor = on, Side = w.Side, Slot = w.Slot, Skin = w.Skin, CuffFront = w.CuffFront, Balloon = w.Balloon, NippleRest = w.Nipple, NippleOut = w.NippleOut, Length = w.Length, SpotRest = w.To == "mself" ? null : w.Spot, SpotOut = w.SpotOut,
                         Crotch = w.Crotch, MinionRest = w.To == "mself" ? w.Minion : null });
                 }
@@ -811,12 +834,17 @@ public sealed partial class Plugin {
                 nint target = 0;
                 if(w != null) target = w.To == "self" ? remote.Owner : byIdent.TryGetValue(w.To, out var found) ? found : 0;
                 // (a Lalafell - holding or held: not the breasts, butt, thighs, penis or balls - whatever their side sends)
-                if(target != 0 && w != null && LalaOff(ZoneDef.All[w.Zone].Kind) && (DrawnLalafell(target) || (owner != 0 && DrawnLalafell(owner)))) target = 0;
+                if(target != 0 && w != null && LalaOff(ZoneDef.All[w.Zone].Kind) && (DrawnLalafell(target) || PassedOut(target) || (owner != 0 && DrawnLalafell(owner)))) target = 0;
+                // (stroking or fingering you: a DPS like any other - only one you've said yes to)
+                if(target != 0 && w is { Stroking: true } && target != remote.Owner && (target == self ? !DpsOkFrom(remote) : !StrokeAgreed(remote, target))) target = 0;
+                // (a hand on a hand that's just been said no to)
+                if(target != 0 && w != null && ZoneDef.All[w.Zone].Kind == ZoneKind.Hand &&
+                    (target == self ? handsDenied.TryGetValue(uid, out var noTill) && noTill > DateTime.UtcNow : RemoteFor(target) is { } refusing && refusing.HandDenies.Contains(uid))) target = 0;
                 // (their Touch tick off: their grabs / slaps don't land on you - hand holding has its own asking)
                 if(target != 0 && target == self && w != null && ZoneDef.All[w.Zone].Kind != ZoneKind.Hand && !PairTouchAllowed(remote.Uid)) target = 0;
                 // (someone else's Touch off for this one: not shown here either)
                 if(target != 0 && target != self && w != null && ZoneDef.All[w.Zone].Kind != ZoneKind.Hand && RemoteFor(target) is { } touched &&
-                    IdentOf(remote.Owner) is { Length: > 0 } toucher && touched.TouchDenies.Contains(toucher)) target = 0;
+                    IdentOf(remote.Owner) is { Length: > 0 } toucher && touched.Refuses(toucher)) target = 0;
                 // (hair set not to be grabbed - yours, or theirs as they said: not shown)
                 if(target != 0 && w != null && ZoneDef.All[w.Zone].Kind == ZoneKind.Hair && HairRefused(target)) target = 0;
                 if(w == null || target == 0) {
