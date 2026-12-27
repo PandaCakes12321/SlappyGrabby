@@ -259,6 +259,7 @@ public sealed class Settings : IPluginConfiguration {
     public bool LeashYankAnimOn = true;         // ...and they play a stagger (the game's own animation)
     public string LeashYankAnim = "normal/damage";   // ...which one (its name: the hard-landing stagger)
     public float LeashDistanceScale = 1f;       // on a leash: how far they walk from you - all the spots nearer / further (x)
+    public float LeashDrag = 0.8f;              // on a leash, pulled behind: how much they're dragged - setting off late, trailing further back, slow to swing round (0 = straight onto their spot)
     public bool LeashWindow = true;             // the leashes window opens when you clip a leash on someone
     public string LeashSkin = "steel";          // the leash's look: the last one picked
     public string LeashType = "chain";          // ...its kind (chain, thin, leather...)

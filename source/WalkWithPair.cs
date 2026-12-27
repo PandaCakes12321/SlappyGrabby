@@ -762,11 +762,13 @@ public sealed partial class Plugin {
         // (where they are against your spot: it comes ~10 times a second, and it changes as they speed up / slow down and
         // turn - used as it comes, the copy jumped with each one: eased in instead, every frame)
         var offset = lead.Leader - lead.Spot;
-        // (no further from you than comfortably holding hands - plus a little for the trail / drag behind them)
+        // (no further from you than comfortably holding hands - plus a little for the trail / drag behind them. On their
+        // leash: as far as it has you - kept to a hand's reach they stood at your hip, wherever the leash had you)
+        var onTheirLeash = carriedByOwner == 0 && LeashedBy(owner);
         var mySide = hands[0] is { Releasing: false } h0 && (h0.Actor == realLeader || h0.Actor == owner) ? 0 : 1;
         var natural = NaturalApart(Objects.LocalPlayer?.Address ?? 0, mySide, realLeader, 1 - mySide);
         var flat = new Vector2(offset.X, offset.Z);
-        if(natural < 5 && flat.Length() > natural + 0.35f) {
+        if(!onTheirLeash && natural < 5 && flat.Length() > natural + 0.35f) {
             flat *= (natural + 0.35f) / flat.Length();
             offset = new Vector3(flat.X, offset.Y, flat.Y);
         }

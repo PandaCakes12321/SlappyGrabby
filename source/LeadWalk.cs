@@ -392,7 +392,11 @@ public sealed partial class Plugin {
                 var reach = off.Length();
                 // pulled: once you're past the leash's length - and it stays that way while you keep going (only once you
                 // stop, or come well back toward them, does it end: it flickered on and off every step before)
-                if(!l.LeashPulled && moving && reach > spotDistance + 0.03f) l.LeashPulled = true;
+                // (dragged: the leash gives a little before it pulls them - they set off late, and trail that much further back
+                // while you're going. A balloon has no feet to drag)
+                var drag = isBalloon ? 0f : Math.Clamp(config.LeashDrag, 0f, 1f);
+                var pullDistance = spotDistance * (1 + 0.45f * drag);
+                if(!l.LeashPulled && moving && reach > pullDistance + 0.03f) l.LeashPulled = true;
                 else if(l.LeashPulled && (!moving || reach < spotDistance - 0.35f)) l.LeashPulled = false;
                 var walked = false;   // (they're walked along this frame)
                 var relocating = false;
@@ -427,10 +431,12 @@ public sealed partial class Plugin {
                 } else if(l.LeashPulled) {
                     // pulled: dragged along at the leash's length - and on round to their own spot, quicker than you're
                     // going (so they really get there, not lag behind it)
-                    var held = reach > spotDistance ? new Vector3(at.X, l.At.Y, at.Z) + off / reach * spotDistance : l.At;
-                    var spotAt = at + wantWay * spotDistance;
+                    // (dragged: towed along your path at the end of it, only slowly round to their spot)
+                    var held = reach > pullDistance ? new Vector3(at.X, l.At.Y, at.Z) + off / reach * pullDistance : l.At;
+                    var spotAt = at + wantWay * pullDistance;
                     var toSpot = Horizontal(spotAt - held);
-                    var most = (selfVelocity.Length() * 1.4f + 1.2f) * dt;
+                    var quick = selfVelocity.Length() * 1.4f + 1.2f;
+                    var most = (quick + (0.35f - quick) * MathF.Sqrt(drag)) * dt;
                     var length = toSpot.Length();
                     l.At = held + (length > most ? toSpot / length * most : toSpot);
                     walked = true;

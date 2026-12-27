@@ -346,6 +346,14 @@ public sealed partial class Plugin {
                 }
                 if(ImGui.IsItemHovered()) PluginTip.Text("All their spots nearer to you (100%: as set up).");
             }
+            // (pulled behind only: in front they're walked, in free mode nobody's led)
+            if(config.LeashMode == 0) {
+                ImGui.SetNextItemWidth(150 * scale);
+                var drag = (int)MathF.Round(config.LeashDrag * 100);
+                if(ImGui.SliderInt("Drag", ref drag, 0, 100, "%d%%")) config.LeashDrag = Math.Clamp(drag / 100f, 0f, 1f);
+                if(ImGui.IsItemDeactivatedAfterEdit()) plugin.Save();
+                if(ImGui.IsItemHovered()) PluginTip.Text("They set off after you, trail further back and swing round slowly (0%: straight to their spot).");
+            }
             if(UiToggle("Yank on click", ref config.LeashYankOnClick)) plugin.Save();
             if(ImGui.IsItemHovered()) PluginTip.Show(null, "When enabled, clicking the player or their name yanks the leash. When disabled, clicking the player grabs or slaps.", ("Open yank menu on name", "RMB"));
             DrawHands();
