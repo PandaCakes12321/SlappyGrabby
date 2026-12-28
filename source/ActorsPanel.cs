@@ -164,22 +164,42 @@ internal sealed class ActorsPanel(Actors ownActors, Crouching crouching, DpsActo
         if(gone != 0) ownActors.Remove(gone);
     }
 
-    /// <summary>(Fork) the icons of an emote or expression list, in as many columns as fit - a click plays it on the actor.</summary>
+    private readonly HashSet<uint> missingIcons = new();
+
+    /// <summary>(Fork) a game icon as a picture, or null when the game has none under that id (remembered: not asked again).</summary>
+    private Dalamud.Interface.Textures.ISharedImmediateTexture? IconTexture(uint icon) {
+        try { return Textures.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(icon)); }
+        catch(Exception) { missingIcons.Add(icon); return null; }
+    }
+
+    private Dalamud.Bindings.ImGui.ImTextureID? IconHandle(uint icon) => IconTexture(icon)?.GetWrapOrEmpty().Handle;
+
+    /// <summary>(Fork) the emotes or expressions as a box of small cells - each its icon, its name under it - that scrolls, in as many columns as fit.</summary>
     private void EmoteGrid(ActorOne picked, IReadOnlyList<ActorEmotes.Pick> list, string id) {
-        var size = 40 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
-        var columns = Math.Max(1, (int)(ImGui.GetContentRegionAvail().X / (size + ImGui.GetStyle().ItemSpacing.X)));
+        var scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var cell = 70 * scale;
+        var icon = 36 * scale;
+        if(!ImGui.BeginChild("##emotebox" + id, new Vector2(0, 300 * scale), true)) { ImGui.EndChild(); return; }
+        var columns = Math.Max(1, (int)((ImGui.GetContentRegionAvail().X + spacing) / (cell + spacing)));
         var shown = 0;
         foreach(var pick in list) {
             if(emoteFilter.Length > 0 && !pick.Name.Contains(emoteFilter, StringComparison.OrdinalIgnoreCase)) continue;
             if(shown > 0 && shown % columns != 0) ImGui.SameLine();
             shown++;
+            ImGui.BeginGroup();
             ImGui.PushID($"{id}{pick.Timeline}");
-            var wrap = Textures.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(pick.Icon)).GetWrapOrEmpty();
-            if(ImGui.ImageButton(wrap.Handle, new Vector2(size, size))) { ownActors.PlayEmote(picked, pick.Timeline); ImGui.CloseCurrentPopup(); }
-            if(ImGui.IsItemHovered()) PluginTip.Text(pick.Name);
+            var handle = pick.Icon == 0 || missingIcons.Contains(pick.Icon) ? null : IconHandle(pick.Icon);
+            var clicked = handle is { } picture ? ImGui.ImageButton(picture, new Vector2(icon, icon)) : ImGui.Button("##" + pick.Timeline, new Vector2(icon, icon));
+            if(clicked) { ownActors.PlayEmote(picked, pick.Timeline); ImGui.CloseCurrentPopup(); }
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + cell);
+            ImGui.TextWrapped(pick.Name);
+            ImGui.PopTextWrapPos();
             ImGui.PopID();
+            ImGui.EndGroup();
         }
         if(shown == 0) ImGui.TextDisabled("Nothing matches.");
+        ImGui.EndChild();
     }
 
     private void DrawControls(ActorOne picked, bool posing, float x) {
@@ -204,6 +224,7 @@ internal sealed class ActorsPanel(Actors ownActors, Crouching crouching, DpsActo
         if(ImGui.Button("Emote##actoremote")) { emoteFilter = string.Empty; ImGui.OpenPopup("##emotepick"); }
         ImGui.SameLine();
         if(ImGui.Button("Mods##actorcollection")) ImGui.OpenPopup("##collectionpick");
+        ImGui.SetNextWindowSize(new Vector2(380 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale, 0), ImGuiCond.Appearing);
         if(ImGui.BeginPopup("##emotepick")) {
             ImGui.SetNextItemWidth(260 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
             ImGui.InputTextWithHint("##emotefilter", "filter", ref emoteFilter, 64);
