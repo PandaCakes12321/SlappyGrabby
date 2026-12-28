@@ -31,13 +31,15 @@ internal static class StrokeSums {
     }
 
     /// <summary>Where along the shaft a stroking hand is, that far into its stroke - the same sum on every screen.</summary>
-    internal static float GripAt(HandHold hold, double phase, float amount, bool two, int side) {
+    internal static float GripAt(HandHold hold, double phase, float amount, bool two, int side, float rangeLow = -1f, float rangeHigh = -1f) {
         // (never down against the body: the hand's middle half a hand and a bit from the base)
         var lowest = Math.Clamp(0.065f / MathF.Max(hold.Grip.ShaftLength, 0.05f), HandPoser.GripMin + 0.03f, 0.6f);
         // (both hands on the one shaft: the left one's strokes stop a hand's width short of the bottom, the right's a
         // hand's width short of the top - each its own speed and length, never on top of each other)
         var handWidth = Math.Clamp(0.09f / MathF.Max(hold.Grip.ShaftLength, 0.05f), 0.12f, 0.45f);
         if(two && hold.Grip.StrokeAgainst) return AgainstGrip(phase, lowest, handWidth, amount, side);
+        // (FORK) a range set: the strokes go between its start and end
+        if(StrokeRange.IsSet(rangeLow)) { var (bottom, top) = StrokeRange.Span(rangeLow, rangeHigh, amount, lowest, handWidth, two, side); return StrokeRange.At(phase, bottom, top); }
         if(two && side == 1) return MathF.Max(lowest, HandStrokeGrip(phase, lowest + handWidth, amount) - handWidth);
         return HandStrokeGrip(phase, two ? MathF.Min(lowest + handWidth, 0.9f) : lowest, amount);
     }

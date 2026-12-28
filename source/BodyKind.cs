@@ -7,7 +7,9 @@ internal static partial class BodyKind {
     /// <summary>Drawn as a Lalafell - or as a child, of any race: by the body it's drawn with (its skeleton's race - 1101 /
     /// 1201 / NPCs' 1104 / 1204, a child's ends in 04: 0104, 0804, 9104... - or the drawn body's own settings); not drawn
     /// yet: by the character's settings.</summary>
-    internal static unsafe bool DrawnLalafell(nint actor) {
+    // (FORK RULE: Lalafell are never blocked - this is always false. Upstream's real check is kept as _DrawnLalafell, unused.)
+    internal static bool DrawnLalafell(nint actor) => false;
+    internal static unsafe bool _DrawnLalafell(nint actor) {
         var character = (GameCharacter*)actor;
         var draw = character->GameObject.DrawObject;
         if(draw != null && draw->Object.GetObjectType() == FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType.CharacterBase) {
@@ -39,5 +41,6 @@ internal static partial class BodyKind {
 
     /// <summary>You're drawn as a Lalafell: grabbing, slapping and hand holding only as LalaGuard allows; no leashing anyone - the phone and a
     /// leash on a minion only.</summary>
-    internal static bool SelfLalafell => Objects.LocalPlayer is { } me && DrawnLalafell(me.Address);
+    internal static bool SelfLalafell => false;   // (FORK RULE: never blocked)
+    internal static bool _SelfLalafell => Objects.LocalPlayer is { } me && _DrawnLalafell(me.Address);
 }

@@ -140,6 +140,8 @@ public sealed partial class Plugin {
                 new("pull out", pullOutRope.ApplyPullOut),
                 new("drip pools", puddles.TidyDripPools),
                 new("kept cum: bodies", keptFluid.ApplyKeptCum),
+                new("cum: test splat", ApplyTestSplat),
+                new("cum: hand wipe", WipeByHands),
                 new("cum eyes", cumEyes.ApplyCumEyes),
                 new("climax capture", () => climaxCapture.Frame(sequence.Now, climaxes.Mine)),
                 new("sound demo: frame", climaxes.SoundThrobs),
@@ -228,6 +230,7 @@ public sealed partial class Plugin {
                 new("timeline partner", timeline.UpdateTimelinePartner),
                 new("timeline sequence", sequence.UpdateSequence),
                 new("solo climax", climaxes.UpdateSoloSeq),
+                new("anim ahead", () => { var group = dpsSpeeds.Group(); var paced = group.Exists(animationSync.AnimHeld); animAhead.Tick(clock.Elapsed.TotalSeconds, paced ? dpsSpeeds.Now(group, config) : 1f, paced); }),
                 new("dps speed", () => { if(dpsSpeeds.Update(config, sequence.Now?.Actors(), sequence.Controlled, dps.LostOne)) Save(); }, dpsSpeeds.NothingPaced),   // (it failed: nobody told that their speed's ours - Anim.Paced)
                 new("receiver shoot", climaxes.UpdateReceiverShoot),
                 new("carry", carrying.UpdateCarry),

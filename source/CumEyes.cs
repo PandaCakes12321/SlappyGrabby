@@ -52,6 +52,18 @@ internal sealed class CumEyes(Func<Settings> settings) {
     }
 
     /// <summary>Where one of their eyes is (world): the face's eye bone, in the body's space, out to the world.</summary>
+    /// <summary>(Hand wipe) an eye it covered, within the palm's reach: open again. True if one did.</summary>
+    internal bool WipeEye(nint body, Vector3 palm, float reach2) {
+        if(!eyeCovers.TryGetValue(body, out var cover) || !Root(body, out var rootAt, out var rootTurn, out var rootSize)) return false;
+        var wiped = false;
+        for(var side = 0; side < 2; side++)
+            if(cover.Want[side] > 0f && EyeAt(body, side, rootAt, rootTurn, rootSize, false, out var eye) && Vector3.DistanceSquared(eye, palm) <= reach2 * 1.5f) {
+                cover.Want[side] = 0f;
+                wiped = true;
+            }
+        return wiped;
+    }
+
     private unsafe bool EyeAt(nint actor, int side, Vector3 rootAt, Quaternion rootTurn, Vector3 rootSize, bool measured, out Vector3 at) {
         at = default;
         var pose = FacePose(actor);

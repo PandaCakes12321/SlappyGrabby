@@ -10,7 +10,7 @@ internal sealed class SlashCommands(SlashCommands.Windows windows, SlashCommands
     SwitchCommands switchCommands, DpsCommands dpsCommands, LeashCommands leashCommands, LeashYanks leashYanks, ClimaxHearts hearts, CumGroup cumGroup, Jets jets, InteractionStop interactionStop,
     StatusNotes statusNotes, CharacterStatus characterStatus, QuickBar quickBar, Phone phone, PhoneSnap phoneSnap, Signs signs, Undressing undressing, UndressControls undressControls,
     OwnToys ownToys, Fight fight, Tumbling tumbling, Throwing throwing, Tipsiness tipsiness, HoldHandsKey holdHandsKey, Carrying carrying, TailDrag tailDrag, KissControls kissControls,
-    LineUps lineUps, Hugging hugging, GrabTits grabTits) {
+    LineUps lineUps, Hugging hugging, GrabTits grabTits, OwnerWatch owner, Action testSplat) {
     /// <summary>The windows they open.</summary>
     internal sealed record Windows(SettingsWindow Main, Window Options, Window Intro, Window Dangle, Window Faces, Window Signs, Window Props, Window Games, QuickBarWindow QuickBar, Window Dps,
         GposeWindow Gpose, RemoteToyWindow RemoteToy);
@@ -31,6 +31,9 @@ internal sealed class SlashCommands(SlashCommands.Windows windows, SlashCommands
 
     internal static void Unlisten() { foreach(var name in CommandNames) Commands.RemoveHandler(name); }
 
+    /// <summary>The same as typing it after /slappy - the simple window's buttons run their command this way.</summary>
+    internal void Run(string args) => OnCommand(args);
+
     private void OnCommand(string args) {
         var arg = args.Trim();
         Log.Act("command", $"/slappy {new OurText(CommandWords.Known(arg))}");
@@ -39,6 +42,8 @@ internal sealed class SlashCommands(SlashCommands.Windows windows, SlashCommands
             if(who == CommandTable.Gate.Tuning && !dev.Key.TuningAllowed()) return;
             switch(call) {
                 case Verb.Tuning: dev.Tuning.Toggle(); return;
+                case Verb.Owner: owner.Command(rest); return;
+                case Verb.TestSplat: testSplat(); return;
                 case Verb.Caffeine: if(tipsiness.Command(rest) is { } feels) Chat.Print($"[Slappy & Grabby] {feels}"); return;
                 case Verb.Loose: dev.Props.LooseCommand(rest); return;
                 case Verb.CumActors: dev.Shots.SayActors(dev.PropModels); return;

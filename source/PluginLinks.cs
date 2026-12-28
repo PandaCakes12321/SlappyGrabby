@@ -12,7 +12,8 @@ namespace GrabbySlappy;
 
 // The other plugins Slappy works with: whether each is here and running, opened from here - or found in the installer.
 internal sealed class PluginLinks {
-    private const string Plappy = "Plappy";
+    // (Plappy4ALL goes by the original's name since 1.0.4, and answers to its command too - PluginLinksPlappy.cs)
+    private const string Plappy = PluginLinksPlappy.Plappy4All;
     private const int PluginAskedEvery = 1000;
 
     internal enum PluginState { Missing, Off, Outdated, Running }
@@ -23,7 +24,7 @@ internal sealed class PluginLinks {
         ("Glamourer", "Glamourer", "Undressing and applying your outfit to character copies."),
         ("CustomizePlus", "Customize+", "Applies your body scaling to character copies."),
         ("SimpleHeels", "Simple Heels", "Aligns you with your partner before DPS."),
-        (Plappy, "Plappy", "Library of partner animations for pairs (uses your Animation Sync permission)."),
+        (Plappy, "Plappy4ALL", "A library of partner animations to play with your pairs, by your Animation Sync permission."),
         (Honorific, "Honorific", "Your stats as the title on your nameplate. Set it up in Basics, Honorific."),
     };
 
@@ -35,8 +36,9 @@ internal sealed class PluginLinks {
     internal static void OpenPlappy() => OpenPlugin(Plappy);
     internal bool HonorificRuns() => PluginHere(Honorific).State == PluginState.Running;
 
-    private static IExposedPlugin? InstalledPlugin(string id) =>
-        Interface.InstalledPlugins.Where(p => p.InternalName == id).OrderByDescending(p => p.IsLoaded).FirstOrDefault();
+    private static IExposedPlugin? InstalledPlugin(string id) => id == Plappy
+        ? PluginLinksPlappy.Installed(Interface.InstalledPlugins)
+        : Interface.InstalledPlugins.Where(p => p.InternalName == id).OrderByDescending(p => p.IsLoaded).FirstOrDefault();
 
     /// <summary>Whether it's here - asked about at most once a second.</summary>
     internal (PluginState State, string Version, bool Opens) PluginHere(string id) {

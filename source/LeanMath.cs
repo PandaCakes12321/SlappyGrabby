@@ -10,6 +10,8 @@ namespace GrabbySlappy;
 // What a body with a hand on something is worked out from (SurfaceBody.cs has whose, and when): where to stand for it, how little of a bend gets the
 // hand there, the legs of a crouch, what's in the way. Only numbers: nobody's place is kept here.
 internal static class LeanMath {
+    // (FORK: a grab out of reach only steps the body when Walk into reach is on - set each frame from the settings)
+    internal static bool StepsAllowed;
     // The turns APE gives back, about the joints each parent has moved. Distances are at size one.
     internal readonly record struct LeanBend(float Down, float Kneel = 0, Vector2 Shift = default, Quaternion Pelvis = default,
         Quaternion Waist = default, Quaternion Chest = default, Quaternion Top = default, Quaternion Head = default, float Give = 0) {
@@ -99,6 +101,7 @@ internal static class LeanMath {
     internal static LeanStance LeanPlace(in LeanBase from, Vector3? left, Vector3? right, float level, float? faces = null, float ease = LeanEasy) {
         var body = new StandBody(from.Pivot, from.Left, from.Right, from.ArmLeft, from.ArmRight, from.Unit);
         var at = LeanStance.Of(ApeReach.StandFor(body, left, right, ease, LeanCrouch(level).Down, faces * MathF.PI / 180));
+        if(!StepsAllowed) at = at with { Step = System.Numerics.Vector2.Zero };
         return faces is { } yaw && (left ?? right) != null ? at with { Yaw = yaw } : at;
     }
 

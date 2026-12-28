@@ -73,7 +73,7 @@ internal sealed class ToyboxWindow : ZoomWindow {
     private bool colourDirty;
 
     internal ToyboxWindow(Settings config, Action Save, Toybox box, ToyPosing posing, HandleScreen handleScreen, MouseOwner mouseOwner, HandleGhost handleGhost, Grabbing grabbing, Keys keys, KeyBindings bindings, Window remote)
-        : base("Toys (Experimental)###GrabbySlappyToybox", ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize) {
+        : base("Toys (Experimental)###GrabbySlappyToybox", ImGuiWindowFlags.AlwaysAutoResize) {   // (FORK: the title bar's arrow folds it to a bar)
         this.config = config;
         this.Save = Save;
         this.box = box;

@@ -9,7 +9,8 @@ namespace GrabbySlappy;
 
 /// <summary>Slide-out drawer on the DPS window for spawning, targeting, offsetting, and posing local actors.</summary>
 internal sealed class ActorsPanel(Actors ownActors, Crouching crouching, DpsActors dpsActors, PosedDps posedDps,
-    Func<nint, string> gposeActorName, HandModes handModes, ActorPresetsWindow presetsWindow) {
+    Func<nint, string> gposeActorName, HandModes handModes, ActorPresetsWindow presetsWindow, ActorEmotes emotes) {
+    private string emoteFilter = string.Empty;
     private readonly FileDialogManager actorFiles = new();
     private bool actorDrawerOpen;
     private float actorDrawerShown;
@@ -163,6 +164,24 @@ internal sealed class ActorsPanel(Actors ownActors, Crouching crouching, DpsActo
         if(gone != 0) ownActors.Remove(gone);
     }
 
+    /// <summary>(Fork) the icons of an emote or expression list, in as many columns as fit - a click plays it on the actor.</summary>
+    private void EmoteGrid(ActorOne picked, IReadOnlyList<ActorEmotes.Pick> list, string id) {
+        var size = 40 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
+        var columns = Math.Max(1, (int)(ImGui.GetContentRegionAvail().X / (size + ImGui.GetStyle().ItemSpacing.X)));
+        var shown = 0;
+        foreach(var pick in list) {
+            if(emoteFilter.Length > 0 && !pick.Name.Contains(emoteFilter, StringComparison.OrdinalIgnoreCase)) continue;
+            if(shown > 0 && shown % columns != 0) ImGui.SameLine();
+            shown++;
+            ImGui.PushID($"{id}{pick.Timeline}");
+            var wrap = Textures.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(pick.Icon)).GetWrapOrEmpty();
+            if(ImGui.ImageButton(wrap.Handle, new Vector2(size, size))) { ownActors.PlayEmote(picked, pick.Timeline); ImGui.CloseCurrentPopup(); }
+            if(ImGui.IsItemHovered()) PluginTip.Text(pick.Name);
+            ImGui.PopID();
+        }
+        if(shown == 0) ImGui.TextDisabled("Nothing matches.");
+    }
+
     private void DrawControls(ActorOne picked, bool posing, float x) {
         // (the one targeted: your animation, as you are now - kept till it's let go; you targeted - its head on you)
         ImGui.SetCursorPosX(x);
@@ -179,6 +198,29 @@ internal sealed class ActorsPanel(Actors ownActors, Crouching crouching, DpsActo
             var theirHands = picked.HandsOn;
             if(UiToggle("Actor Controls##actor", ref theirHands)) ownActors.SetControls(picked, theirHands, handModes.Locked);
             if(ImGui.IsItemHovered()) PluginTip.Text("While selected, mouse grabs, slaps, kisses, and climax heart actions\n(Cum, Aimed cum, Clean up, Push out) control this actor instead of you.\nYour own hands stay as they are. Visible only on your screen.");
+        }
+        // (fork) an emote for it, and the mod collection it's drawn with - each by a list
+        ImGui.SetCursorPosX(x);
+        if(ImGui.Button("Emote##actoremote")) { emoteFilter = string.Empty; ImGui.OpenPopup("##emotepick"); }
+        ImGui.SameLine();
+        if(ImGui.Button("Mods##actorcollection")) ImGui.OpenPopup("##collectionpick");
+        if(ImGui.BeginPopup("##emotepick")) {
+            ImGui.SetNextItemWidth(260 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
+            ImGui.InputTextWithHint("##emotefilter", "filter", ref emoteFilter, 64);
+            if(ImGui.BeginTabBar("##emotetabs")) {
+                if(ImGui.BeginTabItem("Emotes##tabemotes")) { EmoteGrid(picked, emotes.Emotes, "emote"); ImGui.EndTabItem(); }
+                if(ImGui.BeginTabItem("Expressions##tabexpressions")) { EmoteGrid(picked, emotes.Expressions, "expression"); ImGui.EndTabItem(); }
+                ImGui.EndTabBar();
+            }
+            ImGui.Separator();
+            if(ImGui.Button("Stop##emotestop", new Vector2(-1, 0))) { ownActors.SetAnimation(picked, false); ImGui.CloseCurrentPopup(); }
+            ImGui.EndPopup();
+        }
+        if(ImGui.BeginPopup("##collectionpick")) {
+            if(ImGui.Selectable("None - its own, not a mod collection")) { ownActors.SetCollection(picked, null); ImGui.CloseCurrentPopup(); }
+            foreach(var (id, name) in ownActors.Collections())
+                if(ImGui.Selectable(name)) { ownActors.SetCollection(picked, id); ImGui.CloseCurrentPopup(); }
+            ImGui.EndPopup();
         }
         // (a clone of you stays as you were when it was made - made you again, as you are now, only when asked)
         if(picked is { Look.FromYou: true }) {

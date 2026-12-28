@@ -14,6 +14,8 @@ internal sealed partial class OptionsWindow {
     private readonly HashSet<string> expanded = new();
     private bool modified, scrollTop, drawer, navigationChanged;
     private Page? resetPage;
+    private bool factoryAsk;                 // (FORK: General - every setting back to factory, typed yes)
+    private string factoryTyped = string.Empty;
     private double fadeStart = -1;
     private string? pendingReset;
     private readonly Dictionary<int,bool> detailChanges = new();
@@ -269,6 +271,28 @@ internal sealed partial class OptionsWindow {
                 changed = true;
             }
             if(cancel) resetPage = null;
+        }
+        if(page == Page.General && !results) {
+            ImGui.Spacing();
+            ImGui.Separator();
+            ImGui.TextWrapped("Everything: every setting and preference of Slappy & Grabby back to factory. Saved presets, pairs and statistics are kept. It cannot be undone.");
+            if(ImGui.Button("Reset everything to factory settings###factoryreset")) { factoryAsk = true; factoryTyped = string.Empty; }
+            if(factoryAsk) {
+                ImGui.TextWrapped("Type yes to confirm.");
+                ImGui.SetNextItemWidth(120 * ImGui.GetIO().FontGlobalScale);
+                ImGui.InputText("##factorytype", ref factoryTyped, 32);
+                ImGui.SameLine();
+                var sure = factoryTyped.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase);
+                ImGui.BeginDisabled(!sure);
+                if(ImGui.Button("Reset everything###factoryyes") && sure) {
+                    foreach(var option in Catalog) Reset(option, c);
+                    factoryAsk = false;
+                    changed = true;
+                }
+                ImGui.EndDisabled();
+                ImGui.SameLine();
+                if(ImGui.Button("Cancel###factorycancel")) factoryAsk = false;
+            }
         }
         if(page == Page.Grab && !results) ghosts.PictureOffNotice();
         if(page == Page.Consent && !results) ImGui.TextWrapped("Defaults for players without individual permissions. Deny declines requests silently.");

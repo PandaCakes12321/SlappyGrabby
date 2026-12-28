@@ -19,9 +19,20 @@ internal sealed class LetGoOfAll(Keys keys) {
 
     internal void Add(string name, Action letGo) => owners.Add((name, letGo));
 
+    /// <summary>(Fork) asks first - the setting on: the bar shows and the key again, or OK, lets go.</summary>
+    internal Func<bool> ConfirmFirst { get; set; } = () => false;
+    internal bool Asking { get; private set; }
+    internal Action? OnAsk { get; set; }
+
     internal void UpdateKey() {
-        if(keys.Pressed(KeyList.LetGo)) Now("let go key");
+        if(!keys.Pressed(KeyList.LetGo)) return;
+        if(Asking) { Confirm(); return; }
+        if(ConfirmFirst()) { Asking = true; OnAsk?.Invoke(); return; }
+        Now("let go key");
     }
+
+    internal void Confirm() { Asking = false; Now("let go key (confirmed)"); }
+    internal void Cancel() => Asking = false;
 
     internal void Now(string why) {
         foreach(var (name, letGo) in owners)

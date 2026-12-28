@@ -337,7 +337,8 @@ internal sealed class AnimationSync(Settings config, IReadOnlyDictionary<string,
     /// <summary>Plappy's animation over, for everyone in it - or the invitation taken back.</summary>
     internal void AnimStop() {
         if(!AnimOn) return;
-        try { Commands.ProcessCommand("/plappy stop"); } catch(Exception ex) { Log.Warning($"[anim] couldn't stop it: {ex}"); }
+        foreach(var command in PluginLinksPlappy.RunningCommands(Interface.InstalledPlugins))
+            try { Commands.ProcessCommand(command + " stop"); } catch(Exception ex) { Log.Warning($"[anim] couldn't stop it: {ex}"); }
     }
 
     // ------------------------------------------------------------------ where it stands, for the main window

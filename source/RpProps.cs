@@ -104,16 +104,19 @@ internal sealed class Props(PropPack pack, Settings config, Props.Others others)
     /// <param name="test">One of lots to try with: its number, it counts as nobody's (RpPropTest.cs).</param>
     internal RpItem? Equip(nint who, int side, string type, float fill, out string why, nint test = 0) {
         why = string.Empty;
-        if(!pack.Ready()) { why = pack.Problem.Length > 0 ? "The props couldn't be loaded." : "Still loading."; return null; }
-        if(LeftOut(who)) { why = "Something went wrong with the props. Try again in a moment."; return null; }
-        if(!pack.Has(type) || test == 0 && CountOf(who) >= RpMost) { why = $"{RpMost} props at once at most."; return null; }
+        // (FORK) every refusal is logged, so a prop that didn't come can be looked at afterwards
+        if(!pack.Ready()) { why = pack.Problem.Length > 0 ? "The props couldn't be loaded." : "Still loading."; Log.Event("props", $"{type} not taken: {why}"); return null; }
+        if(LeftOut(who)) { why = "Something went wrong with the props. Try again in a moment."; Log.Event("props", $"{type} not taken: {why}"); return null; }
+        // (FORK) a prop that isn't in the pack is said so - not told it's the limit, which is a different thing
+        if(!pack.Has(type)) { why = "That prop isn't in the prop pack yet."; Log.Event("props", $"{type} not taken: not in the pack"); return null; }
+        if(test == 0 && CountOf(who) >= RpMost) { why = $"{RpMost} props at once at most."; Log.Event("props", $"{type} not taken: {why} (here: {CountOf(who)})"); return null; }
         var scene = SceneNow();
         var mine = Me == who;
-        if(!others.Hands().RpTrack(who)) { why = "Your character isn't ready."; return null; }
+        if(!others.Hands().RpTrack(who)) { why = "Your character isn't ready."; Log.Event("props", $"{type} not taken: {why}"); return null; }
         // (side -1, 2 - a pair's: there already, put down or between the lips)
         if(side is 0 or 1 && Held(who, side) is { } had) Remove(had.P.Id);
         var slot = test != 0 ? test : FreeSlot(who);
-        if(slot == 0) { why = "Too many props around."; return null; }
+        if(slot == 0) { why = "Too many props around."; Log.Event("props", $"{type} not taken: {why}"); return null; }
         try {
             var size = pack.Rigs![type].Kind == "race" ? mine ? Math.Clamp(config.RpRaceSize, Races.RaceSmallest, Races.RaceBiggest) : 1 : PropScene.Fixture(pack.Rigs![type].Kind) ? 1 : others.Hands().RpSizeFor(who, side == 1 ? 1 : 0, pack.Rigs![type].Kind == "purse") * RpTypeSize(type);
             var item = new RpItem { P = side is 0 or 1 ? scene.Equip(who, RpHand(side), type, fill, size) : scene.Arrive(who, type, fill, size), Slot = slot, Test = test != 0 };

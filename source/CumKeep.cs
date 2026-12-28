@@ -13,7 +13,7 @@ namespace GrabbySlappy;
 
 /// <summary>What's kept, on whom and where: added as it settles, let go of when it's cleaned, too old or too much (KeptDrawing.cs: seen).</summary>
 /// <param name="mainConfig">Yours, always.</param>
-internal sealed class KeptFluid(Settings mainConfig, KeptOwners keptOwners, KeptDrawing drawing, FluidLooks fluidLooks, KeptFluid.Needs needs) {
+internal sealed partial class KeptFluid(Settings mainConfig, KeptOwners keptOwners, KeptDrawing drawing, FluidLooks fluidLooks, KeptFluid.Needs needs) {
     internal sealed class Needs {
         /// <summary>The settings in use.</summary>
         internal required Func<Settings> Settings { get; init; }

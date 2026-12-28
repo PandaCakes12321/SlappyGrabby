@@ -127,12 +127,18 @@ internal sealed class SettingsWindow : Window {
     private readonly Lazy<MainPanel> panel;
     private readonly Func<string?> resting;
     private readonly Func<string> hookProblem;
+    private readonly SimpleMain simple;
+    private readonly Func<bool> classic;
+    private readonly Action toSimple;
 
-    internal SettingsWindow(Lazy<MainPanel> panel, Func<string?> resting, Func<string> hookProblem)
+    internal SettingsWindow(Lazy<MainPanel> panel, Func<string?> resting, Func<string> hookProblem, SimpleMain simple, Func<bool> classic, Action toSimple)
         : base($"Slappy & Grabby {BuildVersion}###GrabbySlappy") {
         this.panel = panel;
         this.resting = resting;
         this.hookProblem = hookProblem;
+        this.simple = simple;
+        this.classic = classic;
+        this.toSimple = toSimple;
         // (as wide as it's dragged - what fits shows more: icons, then their names, then Together and Fun side by
         // side; vertical resizing affects the open pair list only. Ctrl + wheel scales everything.)
         Flags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
@@ -144,13 +150,19 @@ internal sealed class SettingsWindow : Window {
 
     public override void PreDraw() {
         ImGui.PushStyleColor(ImGuiCol.ResizeGrip, Vector4.Zero);
+        if(!classic()) { Flags = ImGuiWindowFlags.None; SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(360, 240), MaximumSize = new Vector2(4000, 4000) }; return; }
         panel.Value.PreDraw();
     }
 
     public override void PostDraw() => ImGui.PopStyleColor();
-    public override void OnOpen() => panel.Value.Open();
+    public override void OnOpen() { if(classic()) panel.Value.Open(); }
 
     public override void Draw() {
+        if(!classic()) { simple.Draw(); return; }
+        // (the way back to the simple window - as its Classic button is the way here)
+        if(ImGui.SmallButton("Simple view###tosimple")) toSimple();
+        ImGui.SameLine();
+        ImGui.TextDisabled("Classic main window (Settings > General turns it back on or off)");
         var scroll = panel.Value.Draw(resting(), hookProblem());
         Flags = scroll ? Flags & ~ImGuiWindowFlags.NoScrollWithMouse : Flags | ImGuiWindowFlags.NoScrollWithMouse;
     }

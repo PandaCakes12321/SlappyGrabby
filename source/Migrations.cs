@@ -439,5 +439,16 @@ internal static class Migrations {
             config.SurfaceSkin = config.ArmRebuild = config.MeasuredSpots = true;
             config.Version = 51;
         }
+        if(config.Version < 52) {
+            // (FORK: all walking off, once - never turned back on by an update. Walking together, leading by hand, walking while holding hands, following, delayed following, crouch-to-reach.)
+            config.WalkWithPair = false;
+            config.LeadByHand = false;
+            config.WalkWhenHolding = false;
+            config.FollowWhenLed = false;
+            config.DelayedFollowing = false;
+            config.GrabApproach = false;
+            config.GrabCrouchOn = false;
+            config.Version = 52;
+        }
     }
 }

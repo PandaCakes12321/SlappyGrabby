@@ -297,6 +297,7 @@ internal sealed partial class PropsWindow(Settings mainConfig, PropPack propPack
     /// <summary>As tall as what's in it, never more: folded up it's small and stays so. With a section open it can be made shorter, what's
     /// open scrolling then under its heading - till another's opened or shut: that fits it again.</summary>
     public override void PreDraw() {
+        Flags &= ~ImGuiWindowFlags.NoCollapse;   // (FORK: the title bar's arrow folds it to a bar and opens it again)
         base.PreDraw();
         if(allTall <= 0) return;
         var view = ImGui.GetMainViewport();

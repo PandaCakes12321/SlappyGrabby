@@ -200,6 +200,15 @@ internal sealed class Actors(List<ActorOne> actorList, Scene scene, ActorSetting
 
     internal void RenewLook(ActorOne actor) => actorLooks.Renew(actor, LiftOfYou());
 
+    /// <summary>(Fork) an emote picked for the actor: it plays it, and stays in it.</summary>
+    internal void PlayEmote(ActorOne actor, ushort timeline) => actorAnimations.Play(actor, timeline);
+
+    /// <summary>(Fork) the Penumbra mod collection the actor is drawn with: null for none of its own.</summary>
+    internal void SetCollection(ActorOne actor, Guid? collection) => actorLooks.AssignCollection(actor, collection);
+
+    /// <summary>(Fork) the mod collections Penumbra has - none if it can't be asked.</summary>
+    internal Dictionary<Guid, string> Collections() { try { return actorLooks.Collections(); } catch(Exception) { return new(); } }
+
     internal void SetOffset(ActorOne actor, Vector3 by, float turn) {
         actor.Offset = Vector3.Clamp(by, new Vector3(-300f), new Vector3(300f));
         actor.Turn = WrapDegrees(turn);

@@ -10,6 +10,7 @@ internal sealed class LeanFrame(Settings config, Leans leans, LeanAgain leanAgai
     PropPack propPack, Props props, PropHands propHands, MouseOwner mouseOwner, Dictionary<string, RemotePlayer>.ValueCollection pairs) {
     /// <summary>(The UI, every frame) yours slid along and let go of; pairs' as they've said.</summary>
     internal void UpdateLeans() {
+        LeanMath.StepsAllowed = config.GrabApproach;   // (FORK: no body step toward an object out of reach unless Walk into reach is on)
         // (where you've stepped to: not kept in a fight, switched off. The crouch key's level: till you walk off)
         var mine = leans.Self?.Address ?? 0;
         leans.Follow(mine);

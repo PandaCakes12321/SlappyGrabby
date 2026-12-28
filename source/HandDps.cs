@@ -385,7 +385,7 @@ internal sealed partial class HandDps {
         var amountNow = linked && two ? HandStrokeOf(0, settings.Of(on)).Amount : stroke.Amount;
         hold.Grip.StrokeAgainst = timing == 2;
         // (fingering: how deep - 0 just in .. 1 as deep as it goes)
-        var gripWanted = hold.Finger ? FingerStroke(phase) : StrokeUnderLips(from, hold, StrokeSums.GripAt(hold, phase, amountNow, two, side));
+        var gripWanted = hold.Finger ? FingerStroke(phase) : StrokeUnderLips(from, hold, StrokeSums.GripAt(hold, phase, amountNow, two, side, stroke.RangeLow, stroke.RangeHigh));
         if(patting) gripWanted = PatHands.PatGrip;
         hold.Grip.GripT = climaxHold || soloHold ? hold.Grip.GripT + (gripWanted - hold.Grip.GripT) * MathF.Min(1f, dt * 10f) : gripWanted;
         hold.Grip.StrokeSpeed = speedNow;
@@ -737,6 +737,17 @@ internal sealed partial class HandDpsEdit {
             if(ImGui.SliderFloat("Amount", ref amount, 10f, 100f, "%.0f%%")) { set.Amount = amount / 100f; changed = true; }
             if(ImGui.IsItemHovered()) PluginTip.Text("For stroking: how much of the shaft each stroke covers.\nFor fingering: blends from rubbing (low) to penetration (high).");
             changed |= ResetIconOf(set, HandStrokeDefault, nameof(HandStroke.Amount));
+            // (FORK) a range: where on the shaft the strokes start and end, base to tip - off: by the amount alone
+            var ranged = StrokeRange.IsSet(set.RangeLow);
+            if(ImGui.Checkbox("Stroke range", ref ranged)) { if(ranged) { set.RangeLow = StrokeRange.LowOf(set.Amount); set.RangeHigh = 1f; } else set.RangeLow = set.RangeHigh = -1f; changed = true; }
+            if(ranged) {
+                var low = set.RangeLow * 100f;
+                var high = set.RangeHigh * 100f;
+                ImGui.SetNextItemWidth(width);
+                if(ImGui.SliderFloat("From base", ref low, 0f, 100f, "%.0f%%")) { (set.RangeLow, set.RangeHigh) = StrokeRange.Tidy(low / 100f, set.RangeHigh); changed = true; }
+                ImGui.SetNextItemWidth(width);
+                if(ImGui.SliderFloat("To tip", ref high, 0f, 100f, "%.0f%%")) { (set.RangeLow, set.RangeHigh) = StrokeRange.Tidy(set.RangeLow, high / 100f); changed = true; }
+            }
             // (fingering / stroking: each its own dropdown - the one the hand's doing now opened as it starts, and lit)
             var mode = !used[side] ? 0 : fingering[side] ? 1 : patting[side] ? 3 : 2;
             var turned = mode != 0 && mode != handsModeWas[side];

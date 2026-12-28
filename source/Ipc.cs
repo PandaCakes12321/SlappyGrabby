@@ -27,6 +27,12 @@ internal sealed partial class Ipc(ActorSettings actorSettings, IpcSettingsChange
     ClimaxHearts hearts, DpsCommands dpsCommands, DpsFrame dpsFrame, Action save) {
     private readonly IpcGates ipcGates = new();
 
+    /// <summary>(Fork) for Plappy4ALL: its pace (AnimAhead.cs), and its button that opens the DPS window with the actors panel out.</summary>
+    internal void RegisterFork(AnimAhead ahead, Action openActors) {
+        ipcGates.Add("Anim.Ahead", () => ahead.At(), (0.0, 1f), anyThread: true);
+        ipcGates.AddAction("Dps.OpenActors", openActors);
+    }
+
     internal void StartIpc() {
         // (it failing: the plugin still loads - only the other plugin can't reach it)
         try { RegisterIpc(); } catch(Exception ex) { Log.Error(ex, "IPC couldn't be registered."); }

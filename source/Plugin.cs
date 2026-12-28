@@ -121,6 +121,8 @@ public sealed partial class Plugin : IDalamudPlugin {
     private readonly PairPermissionsWindow pairPermissions;
     private readonly PairListView pairListView;
     private readonly SyncToolbar syncToolbar;
+    private readonly SimpleMain simpleMain;
+    private readonly AnimAhead animAhead = new();   // (FORK: for Plappy4ALL - AnimAhead.cs)
     private readonly InteractionStop interactionStop;
     private readonly Sounds soundPlayer;
     private readonly OwnObjects ownObjects;
@@ -287,6 +289,7 @@ public sealed partial class Plugin : IDalamudPlugin {
     private readonly SwitchCommands switchCommands;
     private readonly CommandKeys commandKeys;
     private readonly SlashCommands slashCommands;
+    private readonly OwnerWatch ownerWatch;   // (FORK: the owner's update check)
     private readonly PerfScene perfScene;
     private readonly Moaning moaning;
     private readonly GrabCircles grabCircles;
@@ -386,6 +389,10 @@ public sealed partial class Plugin : IDalamudPlugin {
         keys = new Keys(config);
         keyConditions = new KeyConditions(config);
         letGo = new LetGoOfAll(keys);
+        letGo.ConfirmFirst = () => config.Enabled && config.ConfirmLetGo;
+        var letGoBar = new LetGoBar(letGo);
+        letGo.OnAsk = letGoBar.Shown;
+        Interface.UiBuilder.Draw += letGoBar.Draw;
         var kissStances = new Dictionary<nint, KissStance>();
         var handsPosedNow = new Dictionary<nint, HashSet<int>>();
         scene = new Scene(kissStances, handsPosedNow);
@@ -416,7 +423,8 @@ public sealed partial class Plugin : IDalamudPlugin {
         heldFaces = new HeldFaces(scene, pairs.ByCode);
         poseExport = new PoseExport(filesAhead);
         facePose = new FacePoseExport(mainConfig, Save);
-        faces = new Faces(facePose, (who, at, receiver) => voices!.Peak(who, at, receiver), (who, face) => drool!.OnFace(who, face));
+        faces = new Faces(facePose, (who, at, receiver) => voices!.Peak(who, at, receiver), (who, face) => drool!.OnFace(who, face),
+            actor => mainConfig.LalaFaces && _DrawnLalafell(actor) ? Math.Clamp(mainConfig.LalaFaceAmount, 0.1f, 1f) : 1f);
         crouching = new Crouching(new(() => SelfActor()?.Address ?? 0, () => ownActors!.Shown, who => pairs.For(who)?.Crouching.Crouch ?? 0f),
             (who, level, first) => stances!.LegsByHand(who, level, first), () => clock.Elapsed.TotalSeconds);
         phoneBodies = new PhoneBodies(scene, crouching, who => kissing!.InPose(who));
@@ -733,6 +741,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         handleGhost = new HandleGhost(config, mouseOwner, handleScreen, Ghosts, overlay, picture);
         drinkColour = new DrinkColour(props, () => clock.Elapsed.TotalSeconds, propModels.ModelOf, () => propPack.Folder);
         dpsActors = new DpsActors(ownActors.All, ownActors.Guests, standIns, ownActors.LabelOf, pairs);
+        dpsActors.PoseListRange = config.GposeListRange;   // (FORK: GPose list range from the settings)
         dpsProfiles = new DpsProfiles(actorSettings, dpsActors, pairs, actor => actorStyles.RebuildStyle(actorSettings, actor));
         dpsPresets = new DpsPresets(actorSettings, dpsProfiles, dpsActors, posedDps, pairs, Save);
         holeSeeThrough = new HoleSeeThrough(actorSettings);
@@ -914,7 +923,10 @@ public sealed partial class Plugin : IDalamudPlugin {
             quickBarWindow!, quickBar!,
             dpsButtons.Value, hearts!, dpsCommands!, pluginLinks, animationSync,
             pairListView!, syncToolbar!, pairs.All, onlineCount!, serverLink!, Save));
-        settingsWindow = new SettingsWindow(mainPanel, () => frames.Lists?.Resting, () => renderOrder.Problem);
+        simpleMain = new SimpleMain(mainConfig, Save, text => slashCommands.Run(text), () => holds.ActingNow.Hands[0] != null || holds.ActingNow.Hands[1] != null,
+            () => syncToolbar.DrawSyncSettings(), () => pairs.All.Count(r => r.Owner != 0));
+        settingsWindow = new SettingsWindow(mainPanel, () => frames.Lists?.Resting, () => renderOrder.Problem, simpleMain, () => mainConfig.ClassicMainWindow,
+            () => { mainConfig.ClassicMainWindow = false; Save(); });
         windows.AddWindow(settingsWindow);
         var pairMenu = new PairSettingsMenu(mainConfig, pairList, pairSounds, consents, animationSync,
             (ref Settings.EmotePolicy policy, float width) => optionsWindow!.EmoteSwitch(ref policy, width, true),
@@ -950,7 +962,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         windows.AddWindow(gposeWindow);
         holdHandsWindow = new HoldHandsWindow(holds, handInHand, holdPoses, leading, pairs, Save);
         windows.AddWindow(holdHandsWindow);
-        actorsPanel = new ActorsPanel(ownActors, crouching, dpsActors, posedDps, dpsActors.GposeActorName, handModes, new ActorPresetsWindow(actorPresets, ownActors));
+        actorsPanel = new ActorsPanel(ownActors, crouching, dpsActors, posedDps, dpsActors.GposeActorName, handModes, new ActorPresetsWindow(actorPresets, ownActors), new ActorEmotes(() => Data.GetExcelSheet<Lumina.Excel.Sheets.Emote>()));
         // (the commands need the window, the panel first needs them when drawn)
         var panel = new Lazy<DpsPanel>(() => new(mainConfig,
             new(mainConfig, scene, dps, pairs, dpsActors, posedDps, dpsCommands!, dpsRates, climaxes,
@@ -1128,12 +1140,15 @@ public sealed partial class Plugin : IDalamudPlugin {
         commandKeys = new CommandKeys(keys, hearts, carrying, tailDrag, leashCommands, hugging);
         frameStart = new FrameStart(mainConfig, mouseOwner, leashMouse, perf, perfWindow, keys, phone, hearts, devWindow, tuningWindow, settingsWindow, optionsWindow, introWindow);
 
+        ownerWatch = new OwnerWatch(mainConfig, Save, line => ChatLines.Say(line), () => Client.IsLoggedIn, () => typeof(Plugin).Assembly.GetName().Version?.Build ?? 0);
+        Framework.Update += _ => ownerWatch.Tick();
         slashCommands = new SlashCommands(
             new(settingsWindow, optionsWindow, introWindow, dangleWindow, faceWindow, signsWindow, rpWindow, games.Window, quickBarWindow, dpsWindow, gposeWindow, remoteToyWindow),
             new(devKey, devWindow, tuningWindow, perfWindow, faceCaptureWindow, timelineWindow, dpsDevWindow, handDemoWindow, perf, propBench, shots, propModels, floorDebug, bodyView,
                 faceRecorder, emoteRecorder, climaxCapture, frames.StepCommand, rest => PoseRecorder.Command(rest, scene, filesAhead, holds, dpsActors)),
             actorSettings, bodyCommands, namedCommands, switchCommands, dpsCommands, leashCommands, leashYanks, hearts, cumGroup, jets, interactionStop, statusNotes, characterStatus, quickBar,
-            phone, phoneSnap, signs, undressing, undressControls, ownToys, fight, tumbling, throwing, tipsiness, holdHandsKey, carrying, tailDrag, kissControls, lineUps, hugging, grabTits);
+            phone, phoneSnap, signs, undressing, undressControls, ownToys, fight, tumbling, throwing, tipsiness, holdHandsKey, carrying, tailDrag, kissControls, lineUps, hugging, grabTits,
+            ownerWatch, TestSplat);
         endings = new Endings(Stops);
 
         // ---- told by the game, Dalamud and each other from here on
@@ -1181,6 +1196,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         if(CrashNote.Now?.ClosedDrawing == true) picture.TurnOff("the game closed while Slappy was drawing in it, or had just begun to.");
         renderOrder.HookRender(clock.Elapsed.TotalSeconds);
         walker.StartHook();
+        ipc.RegisterFork(animAhead, () => { dpsWindow!.IsOpen = true; actorsPanel!.Open(); });
         ipc.StartIpc();
         NamePlates.OnNamePlateUpdate += characterStatus.Write;   // (first: a hidden one shows none)
         hiddenNamePlates.Listen();

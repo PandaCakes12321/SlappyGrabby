@@ -67,6 +67,12 @@ internal sealed class ActorLooks(IReadOnlyList<ActorOne> actors, ActorAnimations
     }
 
     /// <summary>A clone of you made you again, as you are now.</summary>
+    /// <summary>(Fork) the actor's Penumbra mod collection, for good: null for none of its own.</summary>
+    internal void AssignCollection(ActorOne actor, Guid? collection) => penumbra.Assign((int)actor.Index, collection);
+
+    /// <summary>(Fork) the mod collections Penumbra has, by id.</summary>
+    internal Dictionary<Guid, string> Collections() => penumbra.Collections();
+
     internal unsafe void Renew(ActorOne actor, float lift) {
         if(actor.Look is not { FromYou: true } || Objects.LocalPlayer is not { } self || !Presence.Has(actor.Address)) return;
         if(LookOfYou() is not { } yours) { actor.Note = "Couldn't read active mods from Penumbra; look unchanged."; return; }
