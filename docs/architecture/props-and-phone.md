@@ -51,7 +51,7 @@ Props and phone steps are wired into `Frame.cs`, `Unload.cs` and `StateTable.cs`
 | `Bones` | `loose models unposed` | `looseModels.LooseUnposed` | Hides loose models that were not placed this frame. |
 | `Drawn` | `prop hands as drawn` | `propHands.RecordRpHeads(); propHands.RecordRpHands();` | Samples heads and hands after Customize+, for the next frame. |
 | `UiOn` | `phone crowd` | `phoneCrowd.Find(phone.IsOut)` | Looks for nearby actors to pose as a crowd. |
-| `UiOn` | `standard movement` | `walker.StandardMovementTick(...)` | Forces standard movement while the phone is out. |
+| `UiOn` | `standard movement` | `walker.GameSettingsTick(...)` | Forces standard movement while the phone is out, and keeps the game's camera from swinging round after you. |
 | `UiOn` | `phone` | `phone.Update` | Applies a wished mode, the camera state and sync. |
 | `UiOn` | `rp props` | `propWords.UpdateRpPairs`, `propDoings.RpLetUp`, `propsFrame.Update`, `propBench.UpdateRpTest` | Calls `props.Clear` on an unhandled error. |
 | `UiOn` | `rp tumble` | `throwing.UpdateRpTumble` | Kept apart from `rp props`; calls `throwing.RpTumbleClear` on error. |
@@ -308,6 +308,42 @@ Hitting a consenting person (`IPropConsent.MayHit`) knocks them back (`LeashYank
 - No knockback in combat, on somebody passed out, or where consent refuses touch.
 
 **Test suites:** `Tumble`, `Props`, `Contracts`, `OwnObjects`.
+
+### Cards, boards, pool, the race and fireworks
+
+What is played at a table, on the track or with a sparkler is a class of its own. The props know none of them: they ask `GameList` for whoever has a thing of that sort.
+
+| Class | File | What |
+|---|---|---|
+| `TableGame` | `source/TableGame.cs` | What the props ask of a game: putting up, bones, menu, hands, what pairs are told of the thing. |
+| `Game` | `source/Game.cs` | The base of each game, with the rest of the plugin (`GameParts`) under short names. |
+| `GameHub` | `source/GameHub.cs` | Makes the games and joins them to the frame, the cameras, the walking, the windows and pair sync. |
+| `CardTables`, `BoardTables`, `PoolTables`, `Races`, `Fireworks` | the file of that name and its other parts (`...Hud`, `...Body` and so on) | The games, with your place in each. |
+| `CardGame`, `BoardGame`, `PoolGame`, `RaceWorld` | the file of that name | The rules and the state alone, without the game around them. A rule is changed here. |
+| `CardKeeper` | `source/CardKeeper.cs` | Runs a card table for whoever put it up. |
+| `TablePeople`, `TableSeats`, `TableTops` | the file of that name | Who is at the tables, who sits, and what lies on the tops: asked by more than one game. |
+| `PoolNear` | `source/PoolNear.cs` | Looking on at pool from within 4 m: the cue by quick messages between those who are close. The balls are worked out there too (`PoolTables`). |
+| `Owed` | `source/Owed.cs` | Who owes whom, each table's by itself. Only on your own computer. |
+| `BorrowedCamera` | `source/BorrowedCamera.cs` | The game's camera while a game turns it, and what it was before. |
+
+- A game takes the camera with `BorrowedCamera.Take` and gives it back with `Back`. It never keeps the camera's address itself: after a loading screen or a logout that camera is gone.
+- The layer below asks every game at once through an interface that `GameHub` answers: `IEveryGame` (the frame, the bones, the mouse) and `IPlayersStand` (how a player stands, for `StandingBody`).
+- What the rules of each card game do is beside `CardGame`: `PokerPots`, `BlackjackRules`, `RouletteRules`.
+- How long a turn or the betting takes is chosen as the table's opened (`Settings.RpCardSecs`), told as `CardGame.Secs` and kept by `CardKeeper`. No limit is told as `CardGame.NoLimit`, the most an older version still reads: ask `CardGame.Timed` before you show or count a time.
+- Whoever isn't there is skipped, and sits out till they're back (`CardKeeper.Skips`, `CardPatience`). At blackjack and a wheel that's spun by hand the dealer says so. At poker and a wheel that spins itself it happens by itself: gone, once they've had their time; sat there, once the game shows them as away from their keyboard (`TablePeople.Afk`).
+- What a table is played by beside its game (pace, dares, surrender, insurance) is `TableTerms`, made of your settings by `CardTerms`. `TableExtras` tells it: a string of its own after the two an older version reads, and none at all where nothing's special. Something new about a table goes there, not into `CardGame.Say`, which has to be read to its last letter.
+- Other terms wait in `TableExtras.Wanted` till nothing's on the table (`CardKeeper.Agrees`), and begin with a round of their own, so that a bet on its way isn't taken for one in the new chips. Gil or no gil stays as the table was opened.
+- For dares alone the chips only keep score: `CardDebts.OnlyCounts`. Nobody has to have any gil on them there (`CardTables.CardPurse`). Whoever ends a table from what was last told has to say so again, it isn't in the game's own line. A dare's a text on the screen, and nothing else.
+- Surrendered is told as a fold, and the seat stays `In`: `CardPromise.Check` counts the cards of everybody who had some.
+- On a break (`CardStay.CardRest`) you've got up and keep your seat: `cp` is told on with that table's key, so whoever keeps it knows you're about, an older version too. You may be at another game meanwhile, and sit down again once you've left that (`CardTables.CardBusy`): one game at a time.
+- What's owed is written down by the table it's from (`CardOwe.Table`), so two tables with the same people are two debts. `cwt` tells somebody who wasn't there which is which, `cw` has all of it as one, for an older version.
+- A click is only the game's if nothing else has the mouse: ask `GamePanels.MouseTaken`, which knows of the panel with the keys, an open menu and any window over it.
+- A card table, a wheel and a board may be up to twice as big (`TableSizing`, `Prop.Size`). Everything on it and at it stays in the table's own metres, as if it had the usual size: `CardFrame` takes them to the world and back. Whoever sits there is that much smaller by them (`CardTable.FitAt`, `CardSitter.Size`), so the chairs and the reach fit by themselves. What's as thick or as long as a hand is divided by the size.
+- Whoever looks on (`CardHud`) sees what everybody's told, and that never has a hidden card in it.
+- How a player's body does it is asked of APE: elbows and knees `TwoBone.Toward`, the bend over a shot `BodyReach.PitchForReach`, the fingers on the cloth `HandShapes.Lay`.
+- A new game is a class that inherits `Game`, a field and a place in `Join`, `Step`, `Off`, `Say` and `Hear` of `GameHub`, and a suite of checks in `tests/Games`.
+
+**Test suites:** `Games`, `Camera`, `StopAll`, `Contracts`.
 
 ---
 

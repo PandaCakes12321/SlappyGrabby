@@ -6,7 +6,7 @@ using Dalamud.Bindings.ImGui;
 namespace GrabbySlappy;
 
 public sealed partial class Plugin {
-    private FrameLists MakeFrameLists(System.Collections.Concurrent.ConcurrentQueue<Action> slapsFelt) {
+    private FrameLists MakeFrameLists(System.Collections.Concurrent.ConcurrentQueue<Action> slapsFelt, DrawnDeltas drawnDeltas) {
         // (what's set on a thread while someone else's hands are worked on: nobody's - one that threw may have left it)
         Action clear = Acting.Scope.Clear;
         Action<string, Action> timed = frameWatch.RunStep, drawn = frameWatch.RunUiStep;
@@ -21,7 +21,7 @@ public sealed partial class Plugin {
                 new("loose models", looseModels.UpdateLoose),   // (the props' models: LooseModels.cs)
                 new("phone mouse", phoneMouse.On),           // (the selfie's right mouse button kept from the game: put on from the window's own thread)
                 new("passed out keys", () => passedOut.KeysTick(!keys.Typing && GameInFront()), passedOut.KeysFailed),   // (out: they don't walk off in their sleep - RpPassOut.cs)
-                new("game keys", games.Tick),                // (sat at a table, in a kart: Space, E and Q are the game's - GamesFrame.cs)
+                new("game keys", games.Tick),                // (sat at a table, in a kart: Space, E and Q are the game's - GameHub.cs)
                 new("fight keys", fight.FightKeysTick),            // (a fight's keys: read, and kept from the game, before it reads them)
                 new("photo key", photoKey.Tick),             // (the phone out: Space held - PhotoKey.cs)
                 new("combo keys", keys.ComboKeysTick),       // (a key combo held: its key kept from the game - KeyCombos.cs)
@@ -49,7 +49,7 @@ public sealed partial class Plugin {
                 new("trace: physics", () => { jitterWatch.LegTrace("physics"); headWatch.Trace("physics"); }),
                 new("crouch before hands", crouchFrame.BeforeHands),
                 new("tipsy", standing.PoseBeforeHands),
-                new("cards", games.Bodies),                  // (sat at a card table, a chess board: RpCardsBody.cs)
+                new("cards", games.Bodies),                  // (sat at a card table, a chess board: CardTablesBody.cs)
                 new("passed out bodies", passedOut.Pose),
                 new("trace: crouch-first", () => headWatch.Trace("crouch-first")),
                 new("free elbows", () => grabbing.SwingFreeElbows(ownActors.HandsShown, interaction.OverlayUp)),   // (before the hands: whatever poses an arm starts from it - FreeElbow.cs)
@@ -197,7 +197,7 @@ public sealed partial class Plugin {
             UiOff: List(CrashNote.Phase.Ui, false,
                 new("sync while off", () => { if(frames.OffFor < 1.5) serverLink.UpdateSync(); else if(serverLink.Active) serverLink.StopSync(); }),   // (the let go sent first)
                 new("gpose settings over", () => { if(!Client.IsGPosing) gposeSession.UpdateGposeProfiles(); }),   // (turned off in GPose: yours back coming out of it all the same)
-                new("legacy movement back", walker.LegacyMovementOff)),   // (turned off between areas: put back once you're there)
+                new("legacy movement back", walker.GameSettingsOff)),   // (turned off between areas: put back once you're there)
             UiOn: List(CrashNote.Phase.Ui, false,
                 new("sync", serverLink.UpdateSync),
                 new("hand consent", handAsking.Update),
@@ -274,7 +274,7 @@ public sealed partial class Plugin {
                 new("guest actors", ownActors.Guests.Update),
                 new("phone crowd", () => phoneCrowd.Find(phone.IsOut)),
                 new("scene align", () => sceneAligns.Update(externalTiming.TimingIsTheirs)),        // (the actors of your own - Actors.cs)
-                new("standard movement", () => walker.StandardMovementTick(following.StandardWhyNow(phone.IsOut, fight.Active))),   // (legacy movement: standard while you follow, carry, fight or have the phone out - StandardMovement.cs)
+                new("standard movement", () => walker.GameSettingsTick(following.StandardWhyNow(phone.IsOut, fight.Active), following.MovesTogether || games.HasYou || phone.IsOut || fight.Active)),   // (legacy movement: standard while you follow, carry, fight or have the phone out - StandardMovement.cs. The camera doesn't swing round after you meanwhile - StillCamera.cs)
                 new("phone", phone.Update),
                 new("toybox", () => toybox.UpdateToybox(mouseOwner.Dragging is MouseOwner.Kind.Toy or MouseOwner.Kind.Elbow)),
                 new("game bars", games.Bars, games.Bars),
