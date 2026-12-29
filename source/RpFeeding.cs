@@ -3,6 +3,7 @@ using System;
 using System.Linq;
 using System.Numerics;
 using GrabbySlappy;
+using static SlappyProps.SceneMath;
 
 namespace SlappyProps;
 
@@ -28,7 +29,7 @@ public sealed partial class PropScene
     }
     internal const string NoAnswer="no answer";
     internal const float FedFar=1.55f;                      // (arms, from the shoulder to those lips: leant over to them, no further)
-    internal const float FeedStays=4.5f;                     // (s: ready for another, before it's taken away)
+    internal const float FeedStays=30f;                      // (s: ready for another, before it's taken away)
     internal const float DrawLeast=.75f,DrawUsual=1.7f,DrawMost=5f;     // (s, a puff: at least; clicked; however long it's left there)
 
     /// <summary>What somebody else can have out of your hand: a drink with something in it, a smoke that burns.</summary>
@@ -120,9 +121,10 @@ public sealed partial class PropScene
     static ActorPose Towards(ActorPose b,Vector3 at)
     {
         var m=b.Lips;float big=b.Reach/.524f;var neck=m.At+m.Axis(new Vector3(0,-.045f,-.085f)*big);
-        Vector3 face=m.Axis(Z),way=Unit(at-m.At,face);var axis=Vector3.Cross(face,way);if(axis.LengthSquared()<1e-6f)return b;
-        var by=Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis),MathF.Min(MathF.Acos(Math.Clamp(Vector3.Dot(face,way),-1,1))*.52f,34*MathF.PI/180)*.7f);
-        return b with {Lips=new(neck+Vector3.Transform(m.At-neck,by),Quaternion.Normalize(by*m.Turn)),Seam=b.Seam==default?default:neck+Vector3.Transform(b.Seam-neck,by)};
+        // (as RpHead has it: so much of the way, no further than that, and most of it by then)
+        var there=Ape.Posing.HeadSolver.Predict(new(m.At,m.Turn,Vector3.One),neck,at,.52f,34*MathF.PI/180,.7f);
+        if(there.Rotation==m.Turn)return b;var by=Quaternion.Normalize(there.Rotation*Quaternion.Inverse(m.Turn));
+        return b with {Lips=new(there.Position,there.Rotation),Seam=b.Seam==default?default:neck+Vector3.Transform(b.Seam-neck,by)};
     }
 
     // (a breath out after a puff: how much of it is still to come, s)
@@ -130,11 +132,6 @@ public sealed partial class PropScene
     static float KeptIn(float drew)=>.34f+.08f*MathF.Min(drew,4);
     float Breath(Feeding f)=>double.IsNaN(f.Drawn)?0:KeptIn(f.Long)+BreathLong(f.Long)+.15f-(float)(clock-f.Drawn);
 
-    static void Eases(ref float x,ref float by,float to,float stiff,float dt)
-    {
-        float gap=x-to,push=(by+gap*stiff)*dt,left=MathF.Exp(-stiff*dt);(x,by)=(to+(gap+push)*left,(by-push*stiff)*left);
-        if(MathF.Abs(x-to)<.0005f&&MathF.Abs(by)<.01f)(x,by)=(to,0);
-    }
 
     // Which part of it goes to their lips, seen that way: a glass's rim on their side of it, the middle of a bottle's mouth, a straw's end.
     static Vector3 DrunkFrom(Prop p,Quaternion turn,Vector3 toLips)
@@ -150,8 +147,8 @@ public sealed partial class PropScene
     /// <summary>(The host says) how hard a hand has it there so, that hand's side of it told: what it costs that arm; where its wrist is then, which
     /// way its fingers and its palm. Null: nobody knows.</summary>
     internal Func<Prop,Pose,Vector3,bool,(float Cost,Vector3 Wrist,Vector3 Fingers,Vector3 Palm)?> Strain;
+    internal Func<Prop,bool> FeedReady {private get;set;}
 
-    static float Beside(Vector3 p,Vector3 a,Vector3 b){var d=b-a;return Vector3.Distance(p,a+d*Math.Clamp(Vector3.Dot(p-a,d)/MathF.Max(d.LengthSquared(),1e-6f),0,1));}
     float FeedCost(Prop p,ActorPose a,ActorPose b,int pick,float to,float tilt,bool rough)
     {
         var (goal,_,_,way)=ToTheirs(p,a,b,to,tilt,PickOf(pick),0);
@@ -166,7 +163,7 @@ public sealed partial class PropScene
         {
             // (its burning end away from that hand, and from the face behind it)
             var tip=EffectCues.Socket(p.Rig,goal.At,goal.Turn,p.Size,TipOf(p));
-            cost+=1500*MathF.Max(0,.032f-MathF.Min(Beside(tip,s.Wrist,ends),Vector3.Distance(tip,ends+s.Palm*(.02f*hand))))+300*MathF.Max(0,.14f-Vector3.Distance(tip,a.Lips.At));
+            cost+=1500*MathF.Max(0,.032f-MathF.Min(SceneMath.Beside(tip,s.Wrist,ends),Vector3.Distance(tip,ends+s.Palm*(.02f*hand))))+300*MathF.Max(0,.14f-Vector3.Distance(tip,a.Lips.At));
         }
         return cost;
     }
@@ -252,8 +249,15 @@ public sealed partial class PropScene
         // (one that's held up beside the face can't be turned to somebody else so: between finger and thumb)
         int pinch=p.Rig.Kind=="smoke"&&p.Pose==1?2:0;
         // ---- which way first
-        if(f.Pick<0&&there){p.Out=pinch;f.Pick=PickFeed(f,p,a,Towards(b,a.Lips.At),j.R.Sure);p.Out=0;}
-        if(f.Pick<0){Bring(p,p.Grip,null,0,false);return there&&!leaves?null:"stopped";}
+        bool ready=true;
+        if(double.IsNaN(f.Since)&&there)
+        {
+            p.Out=pinch;
+            ready=FeedReady?.Invoke(p)!=false;
+            if(ready&&f.Pick<0)f.Pick=PickFeed(f,p,a,Towards(b,a.Lips.At),j.R.Sure);
+            p.Out=0;
+        }
+        if(!ready||f.Pick<0){Bring(p,p.Grip,null,0,false);return there&&!leaves?null:"stopped";}
         if(double.IsNaN(f.Since))
         {
             f.Since=clock;

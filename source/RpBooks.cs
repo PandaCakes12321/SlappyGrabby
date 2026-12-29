@@ -1,23 +1,25 @@
 #nullable disable
+using Ape.Posing;
 using GrabbySlappy;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using static SlappyProps.SceneMath;
 
 namespace SlappyProps;
 
 // Books: shut, open, read, leaf by leaf - the paper bends as it's turned. A bottle of bubbles: its wand out of it, up to the lips, blown through, dipped
-// again. (The hand's side of both: RpBookHold.cs. The bubbles themselves: SoapBubbles.cs, RpBubbles.cs.)
+// again. (The hand's side of both: RpBookHold.cs. The bubbles themselves: SoapBubbles.cs, PropSoap.cs.)
 public sealed partial class PropScene
 {
     // ---- how each is held (looked for, as the others are)
-    static readonly ArmAt BookSide=ArmAt.Of(new(.25f,-.965f,-.04f),new(-.09f,-.985f,.16f),new(.02f,-.99f,.13f),new(-.99f,-.03f,.12f)),
-        BookChest=ArmAt.Of(new(.553f,-.814f,.176f),new(-.849f,.079f,.522f),new(-.985f,0,.174f),new(-.174f,0,-.985f)),
-        BookOpen=ArmAt.Of(new(.310f,-.865f,.393f),new(-.421f,.292f,.859f),new(-.242f,.557f,.795f),new(0,.819f,-.574f)),
-        SoapHand=ArmAt.Of(new(.396f,-.882f,.254f),new(-.426f,-.166f,.889f),new(-.341f,-.087f,.936f),new(-.940f,0,-.342f)),
-        SoapSide=ArmAt.Of(new(.16f,-.985f,.02f),new(.02f,-.93f,.36f),new(-.06f,-.75f,.66f),new(-.99f,-.03f,-.12f));
-    ArmAt ShelfPose(Prop p,int pose)=>p.Rig.Kind=="bubbles"?pose==1?SoapSide:SoapHand:pose switch{1=>BookChest,2=>BookOpen,_=>BookSide};
+    static readonly ArmSample BookSide=ArmSample.Of(new(.25f,-.965f,-.04f),new(-.09f,-.985f,.16f),new(.02f,-.99f,.13f),new(-.99f,-.03f,.12f)),
+        BookChest=ArmSample.Of(new(.553f,-.814f,.176f),new(-.849f,.079f,.522f),new(-.985f,0,.174f),new(-.174f,0,-.985f)),
+        BookOpen=ArmSample.Of(new(.310f,-.865f,.393f),new(-.421f,.292f,.859f),new(-.242f,.557f,.795f),new(0,.819f,-.574f)),
+        SoapHand=ArmSample.Of(new(.396f,-.882f,.254f),new(-.426f,-.166f,.889f),new(-.341f,-.087f,.936f),new(-.940f,0,-.342f)),
+        SoapSide=ArmSample.Of(new(.16f,-.985f,.02f),new(.02f,-.93f,.36f),new(-.06f,-.75f,.66f),new(-.99f,-.03f,-.12f));
+    ArmSample ShelfPose(Prop p,int pose)=>p.Rig.Kind=="bubbles"?pose==1?SoapSide:SoapHand:pose switch{1=>BookChest,2=>BookOpen,_=>BookSide};
     internal static int ShelfPoses(string kind)=>kind=="book"?3:2;
 
     // ---- a book
@@ -49,7 +51,6 @@ public sealed partial class PropScene
     }
 
     // Looked at from its head: x to its right, y away from who reads it. A leaf's a run of strips, from the fold out.
-    static Vector2 Turned2(Vector2 v,float a){var (s,c)=MathF.SinCos(a);return new(c*v.X-s*v.Y,s*v.X+c*v.Y);}
     /// <summary>A leaf that lies on that side (-1 left, 1 right): where each of its strips begins, over the pages under it by lift.</summary>
     static void LeafLies(PropRig r,Span<Vector2> to,int side,float share,float fold,float lift)
     {
@@ -215,7 +216,5 @@ public sealed partial class PropScene
         if(over<SoapHome+.45f)return null;
         p.Blows=0;p.WandOut=false;return "complete";
     }
-    /// <summary>Its up along that, its back (y) that way.</summary>
-    static Quaternion Facing_(Vector3 up,Vector3 back){var x=Vector3.Cross(back,up);return Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(new(x.X,x.Y,x.Z,0,back.X,back.Y,back.Z,0,up.X,up.Y,up.Z,0,0,0,0,1)));}
     void SampleSoap(Prop p){if(p.Rig.Wand.Length==4)p.Parts[2]=p.Busy&&p.WandOut?p.Wand:p.Busy&&p.Wand.Scale.X>.5f?p.Wand:Part.Identity;}
 }

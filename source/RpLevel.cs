@@ -1,6 +1,7 @@
 #nullable disable
 using System;
 using System.Numerics;
+using System.Runtime.Intrinsics;
 
 namespace SlappyProps;
 
@@ -16,8 +17,15 @@ public sealed class DrinkLevel
     readonly BoxedGlass box;           // (a bottle that isn't round: how - null: round)
     readonly float[] e;                // how far out it goes towards the lowest side, at each of those (round: r)
     readonly float full;               // what's in it, full (the same measure as below)
-    readonly float[] pz=new float[Most], pr=new float[Most], ph=new float[Most], pw=new float[Most];   // (along what's wet: height, radius, how far round, how much it's bent so far)
+    readonly float[] pz=new float[Most], pr=new float[Most], ph=new float[Most], pc=new float[Most], pw=new float[Most];   // (along what's wet: height, radius, how far round and the cosine of that, how much it's bent so far)
     const int Most=200;
+    readonly float[] mid,half;         // (each slice's middle: how high, how far out)
+    readonly Vector3[] skinAt=new Vector3[Columns*Rings], topAt=new Vector3[24], floorAt=new Vector3[Bones-Floor];   // (where the model has each bone)
+    readonly Quaternion[] skinBack=new Quaternion[Columns];
+    readonly float[] rowOut=new float[Rings], rowLean=new float[Rings];
+    readonly float[] sinA=new float[Columns],cosA=new float[Columns],sinB=new float[Columns],cosB=new float[Columns];
+    static readonly float[] Fine=new float[65],Share=new float[Columns];   // (points close together at the ends; how far round a column is, -1 to 1)
+    static DrinkLevel(){for(int i=0;i<=64;i++)Fine[i]=.5f-.5f*MathF.Cos(MathF.PI*i/64);for(int k=0;k<Columns;k++)Share[k]=2f*k/(Columns-1)-1;}
     Vector3 lastUp; float lastFill=-1;
     float level;
     public float Level=>level;         // the plane: up . p = level
@@ -29,7 +37,13 @@ public sealed class DrinkLevel
         this.rig=rig;z=new float[rig.Inner.Length];r=new float[z.Length];
         for(int i=0;i<z.Length;i++){z[i]=rig.Inner[i][0];r[i]=rig.Inner[i][1];}
         box=BoxedGlass.For(rig,z,r);e=box==null?r:(float[])r.Clone();
+        mid=new float[z.Length];half=new float[z.Length];
+        for(int i=1;i<z.Length;i++){mid[i]=(z[i]+z[i-1])/2;half[i]=(r[i]+r[i-1])/2;}
         full=Volume(Vector3.UnitZ,rig.MaxFill);
+        for(int k=0;k<Columns;k++){skinBack[k]=Spin(-SkinRound(k));for(int j=0;j<Rings;j++)skinAt[k*Rings+j]=SkinRest(k,j);}
+        for(int j=0;j<Rings;j++){rowOut[j]=Radius(rig.Rows[j])+rig.Shell;rowLean[j]=Lean(rig.Rows[j]);}
+        for(int i=0;i<24;i++)topAt[i]=TopRest(i);
+        for(int i=0;i<floorAt.Length;i++)floorAt[i]=FloorRest(i);
     }
     public static DrinkLevel For(PropRig rig)=>rig.Kind=="drink"&&rig.Inner.Length>1&&rig.Rows.Length>1&&rig.Rows.Length==Rings?new(rig):null;
 
@@ -37,31 +51,54 @@ public sealed class DrinkLevel
     float Between(float[] of,float at)
     {
         if(at<=z[0])return of[0];
-        for(int i=1;i<z.Length;i++)if(at<=z[i])return of[i-1]+(of[i]-of[i-1])*(at-z[i-1])/MathF.Max(z[i]-z[i-1],1e-7f);
-        return of[^1];
+        if(at>z[^1])return of[^1];
+        // (the first that's no lower)
+        int a=0,b=z.Length-1;
+        while(b-a>1){int m=(a+b)>>1;if(z[m]<at)a=m;else b=m;}
+        return of[b-1]+(of[b]-of[b-1])*(at-z[b-1])/MathF.Max(z[b]-z[b-1],1e-7f);
     }
     // The wall's way out at a height: how far it leans up or down.
     float Lean(float at){const float h=.0012f;float a=MathF.Max(z[0],at-h),b=MathF.Min(z[^1],at+h);return MathF.Atan2(-(Radius(b)-Radius(a)),MathF.Max(b-a,1e-6f));}
 
     // How much is under a plane (cubic metres, as good as).
-    float Volume(Vector3 up,float d)
+    float Volume(Vector3 up,float d)=>Volume(up,d,out _);
+    /// <param name="grows">How much more for each metre the plane goes up.</param>
+    float Volume(Vector3 up,float d,out float grows)
     {
-        if(box!=null)return box.Volume(up,d);
-        float a=MathF.Sqrt(up.X*up.X+up.Y*up.Y),sum=0;
+        grows=0;
+        if(box!=null)return box.Volume(up,d,out grows);
+        float a=MathF.Sqrt(up.X*up.X+up.Y*up.Y),sum=0,more=0;
+        if(a<1e-4f)
+        {
+            float way=MathF.Sign(up.Z==0?1:up.Z);
+            for(int i=1;i<z.Length;i++)
+            {
+                float tall=z[i]-z[i-1];
+                if(tall<=0)continue;
+                float area=MathF.PI*half[i]*half[i],part=.5f+(d-up.Z*mid[i])*way/tall;
+                sum+=area*Math.Clamp(part,0,1)*tall;
+                if(part>0&&part<1)more+=area;
+            }
+            grows=more;return sum;
+        }
+        // (a slice's middle and its two ends: the plane's edge comes through smoothly. Its far end is the next one's near end)
+        static float A(float above,float a,float rad,ref float chord)
+        {
+            float q=above/a/rad;
+            if(q<=-1){chord=0;return 0;}
+            if(q>=1){chord=0;return rad*rad*MathF.PI;}
+            float s=MathF.Sqrt(1-q*q);
+            chord=rad*s;
+            return rad*rad*(MathF.PI/2+MathF.Asin(q)+q*s);
+        }
+        float c0=0,c1=0,c2=0,last=A(d-up.Z*z[0],a,r[0],ref c0);
         for(int i=1;i<z.Length;i++)
         {
-            float tall=z[i]-z[i-1];
-            if(tall<=0)continue;
-            // (a slice's middle and its two ends: the plane's edge comes through smoothly)
-            float A(float at,float rad)
-            {
-                if(a<1e-4f){float under=(d-up.Z*at)*MathF.Sign(up.Z==0?1:up.Z);return MathF.PI*rad*rad*Math.Clamp(.5f+under/tall,0,1);}
-                float q=Math.Clamp((d-up.Z*at)/a/rad,-1,1);
-                return rad*rad*(MathF.PI/2+MathF.Asin(q)+q*MathF.Sqrt(1-q*q));
-            }
-            float mid=(z[i]+z[i-1])/2,half=(r[i]+r[i-1])/2;
-            sum+=a<1e-4f?A(mid,half)*tall:tall/6*(A(z[i-1],r[i-1])+4*A(mid,half)+A(z[i],r[i]));
+            float tall=z[i]-z[i-1],here=A(d-up.Z*z[i],a,r[i],ref c2);
+            if(tall>0){sum+=tall/6*(last+4*A(d-up.Z*mid[i],a,half[i],ref c1)+here);more+=tall/6*(c0+4*c1+c2);}
+            last=here;c0=c2;
         }
+        grows=2*more/a;
         return sum;
     }
 
@@ -75,8 +112,15 @@ public sealed class DrinkLevel
         Vector3 At(float by){var (s,c)=MathF.SinCos(by);return new(flat*s,c);}
         bool Holds(float by){var (s,c)=MathF.SinCos(by);return c>0&&Volume(At(by),c*z[^1]-s*r[^1]-.0005f)>=want;}
         if(Holds(over))return up;
-        float lo=0,hi=MathF.Min(over,MathF.PI/2);
-        for(int i=0;i<13;i++){float mid=(lo+hi)/2;if(Holds(mid))lo=mid;else hi=mid;}
+        // (how much less than that it'd hold, tipped so: the way between the two it's just enough at)
+        float Short(float by){var (s,c)=MathF.SinCos(by);return want-(c>0?Volume(At(by),c*z[^1]-s*r[^1]-.0005f):0);}
+        float lo=0,hi=MathF.Min(over,MathF.PI/2),a0=Short(0),a1=Short(hi);
+        if(a0>0)return At(0);
+        for(int i=0,was=0;i<26&&hi-lo>2e-5f;i++)
+        {
+            float at=i>8?(lo+hi)/2:Math.Clamp(hi-a1*(hi-lo)/(a1-a0),lo+(hi-lo)*.02f,hi-(hi-lo)*.02f),v=Short(at);
+            if(v>0){hi=at;a1=v;if(was>0)a0/=2;was=1;}else{lo=at;a0=v;if(was<0)a1/=2;was=-1;if(v>-full*2e-6f)break;}
+        }
         return At(lo);
     }
 
@@ -90,21 +134,19 @@ public sealed class DrinkLevel
         float want=full*Math.Clamp(fill,0,1);
         // (an open glass: no higher than the lowest of its lip)
         if(rig.Cap.Length==0)hi=MathF.Min(hi,MathF.Max(lo,up.Z*z[^1]-a*r[^1]-.0004f));
-        if(box!=null)
+        // (from where it was: that's nearly there, and how fast it fills says how far off)
+        float guess=level>lo&&level<hi?level:(lo+hi)/2;
+        for(int i=0;i<24;i++)
         {
-            // (cutting a box up takes longer: fewer, better guesses)
-            float a0=-want,a1=full-want,was=0;
-            a1=Volume(up,hi)-want;level=lo;
-            for(int i=0;i<12&&a1>a0;i++)
-            {
-                float at=Math.Clamp(hi-a1*(hi-lo)/(a1-a0),lo,hi),v=Volume(up,at)-want;level=at;
-                if(MathF.Abs(v)<full*1e-4f)break;
-                if(v>0){hi=at;a1=v;if(was>0)a0/=2;was=1;}else{lo=at;a0=v;if(was<0)a1/=2;was=-1;}
-            }
-            Up=up;return;
+            float v=Volume(up,guess,out var grows)-want;
+            if(v>0)hi=guess;else lo=guess;
+            if(MathF.Abs(v)<=full*1e-6f||hi-lo<2e-7f)break;
+            float next=grows>0?guess-v/grows:float.NaN,step=MathF.Abs(next-guess);
+            if(!(next>lo&&next<hi))next=(lo+hi)/2;else if(step<1e-7f){guess=next;break;}
+            guess=next;
         }
-        for(int i=0;i<20;i++){float mid=(lo+hi)/2;if(Volume(up,mid)<want)lo=mid;else hi=mid;}
-        level=(lo+hi)/2;Up=up;
+        level=guess;Up=up;
+        return;
     }
 
     /// <summary>The glass's wet stretch, that way round (heights) - none: where it'd first get wet.</summary>
@@ -173,7 +215,7 @@ public sealed class DrinkLevel
         {
             if(n>0&&at<=pz[n-1])return;
             float rad=Out(at),q=(Up.Z*at-plane)/(slant*MathF.Max(rad,1e-5f));
-            pz[n]=at;pr[n]=rad;ph[n]=MathF.Acos(Math.Clamp(q,-1,1));n++;
+            pz[n]=at;pr[n]=rad;pc[n]=Math.Clamp(q,-1,1);ph[n]=q<=-1?MathF.PI:q>=1?0:MathF.Acos(q);n++;
         }
         float lo=surface?partFrom:from,hi=surface?partTo:to;
         int g=0;
@@ -183,7 +225,7 @@ public sealed class DrinkLevel
             if(!surface){Add(from);Grid(partFrom);}
             for(int i=0;i<=fine;i++)
             {
-                float at=partFrom+partBest*(.5f-.5f*MathF.Cos(MathF.PI*i/fine));
+                float at=partFrom+partBest*Fine[i];
                 if(partBest>.004f)Grid(at);else while(g<z.Length&&z[g]<at)g++;
                 Add(at);
             }
@@ -194,7 +236,7 @@ public sealed class DrinkLevel
         if(n<2){pz[1]=pz[0];pr[1]=pr[0];ph[1]=ph[0];count=2;pw[0]=0;pw[1]=1;return true;}
         // (how much it bends: round the glass's edge of it, and up the glass's own side)
         float narrow=surface?1:MathF.Min(1,partBest/.004f);
-        Vector3 Point(int i){var (s,c)=MathF.SinCos(ph[i]);return new(pr[i]*c,pr[i]*s,pz[i]);}
+        Vector3 Point(int i){float c=pc[i];return new(pr[i]*c,pr[i]*MathF.Sqrt(MathF.Max(0,1-c*c)),pz[i]);}
         Vector3 lastWay=default,at0=Point(0);Vector2 lastSide=default;float lastLong=0;
         pw[0]=0;
         Span<float> bend=stackalloc float[Most];
@@ -209,7 +251,7 @@ public sealed class DrinkLevel
                 if(i>1&&lastLong>0)
                 {
                     float mean=(len+lastLong)/2;
-                    float turned=MathF.Acos(Math.Clamp(Vector3.Dot(step,lastWay),-1,1)),bent=MathF.Acos(Math.Clamp(Vector2.Dot(side,lastSide),-1,1));
+                    float turned=Turned(Vector3.DistanceSquared(step,lastWay)),bent=Turned(Vector2.DistanceSquared(side,lastSide));
                     // (bent inwards, a neck on its shoulder: straight across there would be outside the glass)
                     if(lastSide.X*side.Y-lastSide.Y*side.X<0)bent*=3.5f;
                     bend[i-1]=narrow*MathF.Sqrt(turned*mean)+(surface?0:MathF.Sqrt(bent*mean));
@@ -225,6 +267,8 @@ public sealed class DrinkLevel
         if(!surface&&any)for(int i=1;i<n-1;i++){if(pz[i]==partFrom)breakA=i;else if(pz[i]==partTo)breakB=i;}
         return true;
     }
+    /// <summary>The angle between two ways, by how far apart they are (squared) a metre along.</summary>
+    static float Turned(float apart)=>apart<.2f?MathF.Sqrt(apart)*(1+apart*(1/24f+apart*(3/640f+apart*(5/7168f)))):MathF.Acos(Math.Clamp(1-apart/2,-1,1));
     int breakA,breakB;
     /// <summary>How far along a ring is (as `pw` has it): shared out evenly, one of them on each break.</summary>
     void Shares(int count,Span<float> want)
@@ -247,6 +291,8 @@ public sealed class DrinkLevel
         float at=pz[i]+(pz[i+1]-pz[i])*t;
         return (at,Radius(at),ph[i]+(ph[i+1]-ph[i])*t);
     }
+    /// <summary>How far round the floor it goes, each way from the lowest spot: all of it, or up to where it ends.</summary>
+    float AroundFloor(float slant,float clear)=>slant<1e-4f?(clear>0?MathF.PI:0):MathF.PI-MathF.Acos(Math.Clamp(clear/(slant*r[0]),-1,1));
     const float Under=.0006f;                                   // (the skin's edge: under the surface's)
     static Quaternion Spin(float angle)=>Quaternion.CreateFromAxisAngle(Vector3.UnitZ,angle);
 
@@ -264,9 +310,9 @@ public sealed class DrinkLevel
         int count=0;
         if(fill<=0||!Along(level-Under,false,out count))
         {
-            for(int i=0;i<Columns*Rings;i++)parts[First+i]=Part.Map(SkinRest(i/Rings,i%Rings),end,Quaternion.Identity,gone);
-            for(int i=0;i<24;i++)parts[Edge+i]=Part.Map(TopRest(i),end,Quaternion.Identity,gone);
-            for(int i=0;i<Bones-Floor;i++)parts[Floor+i]=Part.Map(FloorRest(i),end,Quaternion.Identity,gone);
+            for(int i=0;i<Columns*Rings;i++)parts[First+i]=Part.Map(skinAt[i],end,Quaternion.Identity,gone);
+            for(int i=0;i<24;i++)parts[Edge+i]=Part.Map(topAt[i],end,Quaternion.Identity,gone);
+            for(int i=0;i<Bones-Floor;i++)parts[Floor+i]=Part.Map(floorAt[i],end,Quaternion.Identity,gone);
             return true;
         }
         up=Up;   // (as it's kept)
@@ -279,9 +325,9 @@ public sealed class DrinkLevel
         {
             var (at,rad,round)=Ring(count,want[j],ref near);
             // (what's between two bones is as far out of line as a circle there would have it)
-            float bulge=(rad+rig.Shell)/(Radius(rig.Rows[j])+rig.Shell)*round*round/(.97f*MathF.PI*.97f*MathF.PI);
+            float bulge=(rad+rig.Shell)/rowOut[j]*round*round/(.97f*MathF.PI*.97f*MathF.PI);
             // (turned as the wall is there: how it's lit)
-            var lean=Quaternion.CreateFromAxisAngle(Vector3.UnitY,Lean(rig.Rows[j])-Lean(at));
+            var lean=Quaternion.CreateFromAxisAngle(Vector3.UnitY,rowLean[j]-Lean(at));
             if(box!=null)
             {
                 // (from where it's wet on the one side round to the other, always at the same spots on the corners: nothing's cut across)
@@ -292,25 +338,34 @@ public sealed class DrinkLevel
                 {
                     float way=box.Column(at,k,first,a0,a1),faces=box.Faces(at,way),out_=side*box.Scale(at,way);
                     var (s,c)=MathF.SinCos(way);
-                    parts[First+k*Rings+j]=Part.Map(SkinRest(k,j),new(out_*c,out_*s,at),Spin(faces)*lean*Spin(-SkinRound(k)),new(.05f));
+                    parts[First+k*Rings+j]=Part.Map(skinAt[k*Rings+j],new(out_*c,out_*s,at),Spin(faces)*lean*skinBack[k],new(.05f));
                 }
                 continue;
             }
+            // (Spin(way)*lean*skinBack[k], written out: half of low, and of how far round it goes there less - and more - than the model has it)
+            var (sinLean,cosLean)=(lean.Y,lean.W);
+            float outer=rad+rig.Shell;
+            for(int k=0;k<Columns;k+=8)
+            {
+                var u=Vector256.LoadUnsafe(ref Share[k]);
+                var (sa,ca)=Vector256.SinCos(Vector256.Create(low/2)+u*((round-.97f*MathF.PI)/2));
+                var (sb,cb)=Vector256.SinCos(Vector256.Create(low/2)+u*((round+.97f*MathF.PI)/2));
+                sa.CopyTo(sinA,k);ca.CopyTo(cosA,k);sb.CopyTo(sinB,k);cb.CopyTo(cosB,k);
+            }
             for(int k=0;k<Columns;k++)
             {
-                float way=low+round*(2f*k/(Columns-1)-1);
-                var (s,c)=MathF.SinCos(way);
-                parts[First+k*Rings+j]=Part.Map(SkinRest(k,j),new((rad+rig.Shell)*c,(rad+rig.Shell)*s,at),Spin(way)*lean*Spin(-SkinRound(k)),new(bulge));
+                float s=sinA[k]*cosB[k]+cosA[k]*sinB[k],c=cosA[k]*cosB[k]-sinA[k]*sinB[k];
+                var turned=new Quaternion(-sinLean*sinB[k],sinLean*cosB[k],cosLean*sinA[k],cosLean*cosA[k]);
+                parts[First+k*Rings+j]=Part.Map(skinAt[k*Rings+j],new(outer*c,outer*s,at),turned,new(bulge));
             }
         }
         // (its surface: across from side to side, the highest of it first)
         bool top=Along(level,true,out count);
-        var axis=Vector3.Cross(Vector3.UnitZ,up);
-        var turn=(axis.LengthSquared()<1e-10f?up.Z<0?Quaternion.CreateFromAxisAngle(Vector3.UnitX,MathF.PI):Quaternion.Identity:Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis),MathF.Acos(Math.Clamp(up.Z,-1,1))))*Spin(low);
+        var turn=Ape.Posing.TwoBone.Between(Vector3.UnitZ,up)*Spin(low);
         near=0;
         for(int j=0;j<12;j++)
         {
-            if(!top){parts[Edge+j]=Part.Map(TopRest(j),end,Quaternion.Identity,gone);parts[Edge+12+j]=Part.Map(TopRest(12+j),end,Quaternion.Identity,gone);continue;}
+            if(!top){parts[Edge+j]=Part.Map(topAt[j],end,Quaternion.Identity,gone);parts[Edge+12+j]=Part.Map(topAt[12+j],end,Quaternion.Identity,gone);continue;}
             var (at,rad,round)=Ring(count,pw[count-1]*j/11,ref near);
             if(box!=null)
             {
@@ -320,19 +375,19 @@ public sealed class DrinkLevel
                 for(int g=0;g<2;g++)
                 {
                     float way=g==0?a1:a0,out_=side*box.Scale(at,way);var (s,c)=MathF.SinCos(way);
-                    parts[Edge+12*g+j]=Part.Map(TopRest(12*g+j),new(out_*c,out_*s,at),turn,Vector3.One);
+                    parts[Edge+12*g+j]=Part.Map(topAt[12*g+j],new(out_*c,out_*s,at),turn,Vector3.One);
                 }
                 continue;
             }
             for(int g=0;g<2;g++)
             {
                 var (s,c)=MathF.SinCos(low+(g==0?round:-round));
-                parts[Edge+12*g+j]=Part.Map(TopRest(12*g+j),new((rad-.0003f)*c,(rad-.0003f)*s,at),turn,Vector3.One);
+                parts[Edge+12*g+j]=Part.Map(topAt[12*g+j],new((rad-.0003f)*c,(rad-.0003f)*s,at),turn,Vector3.One);
             }
         }
         // (the floor, seen from below: round where it's wet, straight across where the drink ends)
         float clear=level-up.Z*z[0];
-        float half=slant<1e-4f?(clear>0?MathF.PI:0):MathF.PI-MathF.Acos(Math.Clamp(clear/(slant*r[0]),-1,1));
+        float half=AroundFloor(slant,clear);
         if(box!=null)
         {
             float side=r[0]-.0002f;var (a0,a1)=box.Wet(z[0],side,low,MathF.Max(slant,1e-3f),up.Z,level);
@@ -341,7 +396,7 @@ public sealed class DrinkLevel
             {
                 float way=box.At(z[0],float.Lerp(box.Share(z[0],a0),box.Share(z[0],a1),i/14f)),out_=side*box.Scale(z[0],way);
                 var (s,c)=MathF.SinCos(way);
-                parts[Floor+i]=wet?Part.Map(FloorRest(i),new(out_*c,out_*s,z[0]-.0012f),Quaternion.Identity,new(.05f)):Part.Map(FloorRest(i),end,Quaternion.Identity,gone);
+                parts[Floor+i]=wet?Part.Map(floorAt[i],new(out_*c,out_*s,z[0]-.0012f),Quaternion.Identity,new(.05f)):Part.Map(floorAt[i],end,Quaternion.Identity,gone);
             }
             return true;
         }
@@ -349,7 +404,7 @@ public sealed class DrinkLevel
         {
             var (s,c)=MathF.SinCos(low+half*(i/7f-1));
             float share=half/(.9f*MathF.PI);
-            parts[Floor+i]=Part.Map(FloorRest(i),new((r[0]-.0002f)*c,(r[0]-.0002f)*s,z[0]-.0012f),Spin(low+half*(i/7f-1)-MathF.Tau*.9f*i/14),new(share*share));
+            parts[Floor+i]=Part.Map(floorAt[i],new((r[0]-.0002f)*c,(r[0]-.0002f)*s,z[0]-.0012f),Spin(low+half*(i/7f-1)-MathF.Tau*.9f*i/14),new(share*share));
         }
         return true;
     }
@@ -364,170 +419,6 @@ public sealed class DrinkLevel
     {
         var (_,to,wet)=Stretch(angle);
         return wet?to:z[0];
-    }
-}
-
-// A bottle that's a box with rounded corners up to its shoulders and round at its neck: its profile's radius is half its narrow
-// side, and this is how much further out it goes than that, each way round (set4.py's Cross).
-public sealed class BoxedGlass
-{
-    const int Fine=256, Sides=40;
-    readonly float hx,hy,rc,z0,z1,narrow;
-    readonly float[] share=new float[Fine+1];                       // (from -pi: how much of it's behind you - mostly how much it's turned)
-    readonly float[] faces=new float[Fine+1];                       // (which way its side looks there)
-    readonly float[] z,r;readonly Vector2[][] slice;                // (its inside, cut across)
-    public static BoxedGlass For(PropRig rig,float[] z,float[] r)=>rig.Cross.Length==5&&rig.Cap.Length>0?new(rig.Cross,z,r):null;
-    BoxedGlass(float[] c,float[] z,float[] r)
-    {
-        (hx,hy,rc,z0,z1)=(c[0],c[1],c[2],c[3],c[4]);narrow=MathF.Min(hx,hy);
-        Vector2 P(double a){float q=Box((float)a);return new(q*(float)Math.Cos(a),q*(float)Math.Sin(a));}
-        double step=Math.Tau/Fine;var turn=new double[Fine];var run=new double[Fine];double turned=0,length=0;
-        for(int i=0;i<=Fine;i++)
-        {
-            double a=-Math.PI+step*i;var way=P(a+step/2)-P(a-step/2);
-            float f=MathF.Atan2(way.Y,way.X)-MathF.PI/2;
-            f+=MathF.Tau*MathF.Round(((float)a-f)/MathF.Tau);faces[i]=f;
-            if(i==0)continue;
-            turned+=turn[i-1]=Math.Max(0,faces[i]-faces[i-1]);length+=run[i-1]=Vector2.Distance(P(a),P(a-step));
-        }
-        share[0]=-MathF.PI;double at=0;
-        for(int i=0;i<Fine;i++){at+=.80*turn[i]/turned+.20*run[i]/length;share[i+1]=(float)(at*Math.Tau-Math.PI);}
-        // (how much is in it: cut across at evenly spaced heights)
-        const int n=40;this.z=new float[n];this.r=new float[n];slice=new Vector2[n][];
-        for(int i=0,j=1;i<n;i++)
-        {
-            float h=z[0]+(z[^1]-z[0])*i/(n-1);while(j<z.Length-1&&z[j]<h)j++;
-            this.z[i]=h;this.r[i]=r[j-1]+(r[j]-r[j-1])*Math.Clamp((h-z[j-1])/MathF.Max(z[j]-z[j-1],1e-7f),0,1);slice[i]=new Vector2[Sides];
-            for(int k=0;k<Sides;k++){float a=At(h,MathF.Tau*(k+.5f)/Sides-MathF.PI),q=this.r[i]*Scale(h,a);slice[i][k]=new(q*MathF.Cos(a),q*MathF.Sin(a));}
-        }
-    }
-    float Box(float a)
-    {
-        float c=MathF.Max(MathF.Abs(MathF.Cos(a)),1e-6f),s=MathF.Max(MathF.Abs(MathF.Sin(a)),1e-6f),cx=hx-rc,cy=hy-rc;
-        if(hx*s/c<=cy)return hx/c;
-        if(hy*c/s<=cx)return hy/s;
-        float d=c*cx+s*cy;return d+MathF.Sqrt(MathF.Max(0,rc*rc-(cx*cx+cy*cy)+d*d));
-    }
-    float Much(float at){float t=Math.Clamp((at-z0)/(z1-z0),0,1);return 1-t*t*(3-2*t);}
-    /// <summary>How much further out than its profile, at a height, that way round.</summary>
-    public float Scale(float at,float a){float w=Much(at);return w<=0?1:1+(Box(a)/narrow-1)*w;}
-    static float Look(float[] of,float a)
-    {
-        float turns=MathF.Floor((a+MathF.PI)/MathF.Tau),u=(a+MathF.PI-turns*MathF.Tau)/MathF.Tau*Fine;
-        int i=Math.Clamp((int)u,0,Fine-1);return of[i]+(of[i+1]-of[i])*(u-i)+turns*MathF.Tau;
-    }
-    public float Share(float at,float a)=>float.Lerp(a,Look(share,a),Much(at));
-    public float Faces(float at,float a)=>float.Lerp(a,Look(faces,a),Much(at));
-    /// <summary>The way round with that much behind it.</summary>
-    public float At(float at,float want)
-    {
-        // (never far from as much as it turns: a third of a turn either way has it)
-        float much=Much(at);
-        if(much<=0)return want;
-        if(much>=1)
-        {
-            float turns=MathF.Floor((want+MathF.PI)/MathF.Tau),u=want-turns*MathF.Tau;int a=0,b=Fine;
-            while(b-a>1){int m=(a+b)/2;if(share[m]<=u)a=m;else b=m;}
-            return MathF.Tau*(a+(u-share[a])/MathF.Max(share[b]-share[a],1e-7f))/Fine-MathF.PI+turns*MathF.Tau;
-        }
-        float lo=want-1.2f,hi=want+1.2f;
-        for(int i=0;i<13;i++){float mid=(lo+hi)/2;if(Share(at,mid)<want)lo=mid;else hi=mid;}
-        return (lo+hi)/2;
-    }
-    // Sixteen spots round it, four to a corner: where its side looks 0, 30, 60 and 90 degrees round that corner.
-    static float Looks(int m){int k=(int)MathF.Floor(m/4f);return MathF.PI/2*k+MathF.PI/6*(m-4*k);}
-    float Spot(float at,int m)
-    {
-        int k=(int)MathF.Floor(m/4f),i=m-4*k;
-        float f=Looks(m);var (s,c)=MathF.SinCos(f);var (qs,qc)=MathF.SinCos(MathF.PI/2*k+MathF.PI/4);
-        float body=MathF.Atan2(MathF.CopySign(hy-rc,qs)+rc*s,MathF.CopySign(hx-rc,qc)+rc*c);body=f+MathF.IEEERemainder(body-f,MathF.Tau);
-        float neck=f+(i==0?.05f:i==3?-.05f:0);
-        return float.Lerp(neck,body,Much(at));
-    }
-    /// <summary>The first of the drink's columns: the spot nearest the side that's highest, so that's where it opens.</summary>
-    public int FirstColumn(float low)
-    {
-        float from=(low-MathF.PI)/(MathF.PI/6);int n=(int)MathF.Round(from),k=(int)MathF.Floor(n/3f),i=n-3*k;
-        return 4*k+i-(i==0&&from<n-1e-3f?1:0);              // (a flat side's two ends look the same way: the one it's nearer)
-    }
-    /// <summary>Which way round a column is at a height, wet from there to there.</summary>
-    public float Column(float at,int k,int first,float from,float to)
-    {
-        float a=Spot(at,first+k);
-        if(to-from>MathF.Tau-1e-3f)return a;
-        return k==0?from:k==15?to:Math.Clamp(a,from,to);
-    }
-    /// <summary>How far out it goes that way at each height (a corner's worth, if that's further than straight ahead).</summary>
-    public void Reach(float way,float[] z,float[] r,float[] into){for(int i=0;i<into.Length;i++)into[i]=r[i]*Furthest(z[i],way).Out;}
-    /// <summary>The spot at that height that's furthest along a way: where, and how far for a radius of one.</summary>
-    (float Way,float Out) Furthest(float at,float way)
-    {
-        float much=Much(at);
-        if(much<=0)return (way,1);
-        var (s,c)=MathF.SinCos(way);
-        // (all box: its corner's middle that way, and its corner's own round on from there)
-        float x=MathF.CopySign(hx-rc,c)+rc*c,y=MathF.CopySign(hy-rc,s)+rc*s,corner=way+MathF.IEEERemainder(MathF.Atan2(y,x)-way,MathF.Tau);
-        if(much>=1)return (corner,(x*c+y*s)/narrow);
-        // (part of the way to round: between there and straight ahead)
-        float where=way,best=-1;
-        for(int i=0;i<=6;i++){float a=way+(corner-way)*(i*1.15f/6),q=Scale(at,a)*MathF.Cos(a-way);if(q>best){best=q;where=a;}}
-        float step=MathF.Abs(corner-way)*(1.15f/6)+.01f,lo=where-step,hi=where+step;
-        for(int i=0;i<8;i++){float m=lo+(hi-lo)/3,n=hi-(hi-lo)/3;if(Scale(at,m)*MathF.Cos(m-way)<Scale(at,n)*MathF.Cos(n-way))lo=m;else hi=n;}
-        where=(lo+hi)/2;return (where,Scale(at,where)*MathF.Cos(where-way));
-    }
-    /// <summary>What's wet of it at a height: from this way round to that. (low: which way's the lowest)</summary>
-    public (float From,float To) Wet(float at,float radius,float low,float slant,float rise,float plane)
-    {
-        float need=(rise*at-plane)/MathF.Max(slant*radius,1e-7f);        // (wet: further along `low` than this)
-        float Along(float a)=>Scale(at,a)*MathF.Cos(a-low);
-        var (deep,most)=Furthest(at,low);
-        if(most<=need)return (deep,deep);
-        var (high,least)=Furthest(at,low+MathF.PI);
-        while(high<deep)high+=MathF.Tau;while(high-MathF.Tau>deep)high-=MathF.Tau;
-        if(-least>=need)return (high-MathF.Tau,high);
-        float Edge(float wet,float dry){for(int i=0;i<18;i++){float mid=(wet+dry)/2;if(Along(mid)>need)wet=mid;else dry=mid;}return (wet+dry)/2;}
-        return (Edge(deep,high-MathF.Tau),Edge(deep,high));
-    }
-    /// <summary>That height - or, if it's dry there, the nearest to it on the way to another that isn't. (Where the plane only just
-    /// touches a shoulder, a hair up or down is a long way along.)</summary>
-    public float Dip(float at,float other,Func<float,float> radius,float low,float slant,float rise,float plane)
-    {
-        bool Dry(float h)=>rise*h-slant*radius(h)*Furthest(h,low).Out>=plane;
-        if(!Dry(at)||Dry(other))return at;
-        for(int i=0;i<10;i++){float mid=(at+other)/2;if(Dry(mid))at=mid;else other=mid;}
-        return other;
-    }
-    /// <summary>How much of it's under a plane.</summary>
-    public float Volume(Vector3 up,float d)
-    {
-        float sum=0,last=0;
-        for(int i=0;i<z.Length;i++)
-        {
-            float a;
-            if(up.X*up.X+up.Y*up.Y<1e-8f)
-            {
-                // (upright: the one it's in only in part)
-                a=Area(slice[i],Vector2.Zero,-1);
-                if(i>0){float tall=z[i]-z[i-1],t=Math.Clamp((up.Z<0?z[i]+d:d-z[i-1])/tall,0,1);sum+=tall*t*(up.Z<0?a+(last-a)*t/2:last+(a-last)*t/2);}
-            }
-            else{a=Area(slice[i],new(up.X,up.Y),d-up.Z*z[i]);if(i>0)sum+=(last+a)/2*(z[i]-z[i-1]);}
-            last=a;
-        }
-        return sum;
-    }
-    static float Area(Vector2[] p,Vector2 n,float most)
-    {
-        bool all=n==Vector2.Zero;float sum=0;Vector2 first=default,last=default;bool any=false;
-        void Add(Vector2 q){if(any)sum+=last.X*q.Y-last.Y*q.X;else{first=q;any=true;}last=q;}
-        for(int i=0;i<p.Length;i++)
-        {
-            var a=p[i];
-            if(all){Add(a);continue;}
-            var b=p[(i+1)%p.Length];float fa=Vector2.Dot(n,a)-most,fb=Vector2.Dot(n,b)-most;
-            if(fa<=0)Add(a);
-            if(fa<=0!=fb<=0)Add(Vector2.Lerp(a,b,fa/(fa-fb)));
-        }
-        return any?(sum+last.X*first.Y-last.Y*first.X)/2:0;
     }
 }
 
