@@ -36,7 +36,7 @@ var prefixes = new (string Prefix, string Folder)[]
 // The .csproj copies these to the output directory next to the DLL.)
 var looseEntries = new (string Entry, string Folder, string FileName)[]
 {
-    ("GrabbySlappy.RpProps.zip", "RpProps", "RpProps.zip"),
+    ("GrabbySlappy.RpProps.pack", "RpProps", "RpProps.pack"),
 };
 
 var counts = new Dictionary<string, int>(StringComparer.Ordinal);
