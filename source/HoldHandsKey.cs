@@ -51,7 +51,7 @@ internal sealed class HoldHandsKey(Settings config, Keys keys, Holds holds, Lead
             leashes.CancelReach(target);
             if(target == holdHandsWith) { holdHandsWith = 0; holdHandsDown = false; holdHandsJoined = false; }
             if(!AnyHandHeld()) holdHandsMode.On = false;
-            Log.Trace("hold hands", $"toggle: let go of {names.Who(target)}");
+            Log.Event("hold hands",$"toggle: let go of {names.Who(target)}");
             return;
         }
         if(target != 0) {
@@ -63,7 +63,7 @@ internal sealed class HoldHandsKey(Settings config, Keys keys, Holds holds, Lead
         }
         if(AnyHandHeld()) {
             foreach(var h in hands) if(h is { Releasing: false, Leash: false } && ZoneDef.All[h.Zone].Kind == ZoneKind.Hand) h.LetGo(HandRelease.HandsParted);
-            Log.Trace("hold hands", "toggle: nobody targeted - let go of everyone");
+            Log.Event("hold hands","toggle: nobody targeted - let go of everyone");
         } else Say("[Slappy & Grabby] Target someone within 5 m to hold hands with.");
         holdHandsMode.On = false;
     }
@@ -88,7 +88,7 @@ internal sealed class HoldHandsKey(Settings config, Keys keys, Holds holds, Lead
                 leashes.CancelReach(holdHandsWith);
                 // (clipped on: they stay on the leash - let go of everything unclips)
                 if(!leashes.MyLeashOn(holdHandsWith)) LetGoOf(holdHandsWith);
-                Log.Trace("hold hands", "key let go - hands part");
+                Log.Event("hold hands","key let go - hands part");
             }
             holdHandsDown = false;
             holdHandsWith = 0;
@@ -103,7 +103,7 @@ internal sealed class HoldHandsKey(Settings config, Keys keys, Holds holds, Lead
             if(pick == 0) {
                 Say("[Slappy & Grabby] Target someone within 5 m to hold hands with.");
                 holdHandsMode.On = false;
-                Log.Trace("hold hands", "toggle: nobody to hold hands with in 5 m - stays off");
+                Log.Event("hold hands","toggle: nobody to hold hands with in 5 m - stays off");
                 return;
             }
             holdHandsDown = true;
@@ -112,9 +112,11 @@ internal sealed class HoldHandsKey(Settings config, Keys keys, Holds holds, Lead
             holdHandsJoined = false;
             // (the leash carried: the key clips it on them instead - let go of the key, it's unclipped, back in your hands)
             if(leashes.Carrying && pick != 0 && !leashes.MyLeashOn(pick)) { leashReach.StartLeashReach(pick); return; }
-            if(pick != 0 && people.Pairs.For(pick) is { } askedPair && !handsAgreed(askedPair))
+            if(pick != 0 && people.Pairs.For(pick) is { } askedPair && !handsAgreed(askedPair)) {
+                Log.Event("hold hands", $"asked {people.Pairs.NameOf(pick)} to hold hands (not agreed to yet)");
                 Say($"[Slappy & Grabby] Asked {people.Pairs.NameOf(pick)} to hold hands - waiting for them to accept.");
-            Log.Trace("hold hands", $"key held - holding hands with {names.Who(holdHandsWith)}");
+            }
+            Log.Event("hold hands",$"key held - holding hands with {names.Who(holdHandsWith)}");
         }
         // (on toggle: nobody to hold hands with - gone, out of range - for 5 s: it goes off)
         var lost = holdHandsWith == 0 || !ObjectAlive(holdHandsWith) ||
@@ -124,12 +126,12 @@ internal sealed class HoldHandsKey(Settings config, Keys keys, Holds holds, Lead
         if(holdHandsWith != 0 && leading.IHoldHandOf(holdHandsWith)) holdHandsJoined = true;
         else if(holdHandsJoined && !leashes.MyLeashOn(holdHandsWith) && leashes.Reaching != holdHandsWith) {
             holdHandsMode.On = false;
-            Log.Trace("hold hands", "toggle: the hands parted - off");
+            Log.Event("hold hands","toggle: the hands parted - off");
             return;
         }
         if(holdHandsLostFor > 5) {
             holdHandsMode.On = false;
-            Log.Trace("hold hands", "toggle: nobody to hold hands with for 5 s - off");
+            Log.Event("hold hands","toggle: nobody to hold hands with for 5 s - off");
             return;
         }
         if(holdHandsWith == 0 || !ObjectAlive(holdHandsWith)) { holdHandsWith = 0; return; }
@@ -139,7 +141,7 @@ internal sealed class HoldHandsKey(Settings config, Keys keys, Holds holds, Lead
         var off = Horizontal(theirAt - self.Position);
         if(off.Length() > HoldHandsRange + 1) return;
         if(off.Length() > HoldHandsGrab) {
-            if(!holdHandsSaid) { holdHandsSaid = true; Log.Trace("hold hands", $"waiting for them to come over ({off.Length():0.0} m)"); }
+            if(!holdHandsSaid) { holdHandsSaid = true; Log.Event("hold hands",$"waiting for them to come over ({off.Length():0.0} m)"); }
             return;
         }
         // here: the hand toward them takes theirs (their hand toward you - side by side, facing the same way)
@@ -148,7 +150,7 @@ internal sealed class HoldHandsKey(Settings config, Keys keys, Holds holds, Lead
         var hold = HandHold.TakeHand(mySide, holdHandsWith, theirAt);
         hands.Take(mySide, hold);
         handGrips.StartGrip(hold, hold.Part.SurfaceWorld);
-        Log.Trace("hold hands", "holding hands");
+        Log.Event("hold hands","holding hands");
     }
 
     /// <summary>Your target (a pair, or an NPC) in 5 m - nobody else (0: none).</summary>

@@ -24,7 +24,7 @@ internal sealed class LeashSync(Settings config, Leashes leashes, LeashYanks lea
                     .Append(",\"k\":\"").Append(line.Skin).Append('"');
                 if(line.CuffFront) text.Append(",\"cf\":1");
                 if(line.Balloon) text.Append(",\"bl\":1");
-                if(line.Length < 0.995f) text.Append(FormattableString.Invariant($",\"len\":{line.Length:0.##}"));
+                if(MathF.Abs(line.Length - 1f) > 0.005f) text.Append(FormattableString.Invariant($",\"len\":{line.Length:0.##}"));
                 if(to != "mself" && consents.LeashAcceptedBy(line)) text.Append(",\"ok\":1");   // (they said yes: the others see it on them)
                 if(to == "mself" && line.MinionRest is { } ms)
                     text.Append(FormattableString.Invariant($",\"ms\":[{ms.X:0.#####},{ms.Y:0.#####},{ms.Z:0.#####}]"));
@@ -77,7 +77,7 @@ internal sealed class LeashSync(Settings config, Leashes leashes, LeashYanks lea
                     NippleOut = l.TryGetProperty("no", out var no) && no.NumSingle(out var noValue) && float.IsFinite(noValue) ? Math.Clamp(noValue, -0.03f, 0.06f) : 0f,
                     Spot = Spot(l, "sp"),
                     SpotOut = l.TryGetProperty("so", out var so) && so.NumSingle(out var soValue) && float.IsFinite(soValue) ? Math.Clamp(soValue, -0.3f, 0.3f) : 0f,
-                    Length = l.TryGetProperty("len", out var len) && len.NumSingle(out var lenValue) && float.IsFinite(lenValue) ? Math.Clamp(lenValue, 0.1f, 1f) : 1f,
+                    Length = l.TryGetProperty("len", out var len) && len.NumSingle(out var lenValue) && float.IsFinite(lenValue) ? Math.Clamp(lenValue, 0.1f, Int(l, "bl", 0) == 1 ? 1f : 2f) : 1f,
                 });
             }
         remote.Leashes.WantedLeashes = leashes;

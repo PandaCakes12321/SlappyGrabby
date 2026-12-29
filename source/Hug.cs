@@ -31,17 +31,19 @@ internal sealed class Hugging(Settings config, Holds holds, Companions companion
             remote.Hug.HugCountedAt = now;
             statCounts.Count(ref config.StatHugsTaken);
         }
+        if(onMe != remote.Hug.HuggingMe) Log.Event("hug", $"{names.Who(remote.Owner)} {(onMe ? "is hugging you" : "let go of their hug on you")}");
         remote.Hug.HuggingMe = onMe;
     }
 
     internal void Start() {
-        if(hugOn != 0 || hugPending != 0) { End(); return; }
+        if(hugOn != 0 || hugPending != 0) { Log.Event("hug", $"/slappy hug pressed again: letting go (hugging {names.Who(hugOn)}, pending {(hugPending != 0 ? "yes" : "no")})"); End(); return; }
         if(Objects.LocalPlayer is not { } self) return;
-        if(!config.Enabled) { Say("[Slappy & Grabby] The plugin is turned off."); return; }
-        if(InPvPMatch || Conditions[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]) return;
-        if(Targets.Target is not { } target || target.Address == self.Address) { Say("[Slappy & Grabby] target someone right by you to hug them."); return; }
-        if(!allowed(target) || companions.HiddenForClone(target.Address)) { Say("[Slappy & Grabby] you can't hug them."); return; }
-        if(!HugNear(self.Address, target.Address)) { Say("[Slappy & Grabby] get right by them to hug them."); return; }
+        if(!config.Enabled) { Log.Event("hug", "refused: plugin turned off"); Say("[Slappy & Grabby] The plugin is turned off."); return; }
+        if(InPvPMatch || Conditions[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]) { Log.Event("hug", "refused: in PvP or in combat"); return; }
+        if(Targets.Target is not { } target || target.Address == self.Address) { Log.Event("hug", "refused: no target (or yourself)"); Say("[Slappy & Grabby] target someone right by you to hug them."); return; }
+        if(!allowed(target) || companions.HiddenForClone(target.Address)) { Log.Event("hug", $"refused: {names.Who(target.Address)} not allowed to be hugged (consent or hidden copy)"); Say("[Slappy & Grabby] you can't hug them."); return; }
+        if(!HugNear(self.Address, target.Address)) { Log.Event("hug", $"refused: {names.Who(target.Address)} not close enough (within {HugWithin} m, same height)"); Say("[Slappy & Grabby] get right by them to hug them."); return; }
+        Log.Event("hug", $"starting: reading {names.Who(target.Address)}'s skin for where the arms go");
         RequestSkin(target.Address);
         hugPending = target.Address;
         hugPendingUntil = DateTime.UtcNow.AddSeconds(4);
@@ -57,6 +59,7 @@ internal sealed class Hugging(Settings config, Holds holds, Companions companion
 
     /// <summary>Lets go of the hug (both hands).</summary>
     internal void End() {
+        if(hugOn != 0 || hugPending != 0) Log.Event("hug", $"over: let go of {names.Who(hugOn != 0 ? hugOn : hugPending)}");
         holds.ReleaseHug();
         hugOn = 0;
         hugPending = 0;
@@ -66,6 +69,7 @@ internal sealed class Hugging(Settings config, Holds holds, Companions companion
     internal void Update() {
         if(hugPending != 0) {
             if(!ObjectAlive(hugPending) || DateTime.UtcNow > hugPendingUntil) {
+                Log.Event("hug", $"gave up on {names.Who(hugPending)}: {(DateTime.UtcNow > hugPendingUntil ? "their skin couldn't be read in time" : "they're gone")}");
                 if(DateTime.UtcNow > hugPendingUntil) Say("[Slappy & Grabby] couldn't hug them (their body couldn't be read).");
                 hugPending = 0;
                 return;

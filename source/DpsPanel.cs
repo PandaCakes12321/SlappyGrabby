@@ -327,7 +327,7 @@ internal sealed class DpsPanel(Settings config, DpsPanel.Now now, DpsButtons but
                 void Cog() {
                     var length = Math.Max((int)MathF.Round(ln.Length * 100), 10);
                     ImGui.SetNextItemWidth(150 * Scale);
-                    if(ImGui.SliderInt(ln.Balloon ? "String length##plen" : "Chain length##plen", ref length, 10, 100, "%d%%")) Leashes.SetPoseLength(ln, Math.Clamp(length / 100f, 0.1f, 1f));
+                    if(ImGui.SliderInt(ln.Balloon ? "String length##plen" : "Chain length##plen", ref length, 10, ln.Balloon ? 100 : 200, "%d%%")) Leashes.SetPoseLength(ln, Math.Clamp(length / 100f, 0.1f, ln.Balloon ? 1f : 2f));
                     if(ImGui.Button($"{(ln.Side == 0 ? "Left hand" : "Right hand")}##pside")) leashes.SetPoseHand(ln, 1 - ln.Side);
                     if(ImGui.IsItemHovered()) PluginTip.Action("Switch hands");
                     if(!ln.Balloon) {

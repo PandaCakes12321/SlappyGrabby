@@ -183,16 +183,18 @@ internal sealed class KissControls(Settings config, Keys keys, Scene scene, Hold
     internal void Timed() {
         if(kissTimedOn != 0) { kissTimedOn = 0; return; }
         if(Objects.LocalPlayer is not { } self) return;
-        if(!config.Enabled) { Say("[Slappy & Grabby] The plugin is turned off."); return; }
-        if(SelfLalafell) { Say("[Slappy & Grabby] Kissing isn't available for Lalafell."); return; }
-        if(Targets.Target is not { } target) { Say("[Slappy & Grabby] Target someone nearby to kiss them."); return; }
+        if(!config.Enabled) { Log.Event("kiss", "refused: plugin turned off"); Say("[Slappy & Grabby] The plugin is turned off."); return; }
+        if(SelfLalafell) { Log.Event("kiss", "refused: Lalafell"); Say("[Slappy & Grabby] Kissing isn't available for Lalafell."); return; }
+        if(Targets.Target is not { } target) { Log.Event("kiss", "refused: no target"); Say("[Slappy & Grabby] Target someone nearby to kiss them."); return; }
         if(!KissAllowed(target, self)) {
+            Log.Event("kiss", $"refused: {people.Pairs.NameOf(target.Address)} not allowed ({(Vector3.Distance(self.Position, target.Position) > KissWithin ? "too far" : "not a pair, or declined")})");
             Say(Vector3.Distance(self.Position, target.Position) > KissWithin
                 ? "[Slappy & Grabby] Move closer to kiss them."
                 : "[Slappy & Grabby] You can't kiss them - other players must be a pair (and not have just declined).");
             return;
         }
         kissTimedOn = target.Address;
+        Log.Event("kiss", $"kiss requested: {people.Pairs.NameOf(target.Address)} (waiting up to {KissTimedAsk} s for a yes)");
         kissTimedWait = DateTime.UtcNow.AddSeconds(KissTimedAsk);
         kissTimedEnd = DateTime.MaxValue;
         kissTimedSaid = false;
@@ -203,7 +205,9 @@ internal sealed class KissControls(Settings config, Keys keys, Scene scene, Hold
         if(kissTimedOn == 0) return false;
         var now = DateTime.UtcNow;
         if(!ObjectAlive(kissTimedOn) || now > kissTimedEnd || (kissTimedEnd == DateTime.MaxValue && now > kissTimedWait)) {
-            if(kissTimedEnd == DateTime.MaxValue && now > kissTimedWait) Say("[Slappy & Grabby] No response to your kiss request.");
+            if(kissTimedEnd == DateTime.MaxValue && now > kissTimedWait) { Log.Event("kiss", $"kiss request to {people.Pairs.NameOf(kissTimedOn)} timed out (no yes)"); Say("[Slappy & Grabby] No response to your kiss request."); }
+            else if(!ObjectAlive(kissTimedOn)) Log.Event("kiss", "kiss over: they're gone");
+            else if(now > kissTimedEnd) Log.Event("kiss", $"kiss over: {people.Pairs.NameOf(kissTimedOn)}");
             kissTimedOn = 0;
             return false;
         }

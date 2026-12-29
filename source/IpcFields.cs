@@ -370,7 +370,7 @@ internal sealed partial class Ipc {
     private IpcField<GposeLink>[] MakeIpcLeashFields(bool balloon) {
         var group = balloon ? "Balloon" : "Leash";
         var list = new List<IpcField<GposeLink>> {
-            IpcNumber<GposeLink>(group, "length", balloon ? "String length" : "Chain length", 0.1f, 1f, 0.01f, l => l.Length, (l, v) => l.Length = v),
+            IpcNumber<GposeLink>(group, "length", balloon ? "String length" : "Chain length", 0.1f, balloon ? 1f : 2f, 0.01f, l => l.Length, (l, v) => l.Length = v),
             IpcChoice<GposeLink>(group, "hand", "Hand", new[] { "Left hand", "Right hand" }, l => l.Hand, (l, v) => l.Hand = v),
         };
         if(!balloon) {
