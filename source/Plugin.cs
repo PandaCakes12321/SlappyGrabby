@@ -968,7 +968,7 @@ public sealed partial class Plugin : IDalamudPlugin {
                 testToy, grabTits!, toyRemote, carrying, holds, holdPoses, leashes, Save),
             dpsButtons.Value, bindings, dpsPick, testToy, dpsRates, dpsCommands!, hearts!, toybox, toyboxWindow!,
             dpsPosePage!, lineUps, dpsProfiles, dpsPresets, dpsConfigWindow!, optionsWindow, Save));
-        dpsWindow = new DpsWindow(panel, actorSettings, lineUps, sceneAligns, scene, Save, actorsPanel, gposeWindow.DrawGposeDrawer);
+        dpsWindow = new DpsWindow(panel, actorSettings, lineUps, sceneAligns, selfOffset, scene, Save, actorsPanel, gposeWindow.DrawGposeDrawer);
         windows.AddWindow(dpsWindow);
         var playing = new Playing();
         timeline = new TimelineRecorder(scene, copyForTests, playing, dpsSpeeds, lineUps, openHoles, filesAhead);

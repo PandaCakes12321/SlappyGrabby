@@ -6,6 +6,7 @@ using Dalamud.Bindings.ImGui;
 namespace GrabbySlappy;
 
 public sealed partial class Plugin {
+    private readonly SelfOffset selfOffset = new();
     private FrameLists MakeFrameLists(System.Collections.Concurrent.ConcurrentQueue<Action> slapsFelt, DrawnDeltas drawnDeltas) {
         // (what's set on a thread while someone else's hands are worked on: nobody's - one that threw may have left it)
         Action clear = Acting.Scope.Clear;
@@ -78,6 +79,7 @@ public sealed partial class Plugin {
                 new("leash", () => leashRopes.ApplyLeashes(held, leashes.CrotchPicked)),
                 new("phones", () => phonePoser.ApplyPhones(held)),
                 new("crowd", () => crowdLooks.Apply(phone.IsOut)),
+                new("self offset", selfOffset.Apply),        // (your own nudge: last, over Simple Heels - SelfOffset.cs)
                 new("hands after phones", phonePoser.HandsAfterPhones),
                 new("signs", signs.ApplySigns),                    // (after the phones: face contacts need the final head turn toward the lens)
                 new("stand-ins unheld", () => standIns.HideUnheld(held)),
