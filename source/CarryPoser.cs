@@ -123,7 +123,16 @@ internal sealed class CarryPoser(Scene scene, CarryPoser.CarryCopies copies, Car
         return copies.SwappedCopyOf(real) is var copy and not 0 ? copy : real;
     }
 
+    private double carryLogAt;
+
+    private static string CarryLine(ActiveCarry a) =>
+        $"{CarryData.Names[Math.Clamp(a.Kind, 0, CarryData.Names.Length - 1)]}{(a.Fit == null ? " (no fit yet)" : a.Fit.Snapped ? " (on the skin)" : " (the pose's own spots)")}";
+
     internal void EaseCarries(double now, float dt, List<ActiveCarry> active, List<CarryPair> next) {
+        if(active.Count > 0 && now >= carryLogAt) {
+            carryLogAt = now + 2;
+            Log.Event("carry pose", $"{active.Count} carried: " + string.Join("; ", active.ConvertAll(CarryLine)));
+        }
         // who's posed, and how far into it: eased in once they're close, out as it ends - one way of carrying eased out
         // before the next comes in
         foreach(var (carrier, carried, wantKind, fit) in active) {

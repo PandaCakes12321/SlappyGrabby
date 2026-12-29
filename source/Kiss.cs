@@ -813,8 +813,8 @@ internal sealed class Kissing(Settings config, Scene scene, Holds holds, Crouchi
             leaning.LipsNow(who) != null ? "lip bones" : "last or estimated");
         var gap = Vector3.Distance(mine, theirs) * 1000f;
         var found = meeting.Found;
-        if(meeting.Ok) Log.Trace("kiss", $"lips shared ({From(kisser)}, {From(target)}), {gap:0.0} mm apart: met {found.Share:0.0} across at {found.Height:0.00}; slope {found.Slope * 180f / MathF.PI:0}; tiptoes {found.Rising}; legs {meeting.Legs}, {meeting.TheirLegs}");
-        else Log.Trace("kiss", $"lips not shared ({From(kisser)}, {From(target)}), {gap:0.0} mm apart");
+        if(meeting.Ok) Log.Event("kiss", $"lips shared ({From(kisser)}, {From(target)}), {gap:0.0} mm apart: met {found.Share:0.0} across at {found.Height:0.00}; slope {found.Slope * 180f / MathF.PI:0}; tiptoes {found.Rising}; legs {meeting.Legs}, {meeting.TheirLegs}");
+        else Log.Event("kiss", $"lips not shared ({From(kisser)}, {From(target)}), {gap:0.0} mm apart");
         return true;
     }
 }

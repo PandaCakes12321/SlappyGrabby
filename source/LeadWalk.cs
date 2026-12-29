@@ -478,6 +478,7 @@ internal sealed partial class Leading(Settings config, Holds holds, HoldPoses ho
         // stop, or come well back toward them, does it end: it flickered on and off every step before)
         if(!l.LeashPulled && moving && reach > spotDistance + 0.03f) l.LeashPulled = true;
         else if(l.LeashPulled && (!moving || reach < spotDistance - 0.35f)) l.LeashPulled = false;
+        if(l.LeashPulled != l.WasPulled) { l.WasPulled = l.LeashPulled; Log.Event("leash walk", $"led at {l.At.X:0.0}, {l.At.Z:0.0}: {(l.LeashPulled ? "pulled along, the chain is taut" : "led on the spot, the chain is slack")} (reach {reach:0.00} m, spot {spotDistance:0.00} m, {(moving ? "moving" : "standing")})"); }
         var walked = false;   // (they're walked along this frame)
         var relocating = false;
         if(walk == LeashWalk.Relocate) {
@@ -1085,6 +1086,7 @@ internal sealed partial class Leading(Settings config, Holds holds, HoldPoses ho
 
 /// <summary>Per-actor movement, draw-offset, jump, ground, and animation state for a character being led or watched.</summary>
 internal sealed class LedOne {
+    internal bool WasPulled;   // (logged: pulled along or led on the spot, as it last was)
     public Vector3 At;              // where they're drawn (world)
     public Vector3 Moved;           // how they move (world, per second; eased)
     public float Apart;             // how far from you they stay (as when it started - closer with a big height gap)

@@ -95,7 +95,7 @@ internal sealed class SimpleMain(Settings config, Action save, Action<string> ru
             var t = tiles[i];
             if(i % columns != 0) ImGui.SameLine();
             ImGui.PushStyleColor(ImGuiCol.Button, accent * new Vector4(0.45f, 0.45f, 0.45f, 1f));
-            if(ImGui.Button($"{t.Label}##{id}{i}", new Vector2(width, height))) run(t.Command);
+            if(ImGui.Button($"{t.Label}##{id}{i}", new Vector2(width, height))) { Log.Event("simple", $"button {t.Label}: /slappy {t.Command}"); run(t.Command); }
             ImGui.PopStyleColor();
             if(ImGui.IsItemHovered()) PluginTip.Text(t.Tip);
         }

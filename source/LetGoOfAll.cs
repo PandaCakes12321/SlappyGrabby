@@ -32,7 +32,7 @@ internal sealed class LetGoOfAll(Keys keys) {
     }
 
     internal void Confirm() { Asking = false; Now("let go key (confirmed)"); }
-    internal void Cancel() => Asking = false;
+    internal void Cancel() { Asking = false; Log.Event("let go", "cancelled at the confirm - nothing let go"); }
 
     internal void Now(string why) {
         foreach(var (name, letGo) in owners)
