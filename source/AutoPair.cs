@@ -24,6 +24,7 @@ internal sealed class AutoPairs(Settings config) {
         ("PlayerSync", "MareSempiterne.GetHandledAddresses"),
         ("PlayerSync", "PlayerSync.GetHandledAddresses"),
         ("LoporritSync", "LoporritSync.GetHandledAddresses"),
+        ("KittenSync", "KittenSync.GetHandledAddresses"),
     };
 
     private readonly List<string> autoFound = new();             // which sync plugins answered
