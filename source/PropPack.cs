@@ -23,8 +23,8 @@ internal sealed class PropPack(PropShelf shelf, PropFetch fetch, Func<string, Di
     private int lookVersion;
     private long loggedInAt;
 
-    /// <summary>Where the props come from: the plugin's own releases.</summary>
-    internal static Uri From(PropList list) => new($"{PluginInfo.Repository}/releases/download/{list.Release}/");
+    /// <summary>Where the props come from: this fork's server, uploaded by upload_props.sh and verified against the shipped list's hashes.</summary>
+    internal static Uri From(PropList list) => new("https://plugin.lop-sync.com/slappy-props/");
     /// <summary>What comes with the plugin itself: the list, what each kind is, the smoke's pictures.</summary>
     internal static string Beside => Path.Combine(Interface.AssemblyLocation.DirectoryName ?? string.Empty, "Props");
 
