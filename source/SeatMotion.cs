@@ -32,9 +32,10 @@ internal sealed class SeatMotion {
         return false;
     }
 
-    /// <summary>Their head to that spot (their own room; null: nowhere). The game turns it for somebody who stands where they stood, not for how they sit.</summary>
-    internal void Look(SitPose sit, RaceBone[] to, Vector3? at, float dt) {
-        (at, var much) = gaze.Track(at, at == null ? 0 : 1, dt);
-        if(at is { } on && much > .001f) sit.Looks(to, on, much);
-    }
+    /// <summary>Which way the game's to have them look (their own room), to have them look at that spot (null: nowhere): it goes by where they stand, not by how they sit. How the neck goes, how far, how fast, the eyes: all its own.</summary>
+    internal Vector3? Aims(SitPose sit, RaceBone[] raw, RaceBone[] to, Vector3? at) => at is { } on ? sit.Aim(raw, to, on) : null;
+    /// <summary>...for somebody lying, the game's turn of the head put on top of that.</summary>
+    internal Vector3? Glances(SitPose sit, RaceBone[] raw, RaceBone[] to, Vector3? at, float dt) { (at, var much) = gaze.Track(at, at == null ? 0 : 1, dt); Glancing = at != null && much > .001f; return Glancing ? sit.Glance(raw, to, at!.Value, much) : null; }
+    /// <summary>The head's still on its way back from somebody.</summary>
+    internal bool Glancing { get; private set; }
 }

@@ -427,7 +427,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         faces = new Faces(facePose, (who, at, receiver) => voices!.Peak(who, at, receiver), (who, face) => drool!.OnFace(who, face));
         crouching = new Crouching(new(() => SelfActor()?.Address ?? 0, () => ownActors!.Shown, who => pairs.For(who)?.Crouching.Crouch ?? 0f),
             (who, level, first) => stances!.LegsByHand(who, level, first), () => clock.Elapsed.TotalSeconds);
-        phoneBodies = new PhoneBodies(scene, crouching, who => kissing!.InPose(who));
+        phoneBodies = new PhoneBodies(scene, crouching, who => kissing!.InPose(who), who => kissBones!.Whole(who));
         MouthHands? mouthHands = null;   // (the lean asks them: made further down)
         unsafe {
             cages = new Cages(() => mainConfig.Cages, pairs, who => actorSettings.SceneMode && actorSettings.Own(who) is { } own ? own : null, actorSettings.Of, HipFrame);
@@ -1108,7 +1108,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         var propWishes = new PropWishes(propPack, propDoings, side => props.Held(props.Me, side)?.P.Id ?? 0);   // (picked before it was here)
         games = new GameHub(new(mainConfig, Save, props, propPack, propWishes, propModels, propDoings, propWaits, propOwners, propKeys, placedProps, propHandles, propSharing, propHands, propFaces, propEffects, looseModels, grips,
             ballGame, pairs, pairRoster, pairSounds, serverLink, soundPlayer, sounds, phone, phoneCamera, phoneFlipCamera, walker, standing, leanView, tipsiness, crouching, kissBones, scene, leashes, fight, ledAnimation,
-            overlay, Ghosts, quickBar, keys, ownObjects, devKey));
+            overlay, Ghosts, quickBar, keys, ownObjects, devKey, new(holds, pairs)));
         games.Join();
         povHead.Also(games.InHead);
         following.Also(games.Walks, games.Faces);

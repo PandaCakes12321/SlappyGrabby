@@ -221,9 +221,48 @@ internal static unsafe partial class Program {
             float worst = 0, hop = 0, side = 0, lift = 0, floated = 0; Vector3 was = default, went = default, first = item.P.Grip.At; for(var i = 0; i < 120; i++) { Frame(); Vector3 at = item.P.Grip.At; var p = Drawn("j_kosi"); worst = MathF.Max(worst, MathF.Abs(Drawn("j_asi_d_l").Y - at.Y - on * size - foot)); if(i > 2) hop = MathF.Max(hop, (p - was - went).Length()); (went, was) = (p - was, p); side = MathF.Max(side, MathF.Abs(p.X - at.X)); lift = MathF.Max(lift, MathF.Abs(Drawn("j_kao").Y - at.Y - on * size - tall)); floated = MathF.Max(floated, Vector3.Distance(at, first)); }
             if(looks) Console.WriteLine($"     {type}: sat with the head {sat * 100:0} cm up; dancing the feet {worst * 100:0.0} cm off what they stand on, the head {lift * 100:0.0} off how tall they are, it floated {floated * 100:0.0} cm, a jerk of {hop * 1000:0.0} mm");
             Check(worst < .06f, type + ": their feet aren't on it", worst); Check(lift < .06f, type + ": not stood up for it", lift); Check(hop < .03f, type + ": they jerk", hop); Check(Finite(), type + ": a body that's nowhere"); Check(Torn() < .02f, type + ": a limb that grows or shrinks", Torn());
+            // (redrawn meanwhile: no body for a moment, their animations begun anew; once with the game having let go of what they're held in as well)
+            foreach(var lets in new[] { false, true }) {
+                var body = c_->GameObject.DrawObject; c_->GameObject.DrawObject = null; if(lets) c_->Timeline.BaseOverride = 0; var w = 1f; for(var i = 0; i < 40; i++) { Frame(); w = MathF.Min(w, (float)Party.Seats.Sitting[me].W); } c_->GameObject.DrawObject = body; c_->Timeline.TimelineSequencer.PlayTimeline(3); Frames(150);
+                Check(w >= 1, type + ": got up while they're redrawn", w); Check(Base() == 706 && Party.Seats.Sitting[me].Run != null, $"{type}: redrawn, and the dance is gone (let go of: {lets})", Base()); Check((ushort)c_->Timeline.TimelineSequencer.GetSlotTimeline(0) == 706, type + ": redrawn, and it isn't played", c_->Timeline.TimelineSequencer.GetSlotTimeline(0)); Check(MathF.Abs(Drawn("j_asi_d_l").Y - ((Vector3)item.P.Grip.At).Y - on * size - foot) < .06f, type + ": redrawn, and back in the pose", Drawn("j_asi_d_l").Y);
+            }
             c_->Mode = FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.Normal; c_->ModeParam = 0; sways = null; Frames(90); Check(Party.Seats.Sitting[me].Run == null, type + ": the dance never ends"); var after = Drawn("j_kao").Y - ((Vector3)item.P.Grip.At).Y; Check(MathF.Abs(after - sat) < .06f, type + ": not back down after it", (after, sat));
             Party.Seats.GetUp(); Till(5, () => !(bool)Party.Seats.Any); c_->Timeline.BaseOverride = 0; Gone(item); if(pool != null) Gone(pool); stands = Stood; Frames(5);
         }
+    }
+    /// <summary>Whoever they've picked is looked at as anybody stood would: face on, all round, up and down, the head never on the shoulder. Held in place, free, lying.</summary>
+    private static void HeadTurns(params string[] all) {
+        _ = Party; Vector3 to = default;
+        foreach(var type in all) foreach(var free in new[] { false, true }) {
+            if(free && type is "rp_float_mattress" or "rp_ring" or "rp_sun_lounger" && free) continue; stands = Stood; var item = Up(type, Stood + new Vector3(0, 0, 2.6f)); Frames(10); Party.Seats.Click(item); Check(Till(14, () => ((string)Party.Seats.Mine).Length > 0), type + ": on it"); Party.Seats.Legs = free; Frames(150);
+            eased = default; var lying = type is "rp_float_mattress" or "rp_ring" or "rp_sun_lounger"; var name = type + (free ? ", free" : lying ? ", lying" : ", held"); Vector3 f0 = Ahead("j_kao"), u0 = Over("j_kao"); float worst = 0, tilt = 0, hop = 0; var where = "";
+            foreach(var (round_, high) in new[] { (0f, 0f), (.6f, 0f), (1.1f, .3f), (1.1f, -.4f), (-.6f, .5f), (-1.1f, 0f) }) {
+                var round = round_ * (lying ? .75f : 1);   // (lying their head has gone over to a side by itself, and the game goes no further round than it does)
+                var way = Vector3.Normalize(Vector3.Transform(f0, Quaternion.CreateFromAxisAngle(u0, round)) * MathF.Cos(high) + u0 * MathF.Sin(high)); to = Drawn("j_kao") + way * 2.5f; Vector3 was = Ahead("j_kao"); sways = () => Vanilla(to); var got = 9f;
+                for(var i = 0; i < 75; i++) { Party.Seats.Sitting[me].Looks = to; Frame(); var face = Ahead("j_kao"); if(i > 40) got = MathF.Min(got, MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(to - Drawn("j_kao")), face), -1, 1))); hop = MathF.Max(hop, MathF.Acos(Math.Clamp(Vector3.Dot(face, was), -1, 1))); was = face; }
+                var off = lying ? got : MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(to - Drawn("j_kao")), Ahead("j_kao")), -1, 1)); if(off > worst) (worst, where) = (off, $"{round * 57.3f:0} round, {high * 57.3f:0} up"); tilt = MathF.Max(tilt, MathF.Abs(Vector3.Dot(Left("j_kao"), u0)));
+            }
+            if(looks) Console.WriteLine($"     {name}: off by {worst * 57.3f:0.0} deg at most ({where}), tilted {MathF.Asin(MathF.Min(tilt, 1)) * 57.3f:0.0}, {hop * 57.3f:0.0} deg a frame"); Check(worst < (lying ? .12f : .07f), name + ": they look past whom they've picked", $"{worst * 57.3f:0.0} deg, {where}"); Check(tilt < (type is "rp_camp_chair" or "rp_hottub" ? .08f : .20f), name + ": the head lies on the shoulder", MathF.Asin(MathF.Min(tilt, 1)) * 57.3f); Check(hop < .16f, name + ": the head jerks round", hop * 57.3f); Check(FaceOff() < .003f, name + ": the face isn't on the head");
+            sways = null; Party.Seats.Legs = false; Party.Seats.GetUp(); Till(5, () => !(bool)Party.Seats.Any); Gone(item); stands = Stood; Frames(3);
+        }
+    }
+    private static Vector4 roundAt; private static bool roundOurs;
+    [System.Runtime.InteropServices.UnmanagedCallersOnly] private static nint Reaches_(nint model, nint into) { *(Vector4*)into = *(Vector4*)(model + 0x1E0); return into; }
+    [System.Runtime.InteropServices.UnmanagedCallersOnly] private static void Looked_(nint model) { var now = *(Vector4*)(model + 0x1E0); if(now != roundGames) (roundAt, roundOurs) = (now, true); }
+    private static Vector4 roundGames;
+    /// <summary>The game draws somebody if a round where they stand is in the picture: on something, in somebody's arms, that round's where they're drawn, all of them in it; and the game's own again before it looks at them itself.</summary>
+    private static void InSight() {
+        _ = Party; var its = (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)me; var model = (nint)its->DrawObject; var had = (*(nint*)model, *(nint*)(model + 0x80)); var table = (nint*)System.Runtime.InteropServices.NativeMemory.AllocZeroed(0x400); if(had.Item1 != 0) for(var i = 0; i < 64; i++) table[i] = ((nint*)had.Item1)[i];
+        table[0x60 / 8] = (nint)(delegate* unmanaged<nint, nint, nint>)&Reaches_; table[0x30 / 8] = (nint)(delegate* unmanaged<nint, void>)&Looked_; *(nint*)model = (nint)table; *(nint*)(model + 0x80) = 1;
+        void Games() { roundGames = new(stands + Vector3.UnitY * .85f, 1.05f); *(Vector4*)(model + 0x1E0) = roundGames; roundOurs = false; } sways = Games; Frames(3); Check(!roundOurs, "somebody who only stands is looked for elsewhere", roundAt);
+        foreach(var type in new[] { "rp_float_mattress", "rp_hottub", "rp_camp_chair", "rp_ring", "rp_bike" }) {
+            stands = Stood; var item = Up(type, Stood + new Vector3(0, 0, type == "rp_bike" ? 1 : 2.6f)); Frames(5); if(type == "rp_bike") { Party.Rides.Click(item); Till(6, () => (bool)Party.Rides.Rides_(me)); } else { Party.Seats.Click(item); Check(Till(14, () => ((string)Party.Seats.Mine).Length > 0), type + ": on it"); } Frames(150); var never = 0; var out_ = -9f; for(var i = 0; i < 60; i++) { Frame(); if(!roundOurs) never++; InIt(); }
+            if(looks) Console.WriteLine($"     {type}: looked for {Vector3.Distance(new(roundAt.X, roundAt.Y, roundAt.Z), new(roundGames.X, roundGames.Y, roundGames.Z)):0.00} m from where they stand, {roundAt.W:0.00} m round, {-out_ * 100:0} cm to spare"); Check(never == 0, type + ": looked for where they stand", never); Check(out_ < -.05f, type + ": a part of them's out of what's looked for", out_); Check(*(Vector4*)(model + 0x1E0) == roundGames, type + ": not the game's own again after", *(Vector4*)(model + 0x1E0));
+            if(type == "rp_bike") { Party.Rides.GetOff(); Till(4, () => !(bool)Party.Rides.Any); } else { Party.Seats.GetUp(); Till(5, () => !(bool)Party.Seats.Any); } Gone(item); stands = Stood; Frames(20); Check(!roundOurs, type + ": off it, and still looked for there", roundAt);
+            void InIt() { foreach(var bone in new[] { "j_kao", "j_te_l", "j_te_r", "j_asi_d_l", "j_asi_d_r", "j_kosi" }) out_ = MathF.Max(out_, Vector3.Distance(Drawn(bone), new(roundAt.X, roundAt.Y, roundAt.Z)) - roundAt.W); }
+        }
+        // (in somebody's arms: over there, up)
+        sways = () => { Games(); Shifted(new(1.6f, .5f, 0)); h.Call("scene.MarkCarried", (nint)me); }; Frames(3); var all = true; foreach(var bone in new[] { "j_kao", "j_te_l", "j_asi_d_r", "j_kosi" }) all &= Vector3.Distance(Drawn(bone), new(roundAt.X, roundAt.Y, roundAt.Z)) < roundAt.W - .05f; Check(roundOurs && all, "carried: a part of them's out of what's looked for", roundAt); sways = null; ((System.Collections.Generic.HashSet<nint>)h.Get("scene.carryPosed")!).Clear(); (*(nint*)model, *(nint*)(model + 0x80)) = had; Frames(3);
     }
     /// <summary>Two of them on a mattress, a chair: beside each other; the one who was there first stays where they are.</summary>
     private static void SharedPlace() {

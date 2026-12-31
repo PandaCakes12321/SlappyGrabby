@@ -42,13 +42,13 @@ internal sealed class SeatBodies(GameParts parts, GameHub games) : Game(parts, g
         Vector3 On(Vector3 spot) => p.Grip.At + Vector3.Transform(spot * p.Size, p.Grip.Turn);
         Vector3 Way(Vector3 way) => Vector3.Transform(Vector3.Transform(way, p.Grip.Turn), toModel);
         Vector3 Seat(Vector3 own) => Vector3.Transform(rootAt + Vector3.Transform(own * size, rootTurn) - p.Grip.At, Quaternion.Inverse(p.Grip.Turn)) / p.Size;
-        var goes = Goes(s, p, sit, size / p.Size); var at = s.Place is { } had ? SeatPlace.Between(had, goes, 1 - MathF.Exp(-dt * 7)) : goes; s.Place = at;
+        var goes = Goes(s, p, sit, size / p.Size); var had = s.Place; var at = s.Slide.To(goes, dt);
+        if(had is { } from && s.W >= 1) its.Along.Goes(who, On(from.Spot), On(at.Spot), Round(from, at));
         var faces = Way(at.Ahead); var floor = In(On(new(at.Spot.X, at.Spot.Y, at.Floor))).Y;
         if(!tub) floor += BodyState.Lift(who) / size;   // (high shoes: their foot is that much further up. In the water nobody's asked for theirs)
         sit.Lay(now, to, In(On(at.Spot)), MathF.Atan2(faces.X, faces.Z), floor, null, null);
         if(tub && s.Way == SeatWay.In) { var mid = (Seat(sit.Shoulder(to, 0)) + Seat(sit.Shoulder(to, 1))) / 2; sit.LeansBack(to, MathF.Atan2(faces.X, faces.Z), SeatSpots.Leans(new Vector2(mid.X, mid.Y).Length(), size / p.Size, sit.Torso * size / p.Size, TubShape.Of(p.Rig) is var tubs ? tubs.Edge * tubs.Far(MathF.Atan2(mid.Y, mid.X)) : 0) * (1 - s.Moves.Emotes)); }
         if(!tub && Games.Around.Saunas.Stoops(who) is > 0 and var stoop) sit.LeansBack(to, MathF.Atan2(faces.X, faces.Z), -stoop);
-        s.Moves.Look(sit, to, asleep || loose || s.Looks is not { } look ? null : In(look), dt);
 
         // their arms on it, unless they've something else to do
         s.ArmsOn = Math.Clamp(s.ArmsOn + (s.Laid && s.Way != SeatWay.Lap && !emotes && !loose ? 1 : -1) * dt / .4f, 0, 1);
@@ -58,6 +58,7 @@ internal sealed class SeatBodies(GameParts parts, GameHub games) : Game(parts, g
             if(any && s.ArmsOn < 1) { var w = SmoothStep(s.ArmsOn); for(var i = 0; i < n; i++) to[i] = new(Vector3.Lerp(bare[i].At, to[i].At, w), RaceSeat.Mid(bare[i].Turn, to[i].Turn, w)); }
         }
         s.Moves.Free.Lays(sit, rest.Parents, sit.Own, to, In(On(at.Spot)), In(On(Stands(p, at, s, size / p.Size))), MathF.Atan2(faces.X, faces.Z));
+        Games.Around.Seats.Gaze.Aims(who, rootTurn, s.Moves.Aims(sit, loose ? s.Moves.Free.Plays : now, to, asleep || s.Looks is not { } look ? null : In(look)));
         if(wholeBody.Put(who, rest, to, sit.Own, SmoothStep(s.W)) is not { } touched) return false;
         its.Crouching.NotePosed(who, touched); return true;
 
@@ -73,6 +74,8 @@ internal sealed class SeatBodies(GameParts parts, GameHub games) : Game(parts, g
             return new(In(On(laid.Palm)), Way(laid.Fingers), Way(Vector3.UnitZ), true, In(On(laid.Elbow)));
         }
     }
+    /// <summary>How far they've turned, the seat's up being the world's.</summary>
+    private static Quaternion Round(in SeatPlace from, in SeatPlace to) => Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.IEEERemainder(to.Looks - from.Looks, MathF.Tau));
     /// <summary>Where they dance: on top of it; in a tub or under a roof before their place, on its floor.</summary>
     private static Vector3 Stands(Prop p, in SeatPlace at, Seats.Sitter s, float k) => !SeatLaps.On(p) ? at.Spot : (at.Spot + at.Ahead * ((s.Way == SeatWay.Rim ? .80f : .45f) * k)) with { Z = p.Rig.Deep + s.By.Up / p.Size };
     // (something taken up: the arm goes from where it is, not from hanging down first)

@@ -1,5 +1,6 @@
 using Dalamud.Bindings.ImGui;
 using System;
+using System.Collections.Generic;
 using System.Collections;
 using System.Linq;
 using System.Numerics;
@@ -14,8 +15,19 @@ internal static unsafe partial class Program {
     }
     private static void Outside(dynamic tub) { Party.Seats.GetUp(); Till(4, () => !(bool)Party.Seats.Any); Gone(tub); stands = Stood; Quiet(); Frames(5); }
     private static Vector3 Ahead(string bone) { for(var i = 0; i < myPose->Skeleton->Bones.Length; i++) if(myPose->Skeleton->Bones[i].Name.String == bone) { var r = myPose->ModelPose[i].Rotation; var rest = RestTurnOf(i); return Vector3.Transform(Vector3.Transform(Vector3.UnitZ, new Quaternion(r.X, r.Y, r.Z, r.W) * Quaternion.Inverse(rest)), (Quaternion)mySkeleton->Transform.Rotation); } return default; }
+    private static Vector3 Over(string bone) { for(var i = 0; i < myPose->Skeleton->Bones.Length; i++) if(myPose->Skeleton->Bones[i].Name.String == bone) { var r = myPose->ModelPose[i].Rotation; var rest = RestTurnOf(i); return Vector3.Transform(Vector3.Transform(Vector3.UnitY, new Quaternion(r.X, r.Y, r.Z, r.W) * Quaternion.Inverse(rest)), (Quaternion)mySkeleton->Transform.Rotation); } return default; }
+    private static Vector3 Left(string bone) { for(var i = 0; i < myPose->Skeleton->Bones.Length; i++) if(myPose->Skeleton->Bones[i].Name.String == bone) { var r = myPose->ModelPose[i].Rotation; var rest = RestTurnOf(i); return Vector3.Transform(Vector3.Transform(Vector3.UnitX, new Quaternion(r.X, r.Y, r.Z, r.W) * Quaternion.Inverse(rest)), (Quaternion)mySkeleton->Transform.Rotation); } return default; }
     private static Quaternion RestTurnOf(int bone) { var t = Quaternion.Identity; for(var i = bone; i >= 0; i = myPose->Skeleton->ParentIndices[i]) { var r = myPose->Skeleton->ReferencePose[i].Rotation; t = new Quaternion(r.X, r.Y, r.Z, r.W) * t; } return Quaternion.Normalize(t); }
 
+    /// <summary>What the game does about whoever they've picked, as far as it matters here: the way to them from where they really stand, worked out for one part of their gaze - what we have a say in -, then the neck and the head that way, no further than a head goes.</summary>
+    private static Vector2 eased;
+    private static void Vanilla(Vector3 at) {
+        var controller = (nint)(&((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)me)->LookAt.Controller); var part = controller + 0x20 + 0x1E0; *(nint*)(controller + 0x10) = me; *(nint*)(part + 0x190) = controller; *(uint*)(part + 0x18) = 1; var root = (Quaternion)mySkeleton->Transform.Rotation;
+        *(Vector3*)(part + 0x180) = at - Stood_("j_kao"); ((object)Party.Seats.Gaze.It).GetType().GetMethod("Turned", Headless.Any)!.Invoke((object)Party.Seats.Gaze.It, new object[] { part });
+        var way = Vector3.Normalize(Vector3.Transform(*(Vector3*)(part + 0x180), Quaternion.Inverse(root))); eased += (new Vector2(Math.Clamp(MathF.Atan2(way.X, way.Z), -1.25f, 1.25f), Math.Clamp(MathF.Asin(way.Y), -.7f, .7f)) - eased) * .075f; var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, eased.X) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, -eased.Y); var half = Quaternion.Slerp(Quaternion.Identity, turn, .45f); Swung("j_kubi", half); Swung("j_kao", Quaternion.Normalize(turn * Quaternion.Inverse(half)));
+        Vector3 Stood_(string bone) { var q = myPose->ModelPose[Bone(bone)].Translation; return stands + Vector3.Transform(new(q.X, q.Y, q.Z), root); }
+        void Swung(string name, Quaternion by) { var bone = Bone(name); var o = myPose->ModelPose[bone].Translation; Vector3 pivot = new(o.X, o.Y, o.Z); var under = new bool[myPose->ModelPose.Length]; for(var i = 0; i < under.Length; i++) { under[i] = i == bone || myPose->Skeleton->ParentIndices[i] >= 0 && under[myPose->Skeleton->ParentIndices[i]]; if(!under[i]) continue; var b = myPose->ModelPose.Data + i; var p = pivot + Vector3.Transform(new Vector3(b->Translation.X, b->Translation.Y, b->Translation.Z) - pivot, by); var q = Quaternion.Normalize(by * new Quaternion(b->Rotation.X, b->Rotation.Y, b->Rotation.Z, b->Rotation.W)); (b->Translation.X, b->Translation.Y, b->Translation.Z) = (p.X, p.Y, p.Z); (b->Rotation.X, b->Rotation.Y, b->Rotation.Z, b->Rotation.W) = (q.X, q.Y, q.Z, q.W); } }
+    }
     private static void TubLife() {
         var tub = Inside(out var key); int seat = Said().GetProperty("seat")[1].GetInt32();
         Check((bool)props.Games.Of(tub).MineIs(tub), "it still lights up under the mouse for whoever's in it");
@@ -29,10 +41,10 @@ internal static unsafe partial class Program {
         // somebody to look at, all round
         var worst = 0f; foreach(var round in new[] { -1.2f, -.6f, 0, .6f, 1.2f }) {
             var ahead = (Vector3)Headless.Kind("Seats")!.GetMethod("FacesAt", Headless.Any)!.Invoke(null, [((Open)tub.P).It, seat])!; var to = Drawn("j_kao") + Vector3.Transform(ahead, Quaternion.CreateFromAxisAngle(Vector3.UnitY, round)) * 3;
-            Party.Seats.Sitting[me].Looks = to; for(var i = 0; i < 90; i++) { Party.Seats.Sitting[me].Looks = to; Frame(); }
+            sways = () => Vanilla(to); for(var i = 0; i < 90; i++) { Party.Seats.Sitting[me].Looks = to; Frame(); }
             var face = Ahead("j_kao"); var off = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(to - Drawn("j_kao")), face), -1, 1)); if(looks) Console.WriteLine($"     looks {round * 57.3f:0} deg round: off by {off * 57.3f:0} deg"); worst = MathF.Max(worst, off);
         }
-        Check(worst < .5f, "the head isn't turned to whom they've picked", worst * 57.3f);
+        sways = null; Check(worst < .07f, "the head isn't turned to whom they've picked", worst * 57.3f);
         // on a lap: a pair's there, you go over
         var host = (seat + 2) % 6; for(var i = 0; i < 60; i++) { Tells($",\"seat\":[\"{key}\",{host},0]"); Frame(); } Check((bool)Party.Seats.Laps.Any, "no lap to sit on"); Party.Seats.Laps.Next(); for(var i = 0; i < 90; i++) { Tells($",\"seat\":[\"{key}\",{host},0]"); Frame(); }
         dynamic my = Party.Seats.Sitting[me].Place, on = Party.Seats.Sitting[pal].Place; Check(((Vector3)my.Spot).Z > ((Vector3)on.Spot).Z + .08f && Vector3.Distance(my.Spot, on.Spot) < .45f, "not on their lap", $"{my.Spot} {on.Spot}"); Check(Told("seat", d => d[1].GetInt32() == host && d[3].GetInt32() == 2), "told of the lap", Said());
@@ -80,5 +92,52 @@ internal static unsafe partial class Program {
         var sleep = h.Get("passedOut")!; var sleepy = Headless.Field(sleep.GetType(), "sleepy")!.GetValue(sleep)!; h.Setting("RpPassOut", true); var chin = Ahead("j_kao").Y; sleepy.GetType().GetMethod("GoNow", Headless.Any)!.Invoke(sleepy, [60f]);
         for(var i = 0; i < 240; i++) { Frame(); h.Call("passedOut.Update"); h.Call("passedOut.Pose"); } Check((bool)Headless.Kind("PassedOut")!.GetMethod("Is", Headless.Any)!.Invoke(null, [me])!, "not out"); Check(((string)Party.Seats.Mine).Length > 0, "out: not in the tub any more"); Check(Vector3.Distance(Drawn("j_kosi"), hips) < .03f, "out: sunk through it", Drawn("j_kosi") - hips); Check(Ahead("j_kao").Y < chin - .15f, "out: the head stays up", $"{chin:0.00} {Ahead("j_kao").Y:0.00}"); Check(Drawn("j_kao").Y - ((Vector3)tub.P.Grip.At).Y > .80f, "out: the face in the water", InTub(tub, "j_kao")); Check(Finite(), "out: a body that's nowhere");
         h.Call("passedOut.Clear"); shoes = 0; Frames(20); Outside(tub);
+    }
+
+    /// <summary>The bar with "Get out" and the others: pulled away by one of its buttons without that doing anything, there still when it's next up, back again by its menu; a click does what the button says.</summary>
+    private static void BarMoved() {
+        var tub = Inside(out var key); var io = ImGui.GetIO(); if(Open.Of(h.Settings).RpGameViews is null) h.Setting("RpGameViews", new Dictionary<string, Vector3>()); var views = (Dictionary<string, Vector3>)((Open)Open.Of(h.Settings).RpGameViews).It!; views.Remove("around"); Frames(20);
+        bool On(Vector2 at) { io.MousePos = at; Frame(); return (bool)games.Cards.Buttons.cardOver; }
+        // (its first button: along the line it says it's on)
+        Vector2? First() { var y = views.TryGetValue("around", out var v) && v.X >= 0 ? Math.Clamp(v.Y * io.DisplaySize.Y, 14, io.DisplaySize.Y - 14) : 55; for(var x = 4; x < io.DisplaySize.X; x += 24) if(On(new(x, y))) { while(On(new(x - 3, y))) x -= 3; return new(x + 15, y); } return null; }
+        bool Sat() => (int)Party.Seats.Mine.Length > 0; var was = First();
+        Check(was != null, "no bar at the top"); if(was is not { } from) return; if(looks) Console.WriteLine($"     its first button at {from}");
+        void Press(Vector2 at, int button = 0) { On(at); io.MouseDown[button] = true; Frame(); } void Lets(int button = 0) { io.MouseDown[button] = false; Frame(); Frame(); }
+        foreach(var by in new Vector2[] { new(180, 300), new(-60, 90), new(3000, 3000), new(-9000, -9000), new(260, 240) }) {
+            var before = from; Press(from); for(var i = 1; i <= 12; i++) { io.MousePos = from + by * i / 12; Frame(); } Lets(); Check(Sat(), "pulled along, and out of the tub");
+            var saved = views.TryGetValue("around", out var at) && at.X is >= 0 and <= 1 && at.Y is >= 0 and <= 1; Check(saved, "where it's been pulled to isn't kept", at);
+            var now = First(); Check(now != null, "it's gone out of the screen", by); if(now is not { } there) return; from = there;
+            if(MathF.Abs(by.X) < 1000) Check(Vector2.Distance(there - before, by) < 34, "it isn't where it was pulled to", (before, by, there)); if(looks) Console.WriteLine($"     pulled by {by}: at {there}");
+        }
+        // let go of beside the button: nothing. A click: out
+        Press(from); io.MousePos = from + new Vector2(0, 4); Frame(); Check(Sat(), "it acts before it's let go of"); io.MousePos = from + new Vector2(0, 400); Frame(); Lets(); Check(Sat(), "let go of far off, and out of the tub");
+        var again = First(); Check(again != null, "gone"); if(again is not { } last) return;
+        Press(last, 1); Lets(1); Check((bool)ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel), "no menu to put it back"); io.MousePos = new(3, 3); Press(new(3, 3)); Lets(); Frames(3);
+        views["around"] = new(-1, -1, 1); Frames(3); var home = First(); Check(home is { } h_ && Vector2.Distance(h_, was.Value) < 2, "put back, and somewhere else", home);
+        Press(home ?? last); Lets(); Check(!Sat(), "a click on it does nothing"); io.MousePos = new(-9000); views.Remove("around"); Frames(5); Gone(tub); Frames(5);
+    }
+
+    /// <summary>From place to place in a sauna with both hands on yourself: off gently, and where the hands are bound for, which way they're turned, stays with the body in every frame.</summary>
+    private static void HandsGoOver() {
+        _ = Party; stands = Stood; mySkeleton->Transform.Scale = Vector3.One; var item = Up("rp_sauna", Stood + new Vector3(0, 0, 3.2f)); Frames(5); Party.Seats.Click(item); Check(Till(16, () => ((string)Party.Seats.Mine).Length > 0), "not sat down"); Frames(150);
+        var took = Headless.Kind("HandSlots")!.GetMethod("Take", Headless.Any)!; object own = h.Get("holds")!.GetType().GetProperty("Own", Headless.Any)!.GetValue(h.Get("holds"))!; var holds = new dynamic[2];
+        void Holds() { for(var side = 0; side < 2; side++) { var hold = Headless.New("HandHold", ("Side", side), ("Actor", me), ("Zone", 0), ("Weight", 1f), ("SurfaceWorld", Drawn("j_sebo_c") + new Vector3(side == 0 ? .1f : -.1f, 0, .08f)), ("OutwardWorld", Ahead("j_sebo_c")), ("SmoothFingers", Ahead("j_sebo_c")), ("SmoothFace", -Ahead("j_sebo_c"))); took.Invoke(own, [side, hold]); holds[side] = Open.Of(hold); } }
+        float most = 0, first = 0, off = 0, turned = 0, over = 0; var frames = 0; var longest = 0;
+        for(var go = 0; go < 7; go++) {
+            Holds(); var chest = Drawn("j_sebo_c"); var began = chest; var speed = 0f; Vector3 way0 = Ahead("j_sebo_c"); var rel = new Vector3[2]; for(var i = 0; i < 2; i++) rel[i] = (Vector3)holds[i].Part.SurfaceWorld - chest;
+            Party.Seats.MoveOver(); var till = 0;
+            for(var i = 0; i < 110; i++) {
+                Frame(); frames++; var now = Drawn("j_sebo_c"); var gone = Vector3.Distance(now, chest); if(i == 0) first = MathF.Max(first, gone); most = MathF.Max(most, gone); over = MathF.Max(over, gone - speed); speed = gone; if(gone > .002f) till = i; chest = now;
+                var way = Ahead("j_sebo_c"); var round = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(way.X, way.Z) - MathF.Atan2(way0.X, way0.Z));
+                for(var side = 0; side < 2; side++) {
+                    off = MathF.Max(off, Vector3.Distance((Vector3)holds[side].Part.SurfaceWorld, now + Vector3.Transform(rel[side], round)));
+                    foreach(var (kept, was) in new (Vector3, Vector3)[] { ((Vector3)holds[side].Part.OutwardWorld, way0), ((Vector3)holds[side].Arm.SmoothFingers, way0), ((Vector3)holds[side].Arm.SmoothFace, -way0) }) turned = MathF.Max(turned, Vector3.Distance(kept, Vector3.Transform(was, round)));
+                }
+            }
+            longest = Math.Max(longest, till); if(looks) Console.WriteLine($"     over {go}: {Vector3.Distance(began, chest):0.00} m in {till} frames, first {first * 100:0.0} cm, most {most * 100:0.0} cm a frame, faster by {over * 100:0.0} at most; the hands' goals off {off * 100:0.00} cm, {turned:0.000}");
+        }
+        for(var side = 0; side < 2; side++) Headless.Kind("HandSlots")!.GetMethod("Drop", Headless.Any)!.Invoke(own, [side]);
+        Check(first < .02f, "it sets off all at once", first); Check(over < .035f, "a jerk on the way over", over); Check(longest < 100, "it takes too long", longest);
+        Check(off < .015f, "the hands go for where the body was", off); Check(turned < .03f, "the hands are turned as the body was", turned); Gone(item); Frames(5);
     }
 }
