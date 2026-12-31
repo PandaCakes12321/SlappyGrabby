@@ -36,7 +36,9 @@ var prefixes = new (string Prefix, string Folder)[]
 // The .csproj copies these to the output directory next to the DLL.)
 var looseEntries = new (string Entry, string Folder, string FileName)[]
 {
-    ("GrabbySlappy.RpProps.pack", "RpProps", "RpProps.pack"),
+    ("Props/props.list", "Props", "props.list"),
+    ("Props/catalog.json", "Props", "catalog.json"),
+    ("Props/smoke.r8", "Props", "smoke.r8"),
 };
 
 var counts = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -72,7 +74,7 @@ foreach (var name in assembly.GetManifestResourceNames())
 var missingLoose = new List<string>();
 foreach (var (entryName, folder, fileName) in looseEntries)
 {
-    var loose = archive.Entries.FirstOrDefault(e => Path.GetFileName(e.FullName) == entryName);
+    var loose = archive.Entries.FirstOrDefault(e => e.FullName.Replace('\\', '/') == entryName || Path.GetFileName(e.FullName) == entryName);
     if (loose == null) { missingLoose.Add(entryName); continue; }
     var directory = Path.Combine(outputRoot, folder);
     Directory.CreateDirectory(directory);

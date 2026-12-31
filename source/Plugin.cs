@@ -494,7 +494,7 @@ public sealed partial class Plugin : IDalamudPlugin {
             Gone = who => leading!.ForgetLed(who),
         });
         // (their models come by themselves: PropFetch.cs)
-        var propShelf = new PropShelf(System.IO.Path.Combine(Interface.GetPluginConfigDirectory(), "rpprops"), PropPack.Beside, PropPack.ListBeside());
+        var propShelf = new PropShelf(System.IO.Path.Combine(Plugin.ConfigDirectory, "rpprops"), PropPack.Beside, PropPack.ListBeside());
         var propFetch = new PropFetch(propShelf, PropPack.Downloads(), PropPack.From(propShelf.List), () => mainConfig.FetchPropsAhead, static (said, ex) => Log.Warning(ex, $"[props] {said}"));
         propPack = new PropPack(propShelf, propFetch, look => plainModels!.RpBakePaths(look), () => standInLooks!.BasePaths, name => standInLooks!.Resource(name));
         standInLooks = new StandInLooks(whose, filesAhead, propPack, () => clock.Elapsed.TotalSeconds);
