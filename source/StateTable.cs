@@ -64,7 +64,7 @@ public sealed partial class Plugin {
         new("idle face", () => IdleFaceState(mainConfig, phone.IsOut, heldFaces.Mine != 0)),
         new("DPS speed", () => dpsSpeeds.State(config)),
         new("rates", dpsRates.RateState),
-        new("climax", climaxes.ClimaxSyncState),
+        new("climax", climaxes.ClimaxSyncState) { AfterEvents = true },
         new("cum style", text => FluidLooks.State(text, config), StateOut.Looks),
         new("penis mode", penisModes.PenisModeState),
         new("soft", text => shafts.PenisSoftState(text, config)),
@@ -73,7 +73,9 @@ public sealed partial class Plugin {
         new("cleaning", hearts.CleanSyncState),
         new("cum kept", keptFluidSync.KeptSyncSaysState),
         new("games", () => games.Say()),
-    ], json => serverLink.Send(json), () => pairEmotes.DuoStamp() + animationSync.AnimStamp(), keptFluidSync.KeptSyncState, propWords.RpTellSome);
+        new("resting bend", shafts.RestingBendState, StateOut.Looks),
+        new("choke", chokes.State),
+    ], json => serverLink.TrySendState(json), new FluidEvents(flood, drips), () => pairEmotes.DuoStamp() + animationSync.AnimStamp(), keptFluidSync.KeptSyncState, propWords.RpTellSome);
 
     private StateIn MakeStateIn() => new([
         // (what they agree to, what they refuse and their letting go: before anything else)
@@ -81,6 +83,7 @@ public sealed partial class Plugin {
         new("leashes' consent", consents.ReceiveLeashConsent),
         new("touch", consents.Touch.ReceiveTouch),
         new("hair", static (r, d) => r.Grabs.HairOff = Int(d, "nh", 0) == 1),
+        new("choke", static (r, d) => r.Consent.Choke.Hear(d)),
         new("letting go", handAsking.ReceiveLetGo),
         new("animation", (r, d) => animationSync.ReceiveAnim(r, d, serverLink.Replaying)),   // (their no to yours is in it)
         new("pair emote", (r, d) => {
@@ -129,7 +132,7 @@ public sealed partial class Plugin {
         new("stance", static (r, d) => { if(ReadStance(d) is var stood && stood != r.Standing.Stance) r.Standing.Stance = stood; }),
         new("legs", static (r, d) => { if(LegHandles.ReadLegs(d) is var legs && !(legs != null && r.Standing.Legs != null && legs[0] == r.Standing.Legs[0] && legs[1] == r.Standing.Legs[1])) r.Standing.Legs = legs; }),
         new("carrying", carrying.ReceiveCarry),
-        new("kiss", KissControls.ReceiveKiss),
+        new("kiss", kissControls.ReceiveKiss),
         new("reach", static (r, d) => {
             r.Crouching.GrabCrouch = Int(d, "gc", 0) == 1;
             r.Grabs.Lean = ReadLean(d);
@@ -144,5 +147,6 @@ public sealed partial class Plugin {
         new("lead", walkSync.ReceiveLead),
         new("walk", WalkSync.ReceiveWalk),
         new("games", GameHub.Hear),
+        new("resting bend", Shafts.ReceiveRestingBend),
     ]);
 }

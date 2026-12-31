@@ -107,11 +107,13 @@ internal sealed unsafe class NativeGhostGpu : IDisposable {
             if(frame.AtOnce || shown is not { AtOnce: false } last || last.Geometry.Generation != geometry.Generation) return false;
             geometry = last.Geometry;
             if((mesh = OnCard(geometry.Skin.Mesh)) == null) return false;
-        } else shown = frame;
-        return overlay.Draw(immediate, backbuffer, sceneDepth, sceneSize, new OverlayFrame {
+        }
+        if(!overlay.Draw(immediate, backbuffer, sceneDepth, sceneSize, new OverlayFrame {
             Mesh = mesh, Bones = geometry.Skin.Bones, Generation = geometry.Generation, AtOnce = frame.AtOnce, Anchor = frame.Anchor, Tint = frame.Tint,
             ViewProjection = through, Camera = frame.Eye, Time = Stopwatch.GetTimestamp(),
-        });
+        })) return false;
+        if(ReferenceEquals(geometry, frame.Geometry)) shown = frame;
+        return true;
     }
 
     /// <summary>The mesh on the card. Null: on its way (sent on another thread - in the middle of a frame it held that up), or a bad one.</summary>
@@ -189,13 +191,17 @@ internal sealed unsafe class NativeGhostGpu : IDisposable {
     }
 
     /// <summary>A drink on its way down, and what a few do to the screen (PictureFrames.cs).</summary>
-    public bool DrawScreen(ID3D11DeviceContext* immediate, ID3D11Texture2D* backbuffer, ID3D11Texture2D* sceneDepth, Vector2 sceneSize, PourFrame? liquid, ScreenMood? mood) {
+    public bool DrawScreen(ID3D11DeviceContext* immediate, ID3D11Texture2D* backbuffer, ID3D11Texture2D* sceneDepth, Vector2 sceneSize, PourFrame? liquid, ScreenMood? mood, RoomSight? room) {
         if(screen == null && !makingScreen.TryTake(out screen)) {
             MakeScreen();
             return false;
         }
         var drew = liquid is { Through: { } poured } && screen!.Draw(immediate, backbuffer, sceneDepth, sceneSize, new LiquidFrame {
             Pieces = liquid.Pieces.AsSpan(0, liquid.Count), Anchor = liquid.Anchor, ViewProjection = poured, Time = liquid.Time,
+        });
+        // (what's seen from under water sways too, if you've had a few: before that)
+        if(room is { Through: { } looked }) drew |= screen!.Draw(immediate, backbuffer, sceneDepth, sceneSize, new RoomFrame {
+            ViewProjection = looked, Eye = room.Eye, At = room.Where, Turn = room.Turn, Scale = room.Scale, Steams = room.Steams, Shape = room.Shape, Level = room.Level, Colour = room.Colour, Lamp = room.Lamp, Drops = room.Drops, Calm = room.Calm, Time = room.Time,
         });
         return mood is { Through: { } bent } && screen!.Draw(immediate, backbuffer, sceneDepth, sceneSize, new MoodFrame {
             Drunk = mood.Drunk, High = mood.High, Time = mood.Time, Focus = mood.Focus, Near = mood.Near, ViewProjection = bent, Eyelids = mood.Shut, Calm = mood.Calm, Blur = mood.Blur, Dark = mood.Dark,

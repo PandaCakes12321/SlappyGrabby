@@ -43,6 +43,7 @@ internal sealed class HandsSync(Settings config, Holds holds, TestToy testToy, L
                         .Append(",\"ph\":").Append(F(MathF.Round((float)(hold.Grip.StrokePhase - Math.Floor(hold.Grip.StrokePhase / (Math.PI * 2)) * Math.PI * 2) * 20) / 20));
                     if(hold.Grip.StrokeAgainst) text.Append(",\"vs\":1");   // (your two hands against each other)
                     if(hold.Finger) text.Append(",\"fg\":1");
+                    if(hold.Finger && hold.Grip.StrokePose == StrokePose.FingerCurl) text.Append(",\"fc\":1");
                     if(hold.Finger && hold.Grip.FingerWhich == 1) text.Append(",\"fa\":1");   // (the butthole - older versions: her pussy)   // (fingering her, not stroking: her pussy's spot)
                 }
                 if(hold.Grip.ThumbToBase) text.Append(",\"gb\":1");
@@ -55,6 +56,7 @@ internal sealed class HandsSync(Settings config, Holds holds, TestToy testToy, L
                     var rest = cloud.Vertices[hold.Spot.ClickedVertex].WireRest;
                     text.Append(",\"c\":[").Append(F(rest.X)).Append(',').Append(F(rest.Y)).Append(',').Append(F(rest.Z)).Append(']');
                 }
+                if(hold.Wrap.Squeeze > 0) text.Append(",\"sq\":").Append(F(MathF.Round(hold.Wrap.Squeeze * 20) / 20));   // (a throat squeezed: Chokes.cs)
                 ArmSync.Write(text, hold);
                 text.Append(",\"w\":").Append(F(ArmRun.HandDistanceLocked ? ArmRun.LockedHandDistance : config.HandDistance));
                 if(MathF.Round(float.IsNaN(hold.Arm.ElbowGoal) ? hold.Arm.ElbowTwist : hold.Arm.ElbowGoal) is var elbowAt and not 0) text.Append(",\"e\":").Append(F(elbowAt));
@@ -107,12 +109,13 @@ internal sealed class HandsSync(Settings config, Holds holds, TestToy testToy, L
             w.Stroking = Num(h, "st", 0f) == 1f;
             w.Finger = w.Stroking && zone == PenisZone && Num(h, "fg", 0f) == 1f;
             w.FingerAnal = w.Finger && Num(h, "fa", 0f) == 1f;   // (only ever a hand DPS's: the penis's zone, its Lalafell and Touch checks)
+            w.FingerCurl = w.Finger && !w.FingerAnal && Num(h, "fc", 0f) == 1f;
             w.Against = w.Stroking && Num(h, "vs", 0f) == 1f;
             var strokeSpeed = Num(h, "sp", float.NaN);
             var strokePhase = Num(h, "ph", float.NaN);
             if(w.Stroking && float.IsFinite(strokeSpeed) && float.IsFinite(strokePhase)) {
                 w.Speed = Math.Clamp(strokeSpeed, 10f, 240f);
-                w.Amount = Math.Clamp(Num(h, "sa", 0.6f), 0.1f, 1f);
+                w.Amount = Math.Clamp(Num(h, "sa", 0.6f), .1f, 1f);
                 w.Phase = Math.Clamp(strokePhase, 0f, MathF.Tau);
             }
             var tilt = Num(h, "gl", float.NaN);
@@ -143,6 +146,7 @@ internal sealed class HandsSync(Settings config, Holds holds, TestToy testToy, L
             if(Str(h, "hb") is { Length: > 0 and <= 64 } hairLock) w.HairLock = hairLock;
             if(h.TryGetProperty("hd", out var hd) && Vec(hd, 0, 3) is { } heldSpot && heldSpot.Length() < 5) w.HeldSpot = heldSpot;
             w.HasIt = Int(h, "hk", 0) == 1;
+            if(zone == ZoneDef.SkinZone) w.Squeeze = Math.Clamp(Num(h, "sq", 0), 0, 1);
             if(h.TryGetProperty("p", out var p) && p.ValueKind == JsonValueKind.Array && p.GetArrayLength() == 7 &&
                Vec(p, 0, 7) is { } pullOffset && Vec(p, 3, 7) is { } pullTurn && Finite(p[6]) is { } bulge) {
                 w.PullOffset = Vector3.Clamp(pullOffset, new Vector3(-0.5f), new Vector3(0.5f));

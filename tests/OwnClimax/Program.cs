@@ -77,7 +77,12 @@ internal static class Program {
 
     private static int Main(string[] args) {
         Headless.Load(args.Length > 0 ? args[0] : Path.Combine(Headless.Meta("Here"), "..", "..", "source", "bin", "Debug", "GrabbySlappy.dll"));
+        return Run();
+    }
 
+    // Load the game's assemblies before the JIT sees the fixture's character types.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static int Run() {
         Case("the build, the hold and the return to the speed it started at", (h, wrong) => {
             (int Part, double Into, float Speed) At(double t) => ((int, double, float))h.Call("SequencePosition", t, 4f)!;
             if(!(MathF.Abs(At(2).Speed - 4.052941f) < 0.00001f)) wrong.Add("wrong climb from four times the speed");
@@ -95,6 +100,103 @@ internal static class Program {
             const double halfway = 4 * 1.6 / (2 * 55.5);   // (four frames at 55.5 a second, eased)
             var (frame, seconds) = ((float, float))h.Call("SequenceHold", 4, halfway, 10f, target, 12, -1d)!;
             if(!(MathF.Abs(frame - 13) < 0.0001f && MathF.Abs(seconds - 1f / 30) < 0.00001f)) wrong.Add("halfway through the slide should be frame one");
+        });
+
+        Case("the panel sees only held actors' real pulses, once per gush and together in one frame", (h, wrong) => {
+            var sent = new List<(float, float)>();
+            const string send = "ICallGateProvider`3.SendMessage";
+            Headless.Answer(send, args => { sent.Add(((float)args[0]!, (float)args[1]!)); return null; });
+            try {
+                (h["Enabled"], h["CumOn"], h["ShowNsfwOptions"]) = (true, true, true);
+                h.Call("animationSync.IpcAnimHold", new[] { 0, 2 }, true);
+                var run = ((System.Runtime.CompilerServices.ITuple)h.Call("jets.FluidRunsOf", (nint)0)!);
+                void Gush(nint who, double t, int kind = 0) {
+                    var fluid = run[kind]!;
+                    Headless.Field(fluid.GetType(), "Start")!.SetValue(fluid, 10d);
+                    Headless.Field(fluid.GetType(), "Until")!.SetValue(fluid, 13.4);
+                    h.Call("jets.JetStrength", fluid, who, 10 + t);
+                }
+                void Send() => h.Call("hearts.UpdateClimax");
+                h.Call("shots.Emit", Third.Address, 0, Now(h));
+                Gush(Me.Address, .1, 1);
+                Send();
+                Is(wrong, "non-participant and milk", sent.Count, 0);
+                h.Call("shots.Emit", Me.Address, 0, Now(h));
+                Gush(Pal.Address, .1);
+                Send();
+                Gush(Pal.Address, .2);
+                Send();
+                Is(wrong, "one message", sent.Count, 1);
+                Is(wrong, "both together", sent.FirstOrDefault(), (1f, 1f));
+                Gush(Pal.Address, .8);
+                Send();
+                Is(wrong, "second gush", sent.LastOrDefault(), (0f, .9f));
+                h["ShowNsfwOptions"] = false;
+                h.Call("shots.Emit", Me.Address, 1, Now(h));
+                Send();
+                h["ShowNsfwOptions"] = true;
+                h["CumOn"] = false;
+                h.Call("shots.Emit", Me.Address, 2, Now(h));
+                Send();
+                h["CumOn"] = true;
+                Gush(Pal.Address, 1.5);
+                h.Call("hearts.Clear");
+                Send();
+                Is(wrong, "nothing hidden, disabled or cleared replays", sent.Count, 2);
+            } finally { StandIn.Answers.TryRemove(send, out _); }
+        });
+
+        Case("the panel follows internal and body-only peaks without creating world fluids", (h, wrong) => {
+            var sent = new List<(float, float)>();
+            const string send = "ICallGateProvider`3.SendMessage";
+            Headless.Answer(send, args => { sent.Add(((float)args[0]!, (float)args[1]!)); return null; });
+            try {
+                (h["Enabled"], h["CumOn"], h["ShowNsfwOptions"]) = (true, true, true);
+                h["ClimaxUi"] = false;   // The panel receives pulses even with the local heart hidden. No ImGui context here.
+                h.Call("animationSync.IpcAnimHold", new[] { 0, 2 }, true);
+                void Frame(double seconds) {
+                    Later(h, seconds);
+                    h.Call("climaxes.ApplyClimax");
+                    h.Call("hearts.UpdateClimax");
+                }
+                // Set the clocks without priming the shot simulation. The panel must work even on an empty shot frame.
+                h["climaxes.climaxInside"] = true;
+                h["climaxes.climaxAt"] = Now(h);
+                h.Call("climaxes.StartSolo", Pal.Address, Now(h), true);
+                Frame(.1);
+                Is(wrong, "no early pulse", sent.Count, 0);
+                Frame(.3);
+                Frame(.1);
+                Is(wrong, "internal once", sent.Count, 1);
+                Is(wrong, "internal white", sent.FirstOrDefault(), (1f, 0f));
+                Frame(.7);
+                Is(wrong, "partner peak with second pulse", sent.LastOrDefault(), (.85f, .75f));
+                Is(wrong, "no world shot", Count(h, "shots.shotsDue"), 0);
+                Frame(9);
+                sent.Clear();
+                h["CumOn"] = false;
+                h["climaxes.receiverClimaxAt"] = Now(h);
+                h.Call("climaxes.StartSolo", Third.Address, Now(h) - .7, true);
+                Frame(.4);
+                Is(wrong, "unheld peak ignored", sent.Count, 0);
+                Frame(.7);
+                Is(wrong, "your body even with world fluids off", sent.LastOrDefault(), (0f, .75f));
+                h["ShowNsfwOptions"] = false;
+                Frame(.9);
+                h["ShowNsfwOptions"] = true;
+                Frame(.1);
+                Is(wrong, "hidden waves discarded", sent.Count, 1);
+                Frame(9);
+                sent.Clear();
+                h["CumOn"] = true;
+                h["climaxes.climaxInside"] = false;
+                h["climaxes.climaxAt"] = Now(h);
+                h["climaxes.receiverClimaxAt"] = Now(h);
+                h.Call("climaxes.StartSolo", Pal.Address, Now(h), true);
+                h.Call("jets.RunStart", Pal.Address, false);
+                Frame(1.1);
+                Is(wrong, "the real shot and squirt own their effects", sent.Count, 0);
+            } finally { StandIn.Answers.TryRemove(send, out _); }
         });
 
         // ---- whose animations go together
@@ -229,11 +331,44 @@ internal static class Program {
         });
         Case("your Cum: yours only", (h, wrong) => {
             Dps(h, (Pal, Me));
-            h.Call("SoloClimax", Me.Address, Now(h));
+            h.Call("hearts.HeartButton", 0, Me.Address, true, Now(h));
             Is(wrong, "your body", h.Get("receiverStartCount"), 1);
             Is(wrong, "the sequence", On(h), false);
             Is(wrong, "sent as the heart", h.Get("climaxSyncCount"), 0);
             OthersDont(h, wrong);
+        });
+        foreach(var (held, inside, label) in new[] {
+            (Array.Empty<int>(), true, "with Slappy timing the DPS"),
+            (new[] { (int)Pal.ObjectIndex }, true, "with only the partner held"),
+            (new[] { (int)Me.ObjectIndex, (int)Pal.ObjectIndex }, false, "with both actors held"),
+        }) {
+            Case($"the manual Cum button {label}", (h, wrong) => {
+                h.Going("Dps", "dpsNow", [new object[] { Me.Address, Pal.Address, 2, Headless.New("DpsHole") }]);
+                h.Call("animationSync.IpcAnimHold", held, true);
+                h.Call("hearts.HeartButton", 0, Me.Address, true, Now(h));
+                Is(wrong, "one shot started", h.Get("climaxStartCount"), 1);
+                Is(wrong, "inside as sent to the pair", h.Get("climaxStartInside"), inside);
+            });
+        }
+        Case("the manual Squirt button starts a jet with both actors held", (h, wrong) => {
+            var receiver = Headless.Someone("Proba Receiver", 0, Me.Position);
+            unsafe { ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)receiver.Address)->DrawData.CustomizeData.Sex = 1; }
+            Headless.Around(receiver, Pal, Third);
+            (h["Enabled"], h["CumOn"], h["IHavePussy"], h["SquirtSpotSet"], h["SquirtOnClimax"]) = (true, true, true, true, true);
+            Dps(h, (Pal, receiver));
+            h.Call("animationSync.IpcAnimHold", new[] { 0, 2 }, true);
+            h.Call("hearts.HeartButton", 0, receiver.Address, true, Now(h));
+            Later(h, 1);
+            h.Call("jets.PrepareJets");
+            Is(wrong, "jet flowing", h.Call("jets.JetFlowing", (nint)0, false, Now(h)), true);
+        });
+        Case("the shared climax still uses the DPS spot with both actors held", (h, wrong) => {
+            Dps(h, (Me, Pal));
+            h.Call("animationSync.IpcAnimHold", new[] { 0, 2 }, true);
+            Heart(h);
+            h.Call("SequenceCome");
+            Is(wrong, "one shot started", h.Get("climaxStartCount"), 1);
+            Is(wrong, "inside as sent to the pair", h.Get("climaxStartInside"), true);
         });
         Case("an actor's Cum, you in it: the actor comes, you don't", (h, wrong) => {
             Dps(h, (Me, Pal));

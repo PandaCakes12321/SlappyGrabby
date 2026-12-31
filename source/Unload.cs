@@ -51,8 +51,10 @@ public sealed partial class Plugin {
         new("toys", ownToys.StopToys, TurnedOff, LoggedOut),
         new("toys in hand", toybox.TurnOff, TurnedOff),
         new("games", games.Off, Unloaded, TurnedOff, LoggedOut),   // (before the props go: everybody up, the cameras and the game's bars back - GameHub.cs)
+        new("seat emotes", games.Around.Seats.Emotes.Dispose, Unloaded),
         new("props", props.Clear, Unloaded, TurnedOff),
         new("passed out", passedOut.Clear, Unloaded, TurnedOff, LoggedOut),   // (nothing's refused for it any more either)
+        new("chokes", chokes.Clear, Unloaded, TurnedOff, LoggedOut),
         new("hug", hugging.End, TurnedOff, LoggedOut),
         new("DPS", () => dps.Stop(string.Empty), LoggedOut),
         new("toy remote", () => toyRemote.Stop(null), TurnedOff, LoggedOut),
@@ -144,6 +146,7 @@ public sealed partial class Plugin {
         new("timing over ipc", () => externalTiming.SetExternalTiming(false), LoggedOut),
         new("pairs' hands", remoteStates.DropAll, LoggedOut),
         // (by address: after logging in again that could be somebody else. What's made with ByAddress goes with "who was there")
+        new("fill levels", climaxes.ResetFills, LoggedOut),
         new("others' climaxes", climaxes.OtherClimaxesForget, LoggedOut),
         new("gpose settings", () => actorSettings.Edit(0), LoggedOut),   // (nobody's there with settings of their own. Yours from before GPose are kept: put back as it ends)
         new("gpose legs", gposeSession.GposeStanceForget, LoggedOut),

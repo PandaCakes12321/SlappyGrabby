@@ -7,6 +7,7 @@ namespace GrabbySlappy;
 
 /// <summary>Runtime state of one flying, floor-settled, skin-stuck, or kept cum projectile piece.</summary>
 internal sealed class ShotPiece {
+    internal BlobSlot? Slot { get; set; }
     public int Stage;              // (0 free, 1 flying, 2 on the floor, 3 soaking away, 4 on someone's skin, 5 fading off it, 6 kept - CumKeep.cs)
     public nint OnActor;           // (on skin: whose, which of their skin points - and which way it lies, their model space)
     public int OnVertex = -1;
@@ -149,10 +150,14 @@ internal sealed partial class Shots(Scene scene, TestCopy copyForTests, Dictiona
         }
     }
 
+    // The jets have stepped by now. A body can peak even on a frame without shots.
+    internal event Action<double, double>? PanelFrame;
+
     internal (double Now, float Dt) BeginFrame() {
         DropLeftOut();
         var now = clock.Elapsed.TotalSeconds;
         var dt = (float)Math.Clamp(climaxLastAt > 0 ? now - climaxLastAt : 0, 0, 0.05);
+        PanelFrame?.Invoke(climaxLastAt, now);
         climaxLastAt = now;
         return (now, dt);
     }
@@ -186,6 +191,7 @@ internal sealed partial class Shots(Scene scene, TestCopy copyForTests, Dictiona
                 // (aimed: thrown to land where you clicked - a little scatter left)
                 var speedNow = due.Speed;
                 if(cumAim.CumAimWay(due.From, me, tip, ref speedNow, out var aimedWay)) way = SafeNormal(aimedWay + (due.Aim + jitter * (0.1f + 0.3f * style.Spread)) * CumAim.CumAimSpread, aimedWay);
+                piece.Slot = null;
                 piece.Stage = 1;
                 piece.At = tip;
                 piece.Speed = way * speedNow;
@@ -303,12 +309,16 @@ internal sealed partial class Shots(Scene scene, TestCopy copyForTests, Dictiona
         if(!coming && !AnyFlying) { Until = 0; return; }
         if(!Root(me, out var standFrom, out _, out _)) return;
         // (each look gets its own stand-ins, in its owner's colour)
+        Span<int> byBone = stackalloc int[ShotPerStandIn];
         foreach(var one in fluidLooks.Live(me, shotPieces, cumStrands)) {
             for(var a = 0; a < one.Slots.Count; a++) {
                 if(!propModels.StandInFor(me, one.Slots[a], one.Look, standFrom, 2f, CumSolid, out var stand, "ApplyClimax")) continue;
+                var first = a * ShotPerStandIn;
+                BlobSlot.Assign(one.Blobs, first, byBone, static p => p.Slot);
                 for(var k = 0; k < ShotPerStandIn; k++) {
-                    var i = a * ShotPerStandIn + k;
-                    if(i >= one.Blobs.Count) { PutShotBone(stand, k, standFrom, Quaternion.Identity, new Vector3(0.0001f)); continue; }
+                    var i = byBone[k];
+                    if(i < 0) { PutShotBone(stand, k, standFrom, Quaternion.Identity, new Vector3(0.0001f)); continue; }
+                    one.Blobs[i].Slot = new(first, k);
                     PieceBone(one.Blobs[i], out var centre, out var turn, out var stretch);
                     PutShotBone(stand, k, centre, turn, stretch);
                 }
@@ -375,6 +385,8 @@ internal sealed partial class Shots(Scene scene, TestCopy copyForTests, Dictiona
         }
     }
 
+    internal event Action<nint, float>? Pulse;
+
     /// <summary>One throb's shots (a strand, a few drops) out of <paramref name="from"/>'s tip - its own aim.</summary>
     internal void Emit(nint from, int pulse, double now) {
         if(!needs.CumOn()) return;   // (cum off: the throbs, nothing out)
@@ -397,6 +409,7 @@ internal sealed partial class Shots(Scene scene, TestCopy copyForTests, Dictiona
         if(strandLength > 0 && amount >= 1.8f && strength >= 0.6f)
             StartStrand(Math.Min(strandLength, StrandPoints), baseSpeed * 0.9f, strength * 0.85f, now + 0.05, aim + RandomUnit() * 0.08f, from);
         var drops = !style.Droplets ? 0 : (int)MathF.Floor(ClimaxPulseDrops[pulse] * amount + (float)climaxRandom.NextDouble());
+        if(strandLength > 0 || drops > 0) Pulse?.Invoke(from, strength);
         for(var d = 0; d < drops; d++)
             shotsDue.Add((now + 0.03 + climaxRandom.NextDouble() * 0.12, baseSpeed * (0.55f + 0.35f * (float)climaxRandom.NextDouble()),
                 0.7f + 0.6f * (float)climaxRandom.NextDouble(), 1.2f + 0.8f * (float)climaxRandom.NextDouble(), strength, from, aim));
@@ -414,6 +427,7 @@ internal sealed partial class Shots(Scene scene, TestCopy copyForTests, Dictiona
 
     internal void Throw(nint pullGiver, Vector3 at, Vector3 speed, float thick, float floor, double now, Random pullRandom) {
         var p = FreeShotPiece();
+        p.Slot = null;
         p.Stage = 1;
         p.From = pullGiver;   // (whose it is - a slot used before still had the last one's)
         p.At = at;

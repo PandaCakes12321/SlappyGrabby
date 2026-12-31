@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using FFXIVClientStructs.FFXIV.Client.Graphics.Render;
 using FFXIVClientStructs.Havok.Animation.Rig;
 using FFXIVClientStructs.Havok.Common.Base.Math.QsTransform;
 
 namespace GrabbySlappy;
 
 /// <summary>One face while it's put on, a part after the other: what the game has it doing, that taken off, the steady face or a style, the
-/// reactions, a sign's or a prop's, the response, the eyes, the tongue, the blink - and all of it written. Each part goes on top of those before
+/// reactions, a sign's or a prop's, a drink's lids, the response, the eyes, the tongue, the blink - and all of it written. Each part goes on top of those before
 /// it, so their order is the face's (Faces.Wear). Begun anew for every face and frame; keeps nothing for the next.</summary>
 internal sealed unsafe class FaceWork {
     private hkaPose* pose;
@@ -27,6 +28,8 @@ internal sealed unsafe class FaceWork {
     private float over;            // (past 100%: each pose pushed further than it goes)
     private float mouthLeft;       // (what the prop leaves of the mouth and the cheeks)
     private float eyesFree;        // (the eyes on somebody, or a lens: how far they're left alone)
+    private (Quaternion Left, Quaternion Right) gaze;   // (where they look, before an expression has them its own way)
+    private float gazeLeft;        // (what the expression's own eyes leave of that)
     private HashSet<string>? skip; // (bones a layer leaves alone)
     private IdleLook? mouthLook, upperLook;
 
@@ -104,6 +107,8 @@ internal sealed unsafe class FaceWork {
     /// <param name="free">How far the eyes are left alone from here on.</param>
     internal void TakeOff(float free) {
         eyesFree = free;
+        gazeLeft = 0;
+        if(Has("j_f_eye_l", out var left) && Has("j_f_eye_r", out var right)) (gazeLeft, gaze) = (1, (local[left].Turn, local[right].Turn));
         // A game animation can move the jaw root independently of the lip bones.
         var closedJaw = mouthLook is { Lips: not IdleLipPose.Parted } && names.TryGetValue("j_ago", out var rootJaw) ? rootJaw : -1;
         for(var i = 0; i < count; i++) {
@@ -189,8 +194,6 @@ internal sealed unsafe class FaceWork {
         Blend(PropFaces.Layers.Pucker, signAmount * sign.Pucker, guide: true);
         if(sign.Wide > 0) Blend(FaceLayers.Wide, signAmount * sign.Wide, guide: true);
         Blend(FaceBlink, signAmount * sign.Lids, guide: true);
-        if(sign.LidLeft > 0) Blend(PropFaces.Layers.LidLeft, signAmount * sign.LidLeft * (1 - sign.Lids), guide: true);
-        if(sign.LidRight > 0) Blend(PropFaces.Layers.LidRight, signAmount * sign.LidRight * (1 - sign.Lids), guide: true);
         // (the cheeks drawn in; a swallow: the chin up a moment)
         foreach(var (side, inward) in Sides) {
             Shift("j_f_hoho_" + side, new Vector3(-.0012f, 0, .0034f * inward) * (sign.Hollow * .2f));   // (the upper cheeks hardly: it's below them that they go in)
@@ -207,6 +210,19 @@ internal sealed unsafe class FaceWork {
     }
     private static readonly (string Side, float Inward)[] Sides = { ("l", 1f), ("r", -1f) };
     private void Shift(string bone, Vector3 by) { if(Has(bone, out var index)) local[index].At += by * signAmount; }
+
+    /// <summary>The lids as drink, smoke or coffee has them: over whatever the face does, the game's own with it - none of the rest is touched.</summary>
+    internal void Lids() {
+        var sign = m.Sign;
+        if(!sign.OnLids) return;
+        var on = 1 - m.KissHide;
+        Blend(FaceLayers.Wide, on * sign.Awake, guide: true);
+        // (the prop's or the sign's own are down so far already: only what's missing)
+        var down = signAmount * sign.Lids;
+        if(sign.Heavy * on > down) { Blend(FaceBlink, (sign.Heavy * on - down) / (1 - down), guide: true); down = sign.Heavy * on; }
+        Blend(PropFaces.Layers.LidLeft, on * sign.LidLeft * (1 - down), guide: true);
+        Blend(PropFaces.Layers.LidRight, on * sign.LidRight * (1 - down), guide: true);
+    }
 
     // These layers have their own calibrated strength, independent of
     // the idle exaggeration slider. Leave the final blink pass intact.
@@ -314,10 +330,19 @@ internal sealed unsafe class FaceWork {
             Blend(FaceBlink, closure * m.Motion.IdleClose, guide: true);
             if(m.Motion.Wink > 0) Blend(upperLook.Gesture == IdleGesture.WinkLeft ? IdleLids.Left : IdleLids.Right, baseShow * m.Motion.Wink, guide: true);
         }
+        // (heavy lids on the game's own face: it blinks by itself)
+        if(m.Idle && m.Style == null && m.Sign.Weight <= 0) return;
         var b = now - m.BlinkAt;
         if(b >= 0 && b < 0.2 && (m.Style is not { Blinks: false } || !layered && m.Sign.Weight > .5f))
             Blend(FaceBlink, (float)(b < 0.08 ? b / 0.08 : 1.0 - (b - 0.08) / 0.12) *
                 MathF.Min(1f, MathF.Max(m.Sign.Weight, m.Strength) + 0.3f) * (1f - m.KissHide), guide: m.Idle);
+    }
+
+    /// <summary>The lids where the eyes look: the game's own for that went with the rest of its face (TakeOff), and an expression's are made for eyes straight
+    /// ahead. One that has the eyes its own way, or glances about, is left as it was made.</summary>
+    internal void LidsAfterEyes(GameLids lids, Skeleton* skeleton) {
+        if(gazeLeft <= .001f || !Has("j_f_eye_l", out var left) || !Has("j_f_eye_r", out var right)) return;
+        lids.Follow(skeleton, pose, local, (TurnOf(Rest(left)), TurnOf(Rest(right))), gaze, MathF.Min(show, 1) * gazeLeft);
     }
 
     /// <summary>Back to the character's space, each from the one it hangs on - and written.</summary>
@@ -398,6 +423,7 @@ internal sealed unsafe class FaceWork {
                 influence *= 1f - eyesFree;
                 if(influence <= .001f) continue;
             }
+            if(d.Bone == "j_f_eye_l") gazeLeft *= 1f - influence;
             if(d.Bone.StartsWith("j_f_bero", StringComparison.Ordinal)) {
                 influence *= m.Motion.TongueReach;
                 if(influence <= .001f) continue;

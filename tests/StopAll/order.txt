@@ -27,8 +27,10 @@ Unloaded | note notifications
 Unloaded | note bars
 Unloaded | consents
 Unloaded | games
+Unloaded | seat emotes
 Unloaded | props
 Unloaded | passed out
+Unloaded | chokes
 Unloaded | ipc
 Unloaded | animation listener
 Unloaded | penumbra listener
@@ -96,6 +98,7 @@ TurnedOff | toys in hand
 TurnedOff | games
 TurnedOff | props
 TurnedOff | passed out
+TurnedOff | chokes
 TurnedOff | hug
 TurnedOff | toy remote
 TurnedOff | fight
@@ -140,6 +143,7 @@ LoggedOut | consents
 LoggedOut | toys
 LoggedOut | games
 LoggedOut | passed out
+LoggedOut | chokes
 LoggedOut | hug
 LoggedOut | DPS
 LoggedOut | toy remote
@@ -164,6 +168,7 @@ LoggedOut | posed DPS
 LoggedOut | posed DPS over ipc
 LoggedOut | timing over ipc
 LoggedOut | pairs' hands
+LoggedOut | fill levels
 LoggedOut | others' climaxes
 LoggedOut | gpose settings
 LoggedOut | gpose legs
@@ -188,3 +193,4 @@ let go | leading somebody
 let go | holding hands
 let go | leashes
 let go | pairs' leashes on you
+let go | going after somebody

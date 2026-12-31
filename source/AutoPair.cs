@@ -214,7 +214,7 @@ internal sealed partial class PairList {
 
     /// <summary>Anything set for them that isn't what everyone gets (the Consent tab's defaults).</summary>
     internal bool AutoPrefSet(AutoPairPref p) =>
-        p.PairEmotes.HasValue || p.AnimSync.HasValue || p.Own > 0 || p.LewdOk ||
+        p.PairEmotes.HasValue || p.AnimSync.HasValue || p.Own > 0 || p.LewdOk || p.ChokeOk ||
         p.HandsOk != config.DefHandsOk || p.LeashOk != config.DefLeashOk || p.CarryOk != config.DefCarryOk || p.KissOk != config.DefKissOk ||
         p.UndressOk != config.DefUndressOk || p.DpsOk != config.DefDpsOk || p.TouchOk != config.DefTouchOk ||
         p.Throws != config.DefThrows || p.Fluids != config.DefFluids;
@@ -253,7 +253,7 @@ internal sealed partial class ServerLink {
         roster.ReplaceAuto(next);
         foreach(var uid in autoWaiting.Keys.ToArray()) if(!next.Contains(uid)) autoWaiting.Remove(uid);
         // (someone new: where you are sent again now - with what you hold - so they have you without the 30 s wait)
-        if(added) { hereAt = hereSentAt = DateTime.MinValue; }
+        if(added) { hereSaid.Now(); }
         Log.Trace("auto", $"{roster.AutoUids.Count} auto pair(s) now");
     }
 

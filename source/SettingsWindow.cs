@@ -454,7 +454,7 @@ internal sealed class MainPanel(Settings config, KeyBindings bindings, MainTiles
             interactionStop.StopAll("settings button");
             Say("[Slappy & Grabby] Stopped everything.");
         }
-        if(ImGui.IsItemHovered()) PluginTip.Show("Stop all", "End current interactions, including DPS, leashes and fights. /slappy stop", ("Stop all", "LMB"));
+        if(ImGui.IsItemHovered()) PluginTip.Show("Stop all", "End current interactions, including incoming kisses, DPS, leashes and fights. /slappy stop", ("Stop all", "LMB"));
         ImGui.SetCursorPosY(MathF.Max(rowsEnd, cardStartY + height + style.ItemSpacing.Y));
         EndCard(layout);
         return summary.Changed;
@@ -762,7 +762,7 @@ internal sealed class MainPanel(Settings config, KeyBindings bindings, MainTiles
         var top = rowAt.Y + (rowHeight - height) / 2;
         {
             ImGui.SetCursorScreenPos(new Vector2(rowAt.X + ActionLead, top));
-            if(ActionTile("heartcompact", FontAwesomeIcon.Heart, null, new Vector2(height), hearts.HeartForced, DpsPink, DpsPinkLit))
+            if(ActionTile("heartcompact", FontAwesomeIcon.Heart, null, new Vector2(height), hearts.HeartForced, DpsPink, DpsPinkLit, coloured: true))
                 hearts.HeartToggle();
             if(ImGui.IsItemHovered()) PluginTip.Action(hearts.HeartForced ? "Hide heart controls" : "Show heart controls");
             changed |= CompactRoleSwitch(new Vector2(rowAt.X + ActionLead + 38 * Scale, top), height, ref config.CompactBottom);
@@ -1096,6 +1096,7 @@ internal sealed class InteractionStop(Settings config, Consents consents, PropDo
     internal void StopAll(string why) {
         letGo(why);
         consents.EndOneTimePermissions();
+        consents.StopIncomingKisses();
         phone.PutAway();
         propDoings.PutPropsAway();
         // (your sign and your face too - unless they're set to be kept)
@@ -1347,9 +1348,11 @@ internal sealed class KeyBindings(Settings config, Keys keys, KeyConditions keyC
                 : "Hold: active while held. Toggle: press once to turn on, again to turn off. Click to switch.");
         }
         ImGui.TableNextColumn();
-        if(binding.Clearable && key != 0 && ImGui.SmallButton($"Clear##clear{which}")) { key = 0; changed = true; }
-        // (the ones that can't be unset: back to what they start as)
-        if(!binding.Clearable && binding.Field(SettingsDefaults) is var start and not 0 && key != start && ImGui.SmallButton($"Reset##reset{which}")) { key = start; changed = true; }
+        if(binding.Clearable && key != 0) {
+            if(ImGui.SmallButton($"Clear##clear{which}")) { key = 0; changed = true; }
+        }
+        // (unset, or one that can't be: back to what it starts as)
+        else if(binding.Field(SettingsDefaults) is var start and not 0 && key != start && ImGui.SmallButton($"Reset##reset{which}")) { key = start; changed = true; }
         return changed;
     }
 

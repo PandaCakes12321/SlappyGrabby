@@ -242,9 +242,8 @@ internal sealed partial class Grabbing(Settings config, Holds holds, MouseOwner 
                 pickedHit = default;   // (not where the mouse is)
             }
             if(picked && permissions.TouchRefused(pickedActor)) picked = false;   // (their Touch off for you: nothing of theirs to grab)
-            // the hair itself under the mouse: the lock that bit of it hangs from, taken there - anywhere on the hair, not
-            // only near a lock's bones. No lock for it: the lock of hair's circle kept over that same one's hair - the
-            // skin's pick left (over the face, a breast, someone else in front...: the skin's)
+            // Pull the lock the hair under the mouse hangs from. If it cannot be pulled, keep the surface available
+            // for touch. A nearby lock's circle would otherwise steal the pick from the bangs.
             if(picked && Skin(pickedActor) is { } hairCloud && pickedVertex >= 0 && pickedVertex < hairCloud.Vertices.Count &&
                hairCloud.Vertices[pickedVertex].Area == TouchArea.Hair) {
                 if(config.ZoneOn(ZoneKind.Hair) && !permissions.HairRefused(pickedActor) && grabCircles.HairTarget(pickedActor, pickedVertex, pickCamera, out var hairTarget)) {
@@ -252,7 +251,10 @@ internal sealed partial class Grabbing(Settings config, Holds holds, MouseOwner 
                     targets.Add(hairTarget);
                     hovered = targets.Count - 1;
                     picked = false;
-                } else if((hairHovered && pickedActor == targets[hovered].Actor) || !config.UseHands) picked = false;   // (hands off: the hair's only picked for its locks)
+                } else {
+                    if(hairHovered && pickedActor == targets[hovered].Actor) hovered = -1;
+                    if(!config.UseHands) picked = false;
+                }
             }
             if(picked) {
                 meshVertex = pickedVertex;
@@ -273,7 +275,7 @@ internal sealed partial class Grabbing(Settings config, Holds holds, MouseOwner 
                         hovered = targets.Count - 1;
                     }
                     if(press is { Grabbing: true, Touch: { Releasing: false } touching } && touching.Actor == pickedActor && !LeanHeldStill(press, mouse) &&
-                        touching.Spot.ClickedVertex != pickedVertex && Skin(pickedActor) is { } touchCloud)
+                        Skin(pickedActor) is { } touchCloud)
                         grabMesh.SlideTouch(touching, touchCloud, pickedVertex, pickedHit);
                 } else if(pickedKind is ZoneKind.Ears or ZoneKind.Tail) {
                     // an ear / the tail: the circle (of its bones) nearest the mouse
@@ -459,6 +461,8 @@ internal sealed partial class Grabbing(Settings config, Holds holds, MouseOwner 
                 // an ear / the tail / a lock of hair (as thick as an ear): the wheel sets how thick it is (the fingers wrap round it)
                 else if(ZoneDef.All[focus.Zone].Kind == ZoneKind.Tail) config.TailRadius = Math.Clamp(config.TailRadius - wheelTurn * 0.002f, 0.005f, 0.1f);
                 else if(ZoneDef.All[focus.Zone].Kind is ZoneKind.Ears or ZoneKind.Hair) config.EarRadius = Math.Clamp(config.EarRadius - wheelTurn * 0.001f, 0.003f, 0.05f);
+                // a throat: how hard it's squeezed (nothing of it's kept)
+                else if(focus.OnThroat) { focus.Wrap.Squeeze = Math.Clamp(MathF.Round(focus.Wrap.Squeeze * 10 + wheelTurn) / 10, 0, 1); return; }
                 controls.Save();   // (written once you stop scrolling)
             }
         }

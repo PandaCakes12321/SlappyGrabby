@@ -40,6 +40,8 @@ Grabbing lets the local player (or a controlled own actor or GPose puppet) aim a
 
 For active grab input, `Grabbing.UpdateGrabOverlay` builds target circles via `GrabCircles`, resolves skin hits via `GrabMesh`, and writes `HandHold` entries into `Holds.ActingNow.Hands` (`HandSlots`). `HandPoser` then poses the arms in `Bones` step `hands`.
 
+`LooseChains` offers hair pulls on parts of locks that clear the head in its drawn pose. The hair mesh and fallback circles both use this clearance. `Grabbing` keeps close hair available for ordinary touch when using hands, even if a nearby lock's circle overlaps it.
+
 In `UiOn` step `tits hands`, `GrabTits` adopts two breast holds (or places both hands onto `BreastShape.GrabTitsFrontVertex`), cycles breast motion, publishes active pairs to `GrabbedBreasts` for `FaceReasons`, and emits `"gt"` via `Climaxes` (`GrabTitsState`). Pressing the climax heart signals a pair over sync or starts `Climaxes.StartSolo` and milk jets on a local target.
 
 **Lifetime:** Constructed in `Plugin.cs`. Steps in `UiOn` (`interaction`, `tits hands`, `sign handles`) and `Bones` (`free elbows`, `hands`, `free elbows seen`). Cleared via `Grabbing.ForgetGrabPress` and the `let go`, `hands`, and `character effects` rows in `Unload.cs`.
@@ -47,6 +49,26 @@ In `UiOn` step `tits hands`, `GrabTits` adopts two breast holds (or places both 
 **Failure modes and guards:** Skipped when `Fight.Down`, `PassedOut.Me`, or another `MouseOwner` handle owns the pointer. `GrabCircles` skips hidden NPC copies and enforces `LalaGuard` on adult zones. Incoming `"gt"` packets targeting the local player require `Consents.PairTouchAllowed`, reject `PassedOut`, and require `Consents.DpsOkFrom` before starting a solo climax.
 
 **Test suites:** `HandSet`, `HandDps`, `ElbowDrag`, `HandleScreen`, `OverlayGate`, `FrameSteps`, `Contracts`.
+
+## Choking
+
+A hand that already rests on somebody's throat (`HandHold.OnThroat`: the skin it lies on is `TouchArea.Throat`) can squeeze it. The hand, its arm and its fingers are the ordinary hold on skin ([body.md](body.md)). Squeezing only closes the fingers a little further than where they touch.
+
+| Class | File | Role |
+|---|---|---|
+| `Chokes` | `source/Chokes.cs` | Who squeezes whom, how hard, whether it counts, and what's told of it (`"chk"`, `"chn"`, `"brt"`). |
+| `ChokeRules` | `source/ChokeRules.cs` | Whose hand may squeeze your throat, reached as `Consents.Choke`. |
+| `Breath` | `source/Breath.cs` | How much breath you've left, and how your screen and lids look for it. |
+| `ChokeSaid` | `source/ChokeSaid.cs` | What a pair says of theirs. |
+| `ChokeDial` | `source/ChokeDial.cs` | The dial at your hand, and your own one with the way out. |
+
+**Flow:** With the grab key held, the mouse wheel over a hand on a throat sets `LooseGrip.Squeeze` (`Grabbing.GrabWheel`). It goes to pairs with the hand, as `"sq"`. In `UiOn` step `chokes`, `Chokes.Update` decides for each hand whether it counts. On you, `ChokeRules.Accepted` does. On a pair, their word (`"chk"`) does, for your hands and for other pairs' hands alike. Until then the hand only rests there, on every screen. The hardest hand that counts takes from `Breath`. With none left `PassedOut` lets you go down, if passing out is on, for a shorter while than drink does.
+
+**Ending it:** A click on your dial (`Chokes.GetFree`) refuses every hand that squeezes, ticked or not. The let go key and STOP ALL take the hands off altogether. Somebody who has passed out isn't squeezed, and the holder's squeeze is back at nothing, so it doesn't go on by itself when they wake.
+
+**Failure modes and guards:** 18+ (`AdultOptions`): with those options hidden a question gets a no by itself and no squeeze of yours begins. Whoever is ticked stays allowed, and the way out stays on the screen. Lalafell never take part. No default for everybody exists, and no other permission covers it. In GPose no breath is lost. A pair on an older version sees the hand resting on the throat, and never says yes.
+
+**Test suites:** `Chokes`, `PassedOut`, `Contracts`, `AdultOptions`, `FrameSteps`, `StopAll`.
 
 ## Slaps
 
@@ -115,6 +137,26 @@ When a synced pair leads instead, `Following` (`UiOn` steps `walk with pair`, `b
 **Failure modes and guards:** `Walker` restores Legacy movement on turn-off, logout, unload, or error. `TailDrag` stops on GPose entry (`GposeSession.GposeEnter`) so the hand is not left stuck on a tail. Mutual leashing or leading deadlocks are rejected before attaching.
 
 **Test suites:** `Movement`, `Hooks` (`HeldInPlace`), `OwnObjects`, `PluginStarts`, `PassedOut`, `Gone`, `StopAll`, `Contracts`.
+
+## Through a door after somebody
+
+Off by default (`Settings.FollowThroughDoors`), and both of you need it on. Whoever leads you by the hand, a leash, a carry or the tail goes through a door, over a line, into a ward or by a shard: your character walks there, picks the same way in the game's menu, walks up to them on the other side, and whoever held on takes hold again.
+
+| Class | File | Role |
+|---|---|---|
+| `Trips` | `source/Trips.cs` | The steps of the frame: `Ahead` before the connection is looked after, `After` before the walking. |
+| `TripLead`, `TripTook` | `source/TripLead.cs`, `source/TripTook.cs` | While you lead somebody: which doors are near. Once you've come out, which one it was, told to those you led. |
+| `TripFollow` | `source/TripFollow.cs` | Hears it, checks it against your own game, walks, clicks once, waits for the loading. |
+| `TripMenus`, `TripTexts` | `source/TripMenus.cs`, `source/TripTexts.cs` | Answers the game's menus: only lines and questions known from the game's own tables, in its language. |
+| `TripDoors`, `TripSheets` | `source/TripDoors.cs`, `source/TripSheets.cs` | What there is around you and what the game's tables say of it. Ways that cost anything are left out. |
+| `TripAgain`, `TripTies` | `source/TripAgain.cs`, `source/TripTies.cs` | How the two of you were joined, and taking hold of each other again just so. |
+| `Trip`, `TripRules`, `TripWords` | `source/Trip.cs`, `source/TripRules.cs`, `source/TripWords.cs` | What a trip is, which there can be, and how one is told. |
+
+**Flow:** `TripLead.Going` keeps the connection open through the loading screen and has the server think you are where you were (`HereSaid`), because it passes messages on only within an area. The trip goes to each one led as one of the server's small messages and to nobody else, never in the state everybody gets. Then the server hears of the new area. `TripFollow.Goal` is what `Following` walks to.
+
+**Failure modes and guards:** Taken only from whoever led you within the last 35 seconds, from where they left, for a door your own game has near you. A step of yours, Escape, letting go of everything, a fight, a duty, crafting or GPose ends it. A menu that was open before is never touched. A menu without the line wanted is shut and you're told. A yes for this once goes along only for what the two of you were at, and never for anything 18+ (`OnceAlong`).
+
+**Test suites:** `Trips`, `Contracts`, `FrameSteps`, `StopAll`.
 
 ## Leashes, balloons, and stand-ins
 
@@ -251,6 +293,7 @@ The face pipeline drives reactive DPS expressions, idle expressions (including c
 | `FaceReasons`, `FaceFacts` | `source/FaceFacts.cs` | Collects all per-frame face inputs (DPS roles, toy buzz, climaxes, voices, props, kissing, idle face, gaze) before `Faces.Step`. |
 | `Faces`, `FaceMood`, `FaceWrite` | `source/Faces.cs` | Manages per-actor moods, queues impacts/drives/voices, composes faces (`Wear`), and records post-render head shift (`Record`). |
 | `FaceWork`, `FaceMotion`, `FaceBones`, `FaceMath` | `source/FaceWork.cs`, `source/FaceDynamics.cs`, `source/FaceBones.cs`, `source/FaceMath.cs` | Ordered single-frame compositor, bone maps (including alternate Hrothgar jaw), and mouth fitting. |
+| `GameLids` | `source/GameLids.cs` | Turns the lids after eyes that were turned, by running the game's own driver for that face on a copy of the pose. |
 | `FacePoses`, `IdlePose`, `ExpressionStyles`, `MovingStyles`, `ExpressionPreviews`, `FaceDemo` | `source/FacePoses.cs`, `source/IdleFacePoses.cs`, `source/ExpressionStyles.cs`, `source/ExpressionPreviews.cs` | Static `FaceDelta[]` pose tables, reactive styles (`ExprStyle`), per-frame style animation, and dev style demo. |
 | `IdleExpressions`, `IdleFaces`, `IdleWearers`, `WornFace`, `IdleFaceWindow` | `source/IdleExpressions.cs`, `source/IdleFaces.cs`, `source/IdleWearers.cs`, `source/WornFace.cs`, `source/IdleFace.cs` | Idle look catalogue (`IdleLook`), combine/priority rules (`ChosenWorn`), wearer lookup, preset switching, and Face window. |
 | `FaceSaid` | `source/FaceSaid.cs` | Serializes and receives `"fm"`, `"fms"`, `"fmg"`, `"fmtg"`, `"fmtl"`, `"fmts"`, `"fmd"`, `"idf"`, `"idfe"`, `"idts"`, `"fmlp"`, `"fmtp"`. |
@@ -261,10 +304,10 @@ The face pipeline drives reactive DPS expressions, idle expressions (including c
 
 1. `Read` reads `pose->ModelPose`, undoing our prior write unless the game re-posed the bone and keeping Customize+ scales.
 2. `GameFace` measures brow/cheek/lip deviation from rest so yielding idle faces fade under game emotes.
-3. `TakeOff` strips the game expression toward rest while preserving gaze and `FaceKept` bones.
+3. `TakeOff` blends the game expression toward rest. `FaceBones.KeepFaceBone` preserves gaze, the face roots and the physics rotations of every `j_ex_earring_` link on the face skeleton.
 4. `Style` or `Steady` applies the `ExprStyle` (or combined upper + mouth idle styles) or arousal-blended steady face, followed by `Chew` for `Chew`/`Talk` looks.
-5. `Reactions`, `Sign`, and `Response` layer impact/climax flashes, sign/prop/tipsiness overlays, and audio-driven jaw/brow/lid responses (`FaceMotion.VoiceLevel`).
-6. `Glance`, `Tongue` (retargeting, tip lift/side turn, female Au Ra `AuRaMouthWiden`), `Blink`, and `Write` (including `DoubleTake` eye pop and selfie gaze lock) write `ModelPose`.
+5. `Reactions`, `Sign`, `Lids`, and `Response` layer impact/climax flashes, sign/prop overlays, the lids a drink, a joint or caffeine gives (`Tipsiness.FaceOf`), and audio-driven jaw/brow/lid responses (`FaceMotion.VoiceLevel`). `Lids` moves nothing but the lids and takes nothing off: talking, the game's expressions and a chosen idle face go on under it. Only passing out puts the face at rest.
+6. `Glance`, `Tongue` (retargeting, tip lift/side turn, female Au Ra `AuRaMouthWiden`), `Blink`, `LidsAfterEyes` (the lids where the eyes look, by `GameLids`), and `Write` (including `DoubleTake` eye pop and selfie gaze lock) write `ModelPose`.
 
 `WornFace` manages favorite switching and preserves the pre-phone expression via `KeepForPhone` and `PutBack`. `FacePoseExport.Keep` buffers local frames so the Face window's Export Pose slider can freeze and save a `.pose` file (`UiOn` step `face pose export`). In `Drawn` step `faces as drawn`, `Faces.Record` stores post-Customize+ `Drawn` poses and `DrawnShift` (used by `Drool`). Separately, `UiOn` step `held faces` runs `HeldFaces.Apply` on `TimelineSequencer` slot 2 for phone vanilla poses and kiss puckers, resetting pucker with a brief `Straight Face` pulse on release.
 
@@ -301,7 +344,10 @@ Local staging spawns client-side actors (clones or MCDF looks), runs per-actor D
 
 | Class | File | Role |
 |---|---|---|
-| `Actors`, `ActorOne`, `ActorsPanel` | `source/Actors.cs`, `source/ActorsPanel.cs` | Spawns client actors via `OwnObjects`, manages Actor Controls hand-swap, offsets (`LayActors`), target lock, and DPS Scene drawer. |
+| `Actors`, `ActorOne` | `source/Actors.cs` | Spawns client actors via `OwnObjects`, manages Actor Controls hand-swap, offsets (`LayActors`), and target lock. |
+| `ActorStrip`, `ActorSpawnMenu` | `source/ActorStrip.cs`, `source/ActorSpawnMenu.cs` | The table of actors at the top of the DPS window (spawn, edit, target, presets, scene roles), and its "new actor" menu. It's always up in GPose (and for a Lalafell); else its people button, on `DpsPanel`'s give/receive row, puts it up in place of that row and the spots, and is on the table's title row to put it away. `DpsPanel` draws Toys, Align, STOP and the heart either way: with the table up, on its title row (`ActorStrip.Top`). A row DPS can't have (a Lalafell) shows only the actor. |
+| `ActorRowControls` | `source/ActorRowControls.cs` | What's in the card that opens under a row for an actor of your own: Set Anim, Target you, Update Look, remove, offset and crouch, and (out of GPose) Actor Controls. |
+| `SceneRoles` | `source/SceneRoles.cs` | Who gives and who receives in that table: what each had last (`SceneRoleByActor`, by `PresetKeys` identity), else guessed off their body (`PenisModes.HasPenisOnceRead`). A role picked by hand beats one had last, which beats a guess; only picks and roles a scene was made with are remembered. |
 | `GuestActors` | `source/GuestActors.cs` | Another plugin's client-side characters (Plappy's partners), told over IPC. They count as actors of your own in `Scene`, for DPS with you or each other outside GPose, but are never spawned, dressed, moved or deleted here. |
 | `ActorPreset`, `ActorPresets`, `ActorPresetsWindow`, `ActorNameCollections` | `source/ActorPreset.cs`, `source/ActorPresets.cs`, `source/ActorPresetsWindow.cs`, `source/ActorNameCollections.cs` | Looks saved by a player-shaped name (collection, design, profile, each optional), Plappy's and Instant Edit's read from their files; a preset's collection is assigned to its name in Penumbra, written down in the settings and taken back when its actor goes, at a zone change or logout, or at the next chance. |
 | `ActorLooks`, `McdfReader`, `McdfLook` | `source/ActorLooks.cs` | Loads MCDF files or local snapshots via `Background.Run`, applies Penumbra/Glamourer/Customize+ in 3 stages, and recovers on plugin restarts. |
@@ -329,7 +375,9 @@ Locking an actor into your animation (`ActorAnimations.Copy`) lends your loaded 
 
 On GPose entry, `GposeSession.GposeEnter` enables hand lock, ends `TailDrag`, snapshots local DPS settings (`ActorSettings.Enter`), and transfers live hands, kisses, stances (`GposeSession.StanceMovesRun`, called inside `Bones` step `crouch before hands`), and DPS pairs (`GposeSceneTake`) onto the `ObjectIndex >= 200` GPose copies.
 
-While posing as another actor, `ActorSettings.GposeSelfMirror` mirrors your settings onto your GPose copy, and `GposeHandPoser.ApplyGposeHands` poses kept actor hands inside `Bones` step `hands` (refreshed in `UiOn` step `refresh hands`). Leaving GPose restores pre-GPose hands, kisses, settings, and own-actor scenes. `PoseExport.Frame` (`Bones` step `gpose export`) writes `.pose` files off-thread via `FilesAhead`, and `LineUps.Begin` freezes both animations in `Bones` step `lineup: bodies` while solving `/heels temp set` in `UiOn` step `lineup`.
+Whose DPS settings are shown follows the GPose target, or a row picked in `ActorStrip`. Your GPose copy is you there, not an actor with settings of its own: picking it shows your own settings (`ActorSettings.EditedAs`), and it goes by them. An actor of yours keeps its settings while it is drawn anew; the one being edited is let go only after two seconds gone. `ActorSettings.Forget` drops them when the actor is removed.
+
+While posing as another actor, `ActorSettings.GposeSelfMirror` mirrors your settings onto your GPose copy, and `GposeHandPoser.ApplyGposeHands` poses kept actor hands inside `Bones` step `hands` (refreshed in `UiOn` step `refresh hands`). Leaving GPose restores pre-GPose hands, kisses, settings, and own-actor scenes; what a preset picked or saved by hand for yourself holds stays as it is (`ActorSettings.Keep`). `PoseExport.Frame` (`Bones` step `gpose export`) writes `.pose` files off-thread via `FilesAhead`, and `LineUps.Begin` freezes both animations in `Bones` step `lineup: bodies` while solving `/heels temp set` in `UiOn` step `lineup`.
 
 **Lifetime:** Constructed in `Plugin.cs`. Steps in `UiOn` (`gpose settings`, `gpose`, `actors kept`, `test copy kept`, `lineup`, `refresh hands`), `UiOff` (`gpose settings over`), and `Bones` (`actors`, `test copy`, `crouch before hands`, `lineup: bodies`, `waiting arms`, `hands`, `gpose export`). `Unload.cs` runs `actors`, `test copy`, `animation listener`, `line up`, `gpose hands` (`LoggedOut`), `gpose settings` (`LoggedOut`), and `gpose legs` (`LoggedOut`).
 
@@ -401,6 +449,6 @@ While posing as another actor, `ActorSettings.GposeSelfMirror` mirrors your sett
 
 1. Add the per-actor state field to `ActorOne` in `source/Actors.cs` (or, if it is a DPS/body setting shared with GPose actors, add the field to `Settings`, include it in `ActorSettings.GposeOnlyFields` in `source/GposeProfiles.cs` if GPose-only, and wire its state writer/reader in `GposeStyles.RebuildStyle` in `source/GPose.cs`).
 2. Add control methods on `Actors` (`source/Actors.cs`), apply per-frame behaviour in `Actors.UpdateActors` (`UiOn` step `actors kept`) or `Actors.LayActors` (`Bones` step `actors`), and clean it up in `Actors.LetActorGo` (and `ClearOffset` if leading overrides it).
-3. Expose the control in `ActorsPanel` (`source/ActorsPanel.cs`) under `DrawControls` or `DrawOffset` (and in `GposeActors` / `GposeLinks` if GPose IPC or the GPose action list should read or edit it).
+3. Expose the control in `ActorRowControls` (`source/ActorRowControls.cs`) under `DrawButtons` or `DrawFields` (and in `GposeActors` / `GposeLinks` if GPose IPC or the GPose action list should read or edit it).
 4. If it calls Penumbra, Glamourer, or Customize+, route the call through `ActorPenumbra`, `ActorGlamourer`, or `ActorCustomize` (`source/ActorPlugins.cs`) and re-apply on `PluginStarts` in `ActorLooks` or `Actors.UpdateActors`.
 5. Run `tests\run.ps1 Structure,Contracts,PluginStarts,OwnObjects,Gone,StopAll`.
