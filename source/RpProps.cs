@@ -110,6 +110,8 @@ internal sealed class Props(PropPack pack, Settings config, Props.Others others)
         // (FORK) a prop that isn't in the pack is said so - not told it's the limit, which is a different thing
         if(!pack.Has(type)) { why = "That prop isn't in the prop pack yet."; Log.Event("props", $"{type} not taken: not in the pack"); return null; }
         if(test == 0 && CountOf(who) >= RpMost) { why = $"{RpMost} props at once at most."; Log.Event("props", $"{type} not taken: {why} (here: {CountOf(who)})"); return null; }
+        // (its files aren't here yet: before all the others now. A pair's is asked for again every frame, yours is by PropWishes)
+        if(!pack.Here(type)) { pack.Want(type, Me == who ? PropFetch.For.You : PropFetch.For.Someone); why = "Downloading it. One moment."; return null; }
         var scene = SceneNow();
         var mine = Me == who;
         if(!others.Hands().RpTrack(who)) { why = "Your character isn't ready."; Log.Event("props", $"{type} not taken: {why}"); return null; }
@@ -156,6 +158,10 @@ internal sealed class Props(PropPack pack, Settings config, Props.Others others)
     /// <summary>One character's put away.</summary>
     internal void PutAway(nint who) {
         foreach(var id in Of(who)) LetGo(id);
+    }
+    /// <summary>...what they have in their hands, on them: what they've put up or down somewhere stays, a tub with them in it.</summary>
+    internal void EmptyHands(nint who) {
+        foreach(var id in Of(who)) if(!items.TryGetValue(id, out var item) || !item.P.Placed) LetGo(id);
     }
 
     internal void Remove(long id) {

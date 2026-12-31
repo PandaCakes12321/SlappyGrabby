@@ -51,7 +51,12 @@ internal sealed partial class ClimaxHearts(Settings config, ActorSettings actorS
     DpsSpeeds dpsSpeeds, DpsCommands dpsCommands, Names names, PenisModes penisModes, HoleSpots holeSpots, ToyPosing toyPosing,
     KeptFluid keptFluid, Shots shots, Drips drips, Jets jets, Flood flood, CumAim cumAim, CumGroup cumGroup, GrabTits grabTits,
     Actors ownActors, DpsFingers dpsFingers, StatCounts statCounts, ClimaxHearts.Controls controls) {
-    internal sealed record Controls(Action Save, Action<float> SetSpeed, Action<int> HeartBindPopup);
+    internal sealed record Controls(Action Save, Action<float> SetSpeed, Action<int> HeartBindPopup, AnimationSync Animation) {
+        internal FillPanel Panel { get; } = new();
+        internal HeartSplashes Splashes { get; } = new(Animation);
+    }
+
+    internal void RegisterSplashes() => controls.Splashes.Register(shots, jets, climaxes, config);
 
     private bool heartDragged;
 
@@ -70,7 +75,7 @@ internal sealed partial class ClimaxHearts(Settings config, ActorSettings actorS
         // (the marker: only while the DPS window's open on the Penis dropdown)
         if(shaftTipPick.SettingsSeen) shaftTipPick.DrawClickedTip();
         // (an actor's settings shown: on the actor, as it has it set)
-        if(actorSettings.Editing.CumShowTip && shaftTipPick.SettingsSeen && opening.PenisTipWorld(actorSettings.EditingAnActor ? actorSettings.EditedActor : self.Address, false, out var tip, out var tipDir)) {
+        if(actorSettings.Editing.CumShowTip && shaftTipPick.SettingsSeen && opening.PenisTipWorld(actorSettings.EditingAnActor ? actorSettings.EditedActor : actorSettings.You, false, out var tip, out var tipDir)) {
             var draw = ImGui.GetForegroundDrawList();
             if(GameGui.WorldToScreen(tip, out var screen)) {
                 draw.AddCircleFilled(screen, 5f * UiScale, 0xFFB469FF, 16);
@@ -78,6 +83,7 @@ internal sealed partial class ClimaxHearts(Settings config, ActorSettings actorS
                 if(GameGui.WorldToScreen(tip + tipDir * 0.06f, out var ahead)) draw.AddLine(screen, ahead, 0xFFB469FF, 2f);
             }
         }
+        controls.Splashes.Publish(config);
         climaxes.UpdateOthers(self.Address);
         TakeHeartsPressed();
         var inDps = dpsSpeeds.Group().Count > 0;
@@ -91,9 +97,13 @@ internal sealed partial class ClimaxHearts(Settings config, ActorSettings actorS
         heartCan = Environment.TickCount64 - heartAskedAt < HeartAskedFor ? HeartCan(self.Address, inDps, idle: !going && !controlling) : 0;
         // (...out of GPose only: there, posing as another actor doesn't bring it up - the DPS window's heart button does)
         var bringsUp = controlling && !Client.IsGPosing;
-        if(!going && !HeartForced && !gposeFluid && !bringsUp) return;
-        // (hidden with the game's own UI; /slappy climax or a heart button: shown even with the Climax UI off)
-        if((!GameGui.GameUiHidden || !config.HeartHideWithUi) && (config.ClimaxUi || HeartForced || gposeFluid || bringsUp)) DrawClimaxHeart(self.Address, inDps, idle: !going && !controlling);
+        var hasFill = config.DynamicFilling && flood.Levels.Any && !Client.IsGPosing;
+        if(!hasFill || controlling || controls.Animation.HoldsYou) controls.Panel.Close(flood);
+        if(((!going && !hasFill || !config.ClimaxUi) && !HeartForced && !gposeFluid && !bringsUp)
+            || (GameGui.GameUiHidden && config.HeartHideWithUi)) { controls.Panel.Close(flood); return; }
+        // Plappy draws its own controls for those it holds. Its presses above and the facial beats still run.
+        if(!controls.Animation.HoldsYou) DrawClimaxHeart(self.Address, inDps, idle: !going && !controlling);
+        climaxes.SoloBeats(self.Address, clock.Elapsed.TotalSeconds);
     }
 
     /// <summary>The heart pressed by pairs in a DPS since the last frame: it's their climax. In one with you, its sequence
@@ -170,7 +180,7 @@ internal sealed partial class ClimaxHearts(Settings config, ActorSettings actorS
             var windowHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem);
             var onHeart = windowHovered && Vector2.Distance(mouse, centre) < heart * 0.45f;
             var near = windowHovered && Vector2.Distance(mouse, centre) < pad + small * (heartAimOpen > 0.5f || heartAllOpen > 0.5f ? 0.7f : 0.2f);
-            heartArmed = onHeart || (heartArmed && near);
+            heartArmed = onHeart || controls.Panel.Open(now) || (heartArmed && near);
             heartOpen += ((heartArmed ? 1f : 0f) - heartOpen) * (1f - MathF.Exp(-dt * 12f));
             // the heart
             ImGui.SetCursorScreenPos(centre - new Vector2(heart / 2));
@@ -277,11 +287,13 @@ internal sealed partial class ClimaxHearts(Settings config, ActorSettings actorS
                     draw.AddImage(wrap.Handle, pillAt - pill / 2, pillAt + pill / 2, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, 0.9f)));
                     draw.AddText(pillAt - textSize / 2, ImGui.GetColorU32(usable ? Vector4.One : new Vector4(0.69f, 0.69f, 0.69f, 1f)), label);
                 }
-                if(ImGui.IsItemClicked() && usable && ease > 0.8f) HeartButton(b, me, inDps, now);
+                if(b == 3 && actor == 0 && !Client.IsGPosing && config.DynamicFilling && flood.Levels.Any) {
+                    if(over) controls.Panel.Hover(at, now);
+                } else if(ImGui.IsItemClicked() && usable && ease > 0.8f) HeartButton(b, me, inDps, now);
                 if(b == 0 && ImGui.IsItemClicked(ImGuiMouseButton.Right)) heartBindAsked = 20;
                 // (Clean up, hovered: a second button out beside it - all of it on your screen, everyone's and the floor's)
                 if(b == 2 && !Client.IsGPosing) {
-                    var anyFluid = keptFluid.Count > 0 || now < shots.Until;
+                    var anyFluid = keptFluid.Count > 0 || now < shots.Until || flood.Levels.Any;
                     if(over || heartAllOver) heartAllKeep = now + 0.45;
                     heartAllOpen += ((now < heartAllKeep && ease > 0.8f ? 1f : 0f) - heartAllOpen) * (1f - MathF.Exp(-dt * 14f));
                     heartAllOver = false;
@@ -391,7 +403,7 @@ internal sealed partial class ClimaxHearts(Settings config, ActorSettings actorS
         }
         ImGui.End();
         ImGui.PopStyleVar(3);
-        climaxes.SoloBeats(me, now);
+        if(controls.Panel.Open(now)) controls.Panel.Draw(flood, now, scale);
     }
 
     /// <summary>(Every frame, the heart drawn or not) the wait after your climax in a DPS. A pair's: not yours, no wait.</summary>
@@ -436,7 +448,11 @@ internal sealed partial class ClimaxHearts(Settings config, ActorSettings actorS
         return true;
     }
 
-    internal void Clear() => heartCan = heartPressed = 0;
+    internal void Clear() {
+        controls.Panel.Close(flood);
+        heartCan = heartPressed = 0;
+        controls.Splashes.Clear();
+    }
 
     /// <summary>You're coming, or about to: Cum has nothing to start - and would start the body's over each time.</summary>
     private bool HeartCumBusy => climaxes.ClimaxOn || climaxes.ReceiverClimaxOn || climaxes.ReceiverPending || climaxes.SoloSeqOn;
@@ -500,7 +516,7 @@ internal sealed partial class ClimaxHearts(Settings config, ActorSettings actorS
 
     private void HeartButton(int button, nint me, bool inDps, double now) {
         switch(button) {
-            case 0: climaxes.HeartCumFor(HeartGposeActor(), me, now); break;
+            case 0: climaxes.HeartCumFor(HeartGposeActor(), me, now, shootOutside: controls.Animation.AnimHeld(me)); break;
             case 1: dpsCommands.OpenDps(true); break;
             case 2:
                 if(Client.IsGPosing) keptFluid.AskCleanAll();   // (GPose: every bit of it, everywhere)
@@ -511,6 +527,7 @@ internal sealed partial class ClimaxHearts(Settings config, ActorSettings actorS
                 if(HeartGposeActor() is var pushed and not 0) { GposeActorPushOut(pushed); break; }
                 // (pushed out: the filled one - the anus first, if both)
                 var hole = climaxes.Filled(1) ? 1 : 0;
+                if(config.DynamicFilling && flood.Levels.Amount(hole) > 0) { flood.PushOut(hole, -1); break; }
                 if(flood.FloodStart(hole)) { climaxes.SetHoleFilled(hole, false); drips.FillDripStop(SelfActor()?.Address ?? 0, hole); }
                 break;
         }

@@ -69,6 +69,25 @@ internal sealed class Toybox(Func<Settings> settings, Action Save, Pairs pairs, 
     internal int HeldIn(int side) => toyInHand[side];
     internal ReadOnlySpan<int> Hands => toyInHand;
     internal ReadOnlySpan<(nint Actor, bool Mine, ToyHeld Toy)> Now => toyboxNow;
+    /// <summary>The toy box's picks per hand: a target (0: Auto) and a hole (-1: Auto).</summary>
+    internal void SetHand(int side, nint target, int hole) => posing.SetManual(side, target, hole);
+    internal (nint Target, int Hole) HandPick(int side) => posing.ManualFor(side);
+    /// <summary>Who and where the toys could go in now: nearby, as the box sees them.</summary>
+    internal (nint Actor, int Spot)[] Candidates() => toyTargetsNow;
+    internal string NameOfTarget(nint actor) => pairs.NameOf(actor);
+    /// <summary>Everyone close by for the target pick - whether they've let toys in or not - by name, A to Z. Built as it's asked.</summary>
+    internal List<(nint Actor, string Name)> NearbyForPick() {
+        var list = new List<(nint, string)>();
+        if (Objects.LocalPlayer is not { } me) return list;
+        foreach (var obj in Objects) {
+            if (obj is not Dalamud.Game.ClientState.Objects.Types.ICharacter || obj.Address == me.Address || Vector3.Distance(obj.Position, me.Position) > 15f) continue;
+            var name = obj.Name.TextValue;
+            if (name.Length == 0) continue;   // (no name: nothing to pick them by)
+            list.Add((obj.Address, name));
+        }
+        list.Sort((a, b) => string.Compare(a.Item2, b.Item2, StringComparison.OrdinalIgnoreCase));
+        return list;
+    }
     internal void PutAway(int side) => toyInHand[side] = -1;
     internal void PutAway() => toyInHand[0] = toyInHand[1] = -1;
     internal void StopMotion() => toyMotionLatched = false;

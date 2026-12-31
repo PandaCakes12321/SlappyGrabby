@@ -14,9 +14,9 @@ namespace GrabbySlappy;
 internal static unsafe partial class SkinLibrary {
     private const float SurfaceCell = 0.006f;            // (m: the decimation's cube)
     private const float SurfaceHairCell = 0.012f;        // (m: the hair's - a sheet of many cards, most of a character's vertices)
-    private const int SurfacesKept = 6;                  // (others' surfaces at once, besides yours: past that, the one asked for longest ago is dropped)
+    internal const int SurfacesKept = 6;                 // (others' surfaces at once, besides yours: past that, the one asked for longest ago is dropped)
     private const long SurfaceRetry = 30_000;            // (ms: after a failed build, not tried again for this long)
-    private const long SurfaceIdle = 120_000;            // (ms: not asked for this long - dropped, but never yours)
+    internal const long SurfaceIdle = 600_000;           // (ms: not asked for this long - dropped, but never yours. An arm's body is made of it, which is seconds of work - ArmHold.cs)
     private const float SurfacePointNear = 0.025f;       // (m: a surface vertex stands for the nearest kept point of its kind this near, at rest)
     private const float SurfaceOfPointNear = 0.01f;      // (m: a kept point's surface vertex: the nearest of its kind this near, at rest)
 
@@ -27,7 +27,7 @@ internal static unsafe partial class SkinLibrary {
     /// Asks for a character's surface (main thread): built in the background if it isn't there, isn't being built and
     /// didn't fail just now - and only with the setting on and the skin read. One is built at a time: while another is,
     /// this one waits for a later call (the callers ask every frame) - but yours and a hold's target never wait (they're
-    /// few). Every call keeps it from being dropped; once a second, the others not asked for in two minutes are dropped,
+    /// few). Every call keeps it from being dropped; once a second, the others not asked for in SurfaceIdle are dropped,
     /// and the ones asked for longest ago past SurfacesKept (never yours).
     /// </summary>
     internal static void RequestSurface(nint actor) {
@@ -107,7 +107,7 @@ internal static unsafe partial class SkinLibrary {
         var self = YourBody();
         foreach(var (who, other) in skins.All) {
             if(who == self || other.Surface == null || now - other.SurfaceUsedAt < SurfaceIdle) continue;
-            DropSurface(other, "surface: dropped (not asked for in two minutes)");
+            DropSurface(other, $"surface: dropped (not asked for in {SurfaceIdle / 60_000} minutes)");
         }
         TrimSurfaces(now, self);
     }
@@ -140,16 +140,25 @@ internal static unsafe partial class SkinLibrary {
     internal static int KeptNear(SkinCloud cloud, Vector3 rest, ZoneKind kind, TouchArea area) {
         var best = -1;
         var bestDistance = SurfacePointNear * SurfacePointNear;
-        foreach(var i in RestNear(cloud, rest)) {
-            var kept = cloud.Vertices[i];
-            if(kept.Kind != kind || kept.Area != area) continue;
-            var d = Vector3.DistanceSquared(kept.Rest, rest);
-            if(d < bestDistance) { bestDistance = d; best = i; }
-        }
+        if(cloud.RestGrid is not { } grid) return best;
+        // (RestNear's cubes in its order, but not those further off than the nearest yet: asked for each of a surface's 40,000 vertices)
+        var (x, y, z) = ((long)MathF.Floor(rest.X / RestGridSize), (long)MathF.Floor(rest.Y / RestGridSize), (long)MathF.Floor(rest.Z / RestGridSize));
+        for(var cx = x - 1; cx <= x + 1; cx++)
+            for(var cy = y - 1; cy <= y + 1; cy++)
+                for(var cz = z - 1; cz <= z + 1; cz++) {
+                    var low = new Vector3(cx, cy, cz) * RestGridSize;
+                    if(Vector3.DistanceSquared(rest, Vector3.Clamp(rest, low, low + new Vector3(RestGridSize))) > bestDistance * 1.0001f + 1e-10f) continue;
+                    if(!grid.TryGetValue(CubeKey(cx, cy, cz), out var cube)) continue;
+                    foreach(var i in cube) {
+                        var kept = cloud.Vertices[i];
+                        var d = Vector3.DistanceSquared(kept.Rest, rest);
+                        if(d < bestDistance && kept.Kind == kind && kept.Area == area) { bestDistance = d; best = i; }
+                    }
+                }
         return best;
     }
 
-    private static void AddFaces(SurfaceSource source, ReadOnlySpan<int> corners, int[] index) {
+    private static void AddFaces(SurfaceSource source, ReadOnlySpan<int> corners, ReadOnlySpan<int> index) {
         for(var t = 0; t + 2 < corners.Length; t += 3) {
             int a = corners[t], b = corners[t + 1], c = corners[t + 2];
             if((uint)a >= (uint)index.Length || (uint)b >= (uint)index.Length || (uint)c >= (uint)index.Length) continue;
@@ -163,8 +172,9 @@ internal static unsafe partial class SkinLibrary {
     private static (SkinCloud.BuiltSurface? Built, string Note) BuildSurface(SkinCloud cloud) {
         var clock = Stopwatch.StartNew();
         try {
-            var source = new SurfaceSource();
-            var normals = new List<Vector3>();
+            using var source = new SurfaceSource();
+            using var normals = new Ape.PooledList<Vector3>();
+            using var numbers = new Ape.PooledList<int>();
             var bones = new ushort[SurfaceSource.Slots];
             var shares = new float[SurfaceSource.Slots];
             var weights = new byte[SurfaceSource.Slots];
@@ -175,8 +185,9 @@ internal static unsafe partial class SkinLibrary {
             foreach(var skin in cloud.Meshes) {
                 if(skin.HiddenBody) continue;
                 var bound = skin.Mesh.Bound;
-                var index = new int[skin.Labels.Length];
-                Array.Fill(index, -1);
+                numbers.Clear();
+                for(var i = 0; i < skin.Labels.Length; i++) numbers.Add(-1);
+                var index = numbers.Span;
                 for(var i = 0; i < index.Length; i++) {
                     var label = skin.Labels[i];
                     if(label.Kind == SkinCloud.Label.Excluded) continue;
@@ -208,7 +219,7 @@ internal static unsafe partial class SkinLibrary {
                 }
                 AddFaces(source, skin.Mesh.Triangles.Span, index);
             }
-            var small = source.Decimate(SurfaceCell, out var taken, model => hairModels.Contains(model) ? SurfaceHairCell : SurfaceCell);
+            using var small = source.Decimate(SurfaceCell, out var taken, model => hairModels.Contains(model) ? SurfaceHairCell : SurfaceCell);
             for(var i = 0; i < small.Rest.Count; i++)
                 small.Point[i] = small.Kind[i] == SurfaceSource.NoKind ? -1 : KeptNear(cloud, small.Rest[i], (ZoneKind)small.Kind[i], (TouchArea)small.Area[i]);
             (Vector3 At, Quaternion Turn)? RestOf(int bone) =>
@@ -216,12 +227,14 @@ internal static unsafe partial class SkinLibrary {
             var mesh = SurfaceMesh.Build(small, RestOf);
             // each kept point's surface vertex: the nearest of its kind and touch zone (a small grid over the surface's) - a
             // forehead point never gets a hair card's vertex
-            var grid = new Dictionary<long, List<int>>();
-            for(var i = 0; i < mesh.Rest.Length; i++) {
+            var grid = new Dictionary<long, int>();   // (a cube's first vertex, and from each the next one there, -1 the last)
+            using var nexts = new Ape.PooledList<int>(mesh.Rest.Length);
+            for(var i = 0; i < mesh.Rest.Length; i++) nexts.Add(-1);
+            for(var i = mesh.Rest.Length - 1; i >= 0; i--) {
                 if(mesh.FirstTri[i] < 0) continue;
                 var key = CubeKey(mesh.Rest[i], SurfaceOfPointNear);
-                if(!grid.TryGetValue(key, out var cube)) grid[key] = cube = new List<int>();
-                cube.Add(i);
+                nexts[i] = grid.GetValueOrDefault(key, -1);
+                grid[key] = i;
             }
             var surf = new int[cloud.Vertices.Count];
             for(var n = 0; n < surf.Length; n++) {
@@ -232,8 +245,7 @@ internal static unsafe partial class SkinLibrary {
                 for(var dx = -1; dx <= 1; dx++)
                     for(var dy = -1; dy <= 1; dy++)
                         for(var dz = -1; dz <= 1; dz++) {
-                            if(!grid.TryGetValue(CubeKey(x + dx, y + dy, z + dz), out var cube)) continue;
-                            foreach(var i in cube) {
+                            for(var i = grid.GetValueOrDefault(CubeKey(x + dx, y + dy, z + dz), -1); i >= 0; i = nexts[i]) {
                                 if(mesh.Kind[i] != (byte)kept.Kind || mesh.Area[i] != (byte)kept.Area) continue;
                                 var d = Vector3.DistanceSquared(mesh.Rest[i], kept.Rest);
                                 if(d < bestDistance) { bestDistance = d; best = i; }

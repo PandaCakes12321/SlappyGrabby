@@ -119,11 +119,13 @@ internal static partial class SkinLibrary {
 
     /// <summary>(As the skin's read) whether the erect shaft worn is Eve's own: the mesh with her material is the shaft - not
     /// just its root, with another mod's shaft put on it. (Something worn over it covers as much as it does: still hers.)</summary>
-    private static bool EveShaftWorn(Dictionary<string, List<SkinVertex>>? shafts, HashSet<string> eves) {
+    private static bool EveShaftWorn(SkinCandidates found, HashSet<string> eves) {
         int hers = 0, others = 0;
-        if(shafts != null)
+        if(found.Groups.TryGetValue(ZoneKind.Penis, out var shafts))
             foreach(var (mesh, list) in shafts) {
-                var covers = Coverage(list.FindAll(v => Array.IndexOf(ErectBones, v.PartBone) >= 0));
+                using var erect = new Ape.PooledList<SkinCandidate>();
+                foreach(ref readonly var v in list.Span) if(Array.IndexOf(ErectBones, found.Names[v.PartBone]) >= 0) erect.Add(v);
+                var covers = Coverage(erect.Span);
                 if(eves.Contains(mesh)) hers = Math.Max(hers, covers); else others = Math.Max(others, covers);
             }
         return hers > 0 && hers * 2 >= others;
@@ -133,14 +135,13 @@ internal static partial class SkinLibrary {
 /// <summary>Caches per-character skin-read flags recording whether an actor wears Eve's shaft mesh or a bulge bone.</summary>
 internal sealed class ShaftWear {
     // by character: what the last skin read found worn (being read again: as it was till that's done)
-    private readonly ConcurrentDictionary<nint, (bool EveShaft, bool BulgeBone)> wornParts = ByAddress.Shared<(bool EveShaft, bool BulgeBone)>();
+    private readonly ConcurrentDictionary<nint, (bool EveShaft, string[]? BulgeBones)> wornParts = ByAddress.Shared<(bool EveShaft, string[]? BulgeBones)>();
 
-    internal (bool EveShaft, bool BulgeBone) Of(nint actor) {
-        if(Skin(actor) is { } cloud) {
-            ByAddress.MakeRoom(wornParts, 64, actor);
-            return wornParts[actor] = (cloud.EveShaft, cloud.BulgeBone);
-        }
-        return wornParts.TryGetValue(actor, out var was) ? was : default;
+    internal (bool EveShaft, string[]? BulgeBones) Of(nint actor) {
+        wornParts.TryGetValue(actor, out var was);
+        if(Skin(actor) is not { } cloud || was == (cloud.EveShaft, cloud.BulgeBones)) return was;
+        ByAddress.MakeRoom(wornParts, 64, actor);
+        return wornParts[actor] = (cloud.EveShaft, cloud.BulgeBones);
     }
 }
 

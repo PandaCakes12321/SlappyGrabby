@@ -17,7 +17,7 @@ internal enum ToyHit { Plap, Slap }
 // the level. Only what you give or take reaches your toy - never anyone else's - and nothing of it is sent anywhere.
 // Off unless turned on. Stopped by the plugin going off, logging out, unloading, the Stop button, the stop key and
 // /slappy toys stop (those last three turn toys off too).
-internal sealed class OwnToys(Func<Settings> settings, Action Save, Func<nint, nint> ToyFrom) {
+internal sealed class OwnToys(Func<Settings> settings, Action Save, Func<nint, nint> ToyFrom, Action openToybox) {
     private Settings config => settings();
     private const float ToyPlapSeconds = 0.35f, ToySlapSeconds = 0.25f;
     private const double ToyDepthFresh = 0.2;   // (how deep it is: noted this long ago at most, or it's over)
@@ -186,6 +186,8 @@ internal sealed class OwnToys(Func<Settings> settings, Action Save, Func<nint, n
 
     /// <summary>/slappy toys on | off | stop - false: not one of those.</summary>
     internal bool ToysCommand(string what) {
+        // (bare: the toy box - the toys to hold, put away, and see on your target. The on / off / stop words are below)
+        if(what.Length == 0) { openToybox(); return true; }
         if(what.Equals("stop", StringComparison.OrdinalIgnoreCase)) { ToysPanic("/slappy toys stop"); return true; }
         if(what.Equals("on", StringComparison.OrdinalIgnoreCase)) {
             if(!config.ToysOn) { config.ToysOn = true; Save(); }

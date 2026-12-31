@@ -12,7 +12,7 @@ namespace GrabbySlappy;
 /// <summary>Resolves clicked shaft tip positions, Customize+ tip offsets, and synced tip settings for erect and flaccid shafts.</summary>
 internal sealed partial class ShaftTips {
     /// <summary>Your clicked tip, now (world) - false: not set for the penis you wear, or its bone's not there.</summary>
-    internal unsafe bool ClickedTipWorld(nint me, TipSettings tips, out Vector3 at) {
+    internal unsafe bool ClickedTipWorld(nint me, TipSettings tips, out Vector3 at, DripAnchor? drip = null) {
         at = default;
         var mode = modes.PenisModeOf(me);
         var (set, local) = mode == PenisFlaccid ? (tips.SetF, tips.TipF) : (tips.Set, tips.Tip);
@@ -23,7 +23,9 @@ internal sealed partial class ShaftTips {
         if(bone < 0 || !Read(pose, bone, out var boneAt, out var boneTurn)) return false;
         var b = BoneAt(pose, bone, FFXIVClientStructs.Havok.Animation.Rig.hkaPose.PropagateOrNot.DontPropagate);
         var grow = b != null ? new Vector3(b->Scale.X, b->Scale.Y, b->Scale.Z) : Vector3.One;
-        var model = boneAt + Vector3.Transform(local * grow, boneTurn);
+        var offset = drip?.Offset(renderFrame, Presence.Number(me), Skeletons.Of(pose), bone, local, grow, boneTurn)
+            ?? Vector3.Transform(local * grow, boneTurn);
+        var model = boneAt + offset;
         at = rootAt + Vector3.Transform(model * rootScale, rootTurn);
         // (the bone update's read is from before Customize+ moved the shaft: moved as it's really drawn)
         if(OnBoneThread && Fix(me) is { } fix) at += Vector3.Transform(fix.Delta * rootScale, rootTurn);
@@ -116,7 +118,7 @@ internal sealed class ShaftTipPick(ActorSettings actorSettings, PenisModes modes
     /// <summary>(The Tip opening dropdown open) your clicked tip shown: a blue dot.</summary>
     internal void DrawClickedTip() {
         // (an actor's settings shown: on its shaft, not yours)
-        var whose = actorSettings.EditingAnActor ? actorSettings.EditedActor : SelfActor()?.Address ?? 0;
+        var whose = actorSettings.EditingAnActor ? actorSettings.EditedActor : actorSettings.You;
         if(whose == 0 || !penisTipWorld(whose, true, out var tip, out var way, skinTip: true)) return;
         var outward = SafeNormal(way, -Vector3.UnitY);
         var up = Root(whose, out _, out var turn, out _) ? Vector3.Transform(Vector3.UnitY, turn) : Vector3.UnitY;

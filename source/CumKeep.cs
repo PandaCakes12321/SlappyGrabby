@@ -33,7 +33,6 @@ internal sealed partial class KeptFluid(Settings mainConfig, KeptOwners keptOwne
     private readonly KeptDrawing drawing = drawing;
     private readonly KeptStore store = new();
     private Settings config => needs.Settings();
-    private const float KeptFloorCell = 4f;
     // (someone's not in a DPS with you: seen only if you were this close as they came; gone after five minutes - or at
     // once, your character this far from it; each time they come again, what's left of theirs shrinks to a tenth)
     internal const float ForeignSeen = 15f, ForeignGone = 25f;   // (m)
@@ -56,7 +55,12 @@ internal sealed partial class KeptFluid(Settings mainConfig, KeptOwners keptOwne
 
     // (a clean-up: asked for from anywhere - a window, a command, IPC - and done by the next bone update)
     /// <summary>All of it, everywhere.</summary>
-    internal void AskCleanAll() => keptClearAsked = true;
+    internal event Action? CleanInside;
+    internal void AskCleanAll() {
+        CleanInside?.Invoke();
+        ClearScene();
+    }
+    internal void ClearScene() => keptClearAsked = true;
     /// <summary>What's on your own body, and your holes.</summary>
     internal void AskCleanSelf() => keptCleanSelfAsked = true;
     /// <summary>What's on an actor of yours: the heart's Clean up while it's controlled, GPose's over IPC.</summary>
@@ -78,17 +82,19 @@ internal sealed partial class KeptFluid(Settings mainConfig, KeptOwners keptOwne
     private bool cumWasOn = true;
     private bool CumOn => mainConfig.CumOn;
 
-    internal static string FloorKey(Vector3 at) => $"f{(int)MathF.Floor(at.X / KeptFloorCell)},{(int)MathF.Floor(at.Z / KeptFloorCell)}";
-
     private void Keep(string key, uint owner, Vector3 at, KeptPiece piece) {
         // (whose: theirs not in your group - lasts five minutes)
-        if(foreignShooters.Contains(piece.Shooter)) piece.ExpireAt = clock.Elapsed.TotalSeconds + ForeignLasts;
+        piece.Updated = clock.Elapsed.TotalSeconds;
+        piece.OnSelf = owner != 0 && SelfActor() is { } self && keptOwners.KeptOwnerOf(self.Address) == owner;
+        piece.Foreign = foreignShooters.Contains(piece.Shooter);
+        if(piece.Foreign) piece.ExpireAt = piece.Updated + ForeignLasts;
+        if(piece is KeptBlob { FloorShot: true } drop && FloorDrops.Merge(store, drop, piece.Updated, key)) return;
         store.Add(key, owner, at, piece);
     }
 
     /// <summary>One lying on the floor. Its group, to ask for it by.</summary>
     internal string KeepOnFloor(KeptBlob b) {
-        var key = FloorKey(b.Centre);
+        var key = FloorDrops.Key(b.Centre);
         Keep(key, 0, b.Centre, b);
         return key;
     }
@@ -141,7 +147,7 @@ internal sealed partial class KeptFluid(Settings mainConfig, KeptOwners keptOwne
     /// <summary>A blob settled on the floor: kept as it lies.</summary>
     internal void KeepFloorBlob(ShotPiece p) {
         var w = p.Size * 2.5f;
-        KeepOnFloor(new KeptBlob {
+        KeepOnFloor(new KeptBlob { FloorShot = true, Slot = p.Slot?.Landing,
             Look = fluidLooks.LookOf(p.From), Shooter = needs.ShooterOf(p.From), Where = p.At, Centre = p.At,
             Turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(p.Lay.X, p.Lay.Z)), Stretch = new Vector3(w, p.Size * 0.1f, w * p.Streak),
         });
@@ -202,7 +208,7 @@ internal sealed partial class KeptFluid(Settings mainConfig, KeptOwners keptOwne
             k.P[i] = kp;
             k.Drawn[i] = (p.At, Vector3.Zero, p.State is 2 or 3 ? p.Normal : Vector3.UnitY);   // (as it is right now: from there on, KeptStrandSwing)
         }
-        Keep(owner != 0 ? KeptGroup.On(owner) : FloorKey(s.P[0].At), owner, s.P[0].At, k);
+        Keep(owner != 0 ? KeptGroup.On(owner) : FloorDrops.Key(s.P[0].At), owner, s.P[0].At, k);
         Landed?.Invoke(owner, k);   // (on a pair who sends what's on them - CumKeepSync.cs)
     }
 
@@ -223,6 +229,7 @@ internal sealed partial class KeptFluid(Settings mainConfig, KeptOwners keptOwne
         var now = clock.Elapsed.TotalSeconds;
         // (someone's not with you: gone when its time's up - or your character's walked away from it)
         if(Root(self.Address, out var meAt, out _, out _)) store.TakeExpired(meAt, ForeignGone, now);
+        store.FadeFloor(now, mainConfig.FadeFloorFluids, mainConfig.FloorDropMinutes, mainConfig.FloorRopeMinutes, mainConfig.FloorPoolMinutes);
         needs.UpdateSweeping(now);   // (the /sweep emote: the floor round whoever does it - SweepCum.cs)
         keptCount = store.Count;
         CleanSome(self.Address);

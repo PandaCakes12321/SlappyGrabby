@@ -141,7 +141,7 @@ internal sealed class ActorsPanel(Actors ownActors, Crouching crouching, DpsActo
                 ImGui.SetCursorPosX(x);
                 var chosen = picked == ours;
                 if(chosen) ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.6f, 0.85f, 1f));
-                if(ImGui.Selectable($"{name}##actorrowg{address}", chosen, ImGuiSelectableFlags.None, size)) ownActors.ClickInGpose(address, chosen);
+                if(ImGui.Selectable($"{name}##actorrowg{address}", chosen, ImGuiSelectableFlags.None, size)) ownActors.Select(address);   // (upstream: Select)
                 if(chosen) ImGui.PopStyleColor();
                 if(ImGui.IsItemHovered()) PluginTip.Show(null, chosen ? "Use this actor for poses, grabs, kisses and settings." : null, (chosen ? "Return to yourself" : "Pose as this actor", "LMB"));
                 ImGui.SameLine(closeAt);
@@ -153,7 +153,7 @@ internal sealed class ActorsPanel(Actors ownActors, Crouching crouching, DpsActo
                 var isPicked = picked == a;
                 if(isPicked) ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.6f, 0.85f, 1f));
                 var label = a.Look is { Stage: 1, FromYou: false } ? $"{a.Label} (loading...)" : a.Label;
-                if(ImGui.Selectable($"{label}##actorrow{a.Address}", isPicked, ImGuiSelectableFlags.None, size)) ownActors.Click(a.Address, isPicked);
+                if(ImGui.Selectable($"{label}##actorrow{a.Address}", isPicked, ImGuiSelectableFlags.None, size)) ownActors.Select(a.Address);   // (upstream: Select)
                 if(isPicked) ImGui.PopStyleColor();
                 if(ImGui.IsItemHovered()) PluginTip.Show(null, isPicked ? null : a.GameTargets || !a.Drawn ? "Settings appear below."
                     : $"Settings appear below. The game won't target this actor ({a.GameSays}).", (isPicked ? "Deselect actor" : a.GameTargets || !a.Drawn ? "Select and target" : "Select actor", "LMB"));
@@ -326,7 +326,7 @@ internal sealed class ActorsPanel(Actors ownActors, Crouching crouching, DpsActo
         ImGui.SetCursorPosX(x);
         var ok = sceneGiver != 0 && sceneReceiver != 0 && (sceneGiver != sceneReceiver || DpsLink.Hand(sceneSpot));
         ImGui.BeginDisabled(!ok);
-        if(ImGui.Button("Add##actorscene", new Vector2(70 * scale, 0))) posedDps.AddFromPanel(sceneGiver, sceneReceiver, sceneSpot);
+        if(ImGui.Button("Add##actorscene", new Vector2(70 * scale, 0))) posedDps.Add(sceneGiver, sceneReceiver, sceneSpot);   // (upstream: Add)
         ImGui.EndDisabled();
         if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) PluginTip.Text("Pairs the giver with the receiver's selected spot.\nFor hands, the receiver's hand interacts with the giver.");
         ImGui.SameLine();
@@ -344,7 +344,7 @@ internal sealed class ActorsPanel(Actors ownActors, Crouching crouching, DpsActo
             ImGui.SameLine();
             ImGui.TextUnformatted(Clip($"{ShownName(giver)} > {ShownName(receiver)}: {DpsNames[Math.Clamp(spot, 0, DpsNames.Length - 1)]}", (inner - 30 * scale) / 2f));
         }
-        if(remove >= 0 && remove < posedDps.All.Count) posedDps.RemoveAt(remove);
+        if(remove >= 0 && remove < posedDps.All.Count) posedDps.Remove(posedDps.All[remove]);   // (upstream: Remove by link)
     }
 
     // the tab: pink, a white person - a window of its own, always where it is (the panel goes down under the align

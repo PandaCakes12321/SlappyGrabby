@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using Ape.Posing;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
 using SlappyProps;
 
@@ -26,6 +27,37 @@ internal static partial class GripWork {
         // (its thumb along the back of it with the rest: there's no way round its edge from there)
         RpSetThumb(shape, hand, Vector3.Normalize(new Vector3(.80f, -.16f, .58f)), Vector3.Normalize(new Vector3(.95f, .06f, .30f)), Vector3.Normalize(new Vector3(.1f, .95f, -.2f)));
         return new(how, shape, new Vector3(bottom - .10f - half, y, .02f), -Vector3.UnitX, Vector3.UnitZ);
+    }
+
+    /// <summary>A phone, as the one with a camera is held: on the fingers, the thumb beside its screen, nothing over that (PhoneGrip.cs).</summary>
+    /// <param name="half">Half as wide as it is, spot: how far up it from its middle it's held, both in palms.</param>
+    private static RpGripped RpPhoneHeld(in RpHow how, RpHandForm hand, float half, float spot) {
+        const float wide = .072f;                           // (the one it's fitted to)
+        float[] three = new float[84], two = new float[84]; var fit = PhoneModel.PhoneFitFor(2 * half * PhoneModel.PhoneFitHand / wide, PhoneModel.PhoneFitHand, three, two);
+        var across = Vector3.Cross(fit.Screen, fit.Top);
+        // (a slim one nearer to the thumb: out on the fingers, that got at nothing but its edge)
+        var slim = Math.Clamp((.40f - half) * .65f, 0, .06f);
+        var at = fit.At / PhoneModel.PhoneFitHand + fit.Top * spot - across * slim; var (tips, thick) = ((how.Turned ?? 0) * MathF.PI / 180, .0060f * half / how.Radius);
+        return new(how, (float[])(hand.Three ? fit.Fingers : fit.FingersTwo).Clone(), at, fit.Top, across) { After = Under() };
+
+        // (tipped over to the thumb while that's at it: the fingers up along its back again, where that is then)
+        float[] Under() {
+            var held = at - fit.Top * spot; var toThumb = Vector3.Dot(across, hand.Root[0] - held) < 0 ? -across : across;
+            var by = Quaternion.CreateFromAxisAngle(fit.Top, tips * MathF.Sign(Vector3.Dot(Vector3.Cross(toThumb, -fit.Screen), fit.Top)));
+            var back = new RoundedBar(held, Vector3.Transform(across, by), Vector3.Transform(fit.Screen, by), new Vector2(half, thick), thick * .9f);
+            const float skin = RpHandForm.Skin; var lay = new FingerLay(new Vector3(skin)) { Pad = new(.65f, skin * 1.02f, 2.2f), Link = new(.5f, skin * 1.06f, 1), Easy = new(30, .0045f) };
+            var shape = (float[])(hand.Three ? fit.Fingers : fit.FingersTwo).Clone(); for(var f = 1; f < 5; f++) RpSetFinger(shape, hand, f, HandShapes.Lay(hand[f], 7 - 4 * f, lay, back)); return shape;
+        }
+    }
+
+    /// <summary>Its thumb brought over to a spot, the rest of them as they are.</summary>
+    /// <param name="made">Where that's written (the shape itself too).</param>
+    /// <param name="at">Where its pad is to be, into: which way it's pressed there.</param>
+    internal static float[] RpThumbOn(float[] shape, float[] made, RpHandForm hand, in HandAxes axes, Vector3 at, Vector3 into, float much) {
+        if(!ReferenceEquals(shape, made)) shape.AsSpan(0, 84).CopyTo(made); Span<float> was = stackalloc float[12]; made.AsSpan(0, 12).CopyTo(was);
+        var press = axes.Way(into); RpSetThumb(made, HandShapes.ThumbTo(hand[0], axes.In(at) - press * (RpHandForm.Skin * .80f), press));
+        if(much < 1) for(var j = 0; j < 2; j++) { Vector3 Of(ReadOnlySpan<float> a, int k) => new(a[k], a[k + 1], -a[k + 2]); RpSetJoint(made, j, SafeNormal(Vector3.Lerp(Of(was, j * 6), Of(made, j * 6), much), Vector3.UnitX), SafeNormal(Vector3.Lerp(Of(was, j * 6 + 3), Of(made, j * 6 + 3), much), Vector3.UnitZ)); }
+        return made;
     }
 
     /// <summary>Hung on the arm rather than held: in the bend of it, or by its loop on the wrist.</summary>
@@ -282,6 +314,14 @@ internal sealed partial class DrinkColour {
             if(row is < 0 or > 31 || zone is < 0 or > 3) continue;
             var c = Vector3.Clamp(four[zone] * tint[2] + new Vector3(tint[3]), Vector3.Zero, Vector3.One);
             for(var ch = 0; ch < 3; ch++) System.Buffers.Binary.BinaryPrimitives.WriteHalfLittleEndian(table[(64 * row + ch * 2)..], (Half)(ch == 0 ? c.X : ch == 1 ? c.Y : c.Z));
+        }
+        // (what shines in one of them: that row's light too)
+        foreach(var light in rig.Lights) {
+            if(light is not { Length: 3 }) continue;
+            var (row, zone) = ((int)light[0] - (solid ? 32 : 0), (int)light[1]);
+            if(row is < 0 or > 31 || zone is < 0 or > 3) continue;
+            var c = Vector3.Clamp(four[zone] * light[2], Vector3.Zero, new(8));
+            for(var ch = 0; ch < 3; ch++) System.Buffers.Binary.BinaryPrimitives.WriteHalfLittleEndian(table[(64 * row + 16 + ch * 2)..], (Half)(ch == 0 ? c.X : ch == 1 ? c.Y : c.Z));
         }
     }
 }

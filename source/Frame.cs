@@ -7,7 +7,8 @@ namespace GrabbySlappy;
 
 public sealed partial class Plugin {
     private readonly SelfOffset selfOffset = new();
-    private FrameLists MakeFrameLists(System.Collections.Concurrent.ConcurrentQueue<Action> slapsFelt, DrawnDeltas drawnDeltas) {
+    private ActorStrip? actorStrip;   // (the actors' strip: the main window's actors - set when the window is made)
+    private FrameLists MakeFrameLists(System.Collections.Concurrent.ConcurrentQueue<Action> slapsFelt, DrawnDeltas drawnDeltas, Action propsToCome, Trips trips) {
         // (what's set on a thread while someone else's hands are worked on: nobody's - one that threw may have left it)
         Action clear = Acting.Scope.Clear;
         Action<string, Action> timed = frameWatch.RunStep, drawn = frameWatch.RunUiStep;
@@ -20,7 +21,7 @@ public sealed partial class Plugin {
             Tick: List(CrashNote.Phase.Tick, false,
                 new("stand-in kinds", standIns.KindsBack),   // (first: before the game's own update - StandIns.cs)
                 new("loose models", looseModels.UpdateLoose),   // (the props' models: LooseModels.cs)
-                new("phone mouse", phoneMouse.On),           // (the selfie's right mouse button kept from the game: put on from the window's own thread)
+                new("phone mouse", () => { phoneMouse.On(); phoneMouse.ClicksForUs(mouseOwner.KeepsClicks); phoneMouse.HandOver(); }),           // (the selfie's right mouse button kept from the game: put on from the window's own thread)
                 new("passed out keys", () => passedOut.KeysTick(!keys.Typing && GameInFront()), passedOut.KeysFailed),   // (out: they don't walk off in their sleep - RpPassOut.cs)
                 new("game keys", games.Tick),                // (sat at a table, in a kart: Space, E and Q are the game's - GameHub.cs)
                 new("fight keys", fight.FightKeysTick),            // (a fight's keys: read, and kept from the game, before it reads them)
@@ -53,7 +54,7 @@ public sealed partial class Plugin {
                 new("cards", games.Bodies),                  // (sat at a card table, a chess board: CardTablesBody.cs)
                 new("passed out bodies", passedOut.Pose),
                 new("trace: crouch-first", () => headWatch.Trace("crouch-first")),
-                new("free elbows", () => grabbing.SwingFreeElbows(ownActors.HandsShown, interaction.OverlayUp)),   // (before the hands: whatever poses an arm starts from it - FreeElbow.cs)
+                new("free elbows", () => grabbing.SwingFreeElbows(ownActors.HandsShown, interaction.OverlayUp, games.Around.HasYou)),   // (before the hands: whatever poses an arm starts from it - FreeElbow.cs)
                 // (the test toy in your hands: placed first - the hands hold it where it is this frame)
                 new("dps prop in hand", () => { if(testToy.InHands) testToy.Apply(); }),
                 // (before the hands: a hand on a soft shaft holds it where it hangs)
@@ -166,8 +167,7 @@ public sealed partial class Plugin {
                 // (last: what's measured above is against the shaft with its spacing on, as the hands had it. Taken off before, it'd count twice)
                 new("soft spacing off", shafts.SoftSpacingTakeOff),
                 new("games: small", games.Shrink)),          // (whoever's in a kart, for the picture alone: raised again before anything looks at them)
-            // (after the game's own part: the faces and mouths as drawn - Customize+ and all - before anything's taken away)
-            Drawn: List(CrashNote.Phase.Bones, false,
+            Drawn: List(CrashNote.Phase.Bones, false,   // Measure the final pose after Customize+ and before removing any actors.
                 new("soft spacing as drawn", shafts.SoftSpacingAsDrawn, shafts.SoftSpacingOver),
                 new("faces as drawn", () => { faces.Record(); PosedBones.Drawn(); }, () => { faces.ForgetDrawn(); PosedBones.ForgetDrawn(); }),
                 new("prop hands as drawn", () => { propHands.RecordRpHeads(); propHands.RecordRpHands(); }),
@@ -177,6 +177,7 @@ public sealed partial class Plugin {
                 }, handleGhost.DropHandleGhost),
                 new("shafts as drawn", shafts.RecordShaftsDrawn, shafts.ForgetDrawn),
                 new("shaft lengths as drawn", shafts.ShaftsAsDrawn, shafts.ForgetShaftsAsked),
+                new("drip tips as drawn", strings.DripsDrawn),
                 new("pose record as drawn", () => PoseRecorder.Now?.Drawn()),
                 // (the copies / stand-ins let go of: taken away only now - after every plugin's done with this frame's bones.
                 // Taken away from the UI before, Customize+ still had them in its list for this frame and read the gone one's
@@ -201,7 +202,7 @@ public sealed partial class Plugin {
                 new("gpose settings over", () => { if(!Client.IsGPosing) gposeSession.UpdateGposeProfiles(); }),   // (turned off in GPose: yours back coming out of it all the same)
                 new("legacy movement back", walker.GameSettingsOff)),   // (turned off between areas: put back once you're there)
             UiOn: List(CrashNote.Phase.Ui, false,
-                new("sync", serverLink.UpdateSync),
+                new("trip ahead", trips.Ahead, trips.Forget), new("sync", serverLink.UpdateSync),   // (in that order: whoever you lead is told which door, then the server that you're somewhere else)
                 new("hand consent", handAsking.Update),
                 new("pair emotes", pairEmotes.UpdateDuo),
                 new("animation sync", animationSync.UpdateAnimSync),
@@ -248,18 +249,18 @@ public sealed partial class Plugin {
                 new("hold pose", holdPoses.Tick),
                 new("hold hands window", holdHandsWindow.Tick),
                 new("parked hands", () => holds.ParkedHandsTick(hands)),
-                new("hands waiting", handAsking.WaitForYes),
+                new("hands waiting", handAsking.WaitForYes), new("chokes", chokes.Update, chokes.Clear),   // (before "passed out": no breath left, and down they go)
                 new("slap back", slapBack.SlapBackTick),
                 new("gpose", gposeSession.GposeTick),
                 new("late hands", following.LateHandsTick),
                 // (it failed: nothing of a moment ago goes on steering you / holding your keys)
-                new("walk with pair", following.Tick, () => following.End(Following.EndWhy.FrameFailed)),
+                new("trip after", trips.After, trips.Forget), new("walk with pair", following.Tick, () => following.End(Following.EndWhy.FrameFailed)),
                 new("first person camera", walker.TurnFirstPersonCamera),
                 new("watching pairs", leading.UpdateWatchers),
                 new("target circle", targetCircle.Update),
                 new("C+ undo (draw)", drawnDeltas.Update),
                 new("refresh hands", () => { holds.DropGoneHolds(); liveHands.RefreshHands(); gposeHandPoser.RefreshGposeHands(); }),
-                new("arm body", armsAhead.UpdateArmBody),
+                new("arm body", () => armsAhead.UpdateArmBody(interaction.OverlayUp)),
                 new("leash reach", leashReach.UpdateLeashReach),
                 new("leash window", leashCommands.UpdateLeashWindow),
                 new("rope grounds", leashRopes.UpdateRopeGrounds),
@@ -279,10 +280,10 @@ public sealed partial class Plugin {
                 new("standard movement", () => walker.GameSettingsTick(following.StandardWhyNow(phone.IsOut, fight.Active), following.MovesTogether || games.HasYou || phone.IsOut || fight.Active)),   // (legacy movement: standard while you follow, carry, fight or have the phone out - StandardMovement.cs. The camera doesn't swing round after you meanwhile - StillCamera.cs)
                 new("phone", phone.Update),
                 new("toybox", () => toybox.UpdateToybox(mouseOwner.Dragging is MouseOwner.Kind.Toy or MouseOwner.Kind.Elbow)),
-                new("game bars", games.Bars, games.Bars),
+                new("game bars", games.Bars, games.Bars), new("props to come", propsToCome),   // (before the props: what's been downloaded is taken in this frame - PropFetch.cs)
                 new("rp props", () => { propWords.UpdateRpPairs(); propDoings.RpLetUp(); propsFrame.Update(); propBench.UpdateRpTest(); }, props.Clear),
                 new("rp tumble", throwing.UpdateRpTumble, throwing.RpTumbleClear),   // (on its own: one bad throw doesn't take everybody's props)
-                new("leans and tipsy", () => { leanFrame.UpdateLeans(); var dt = tipsiness.Update(); standing.Update(); tipsyScreen.Update(dt); ears.Update(dt, config, tipsiness, passedOut, tipsyScreen); }, () => { leans.Clear(); tipsiness.Forget(); standing.Clear(); }),
+                new("leans and tipsy", () => { leanFrame.UpdateLeans(games.Around.HasYou); var dt = tipsiness.Update(); standing.Update(); tipsyScreen.Update(dt); ears.Update(dt, config, tipsiness, passedOut, tipsyScreen); }, () => { leans.Clear(); tipsiness.Forget(); standing.Clear(); }),
                 new("passed out", passedOut.Update, passedOut.Clear),
                 new("sign handles", () => { handleGhost.BeginHandles(); signHandles.Draw(); handDpsEdit.DrawDpsHandGizmos(); handDemoWindow.DrawHandDemoWall(); toyboxWindow.DrawToyGizmos();
                     ballGame.RpShoutsDrawn(static () => UiScale, Look.BigText); propBench.RpCountDrawn(); propHandles.Draw(throwing.RpTossAims(tipsyScreen) || throwing.RpThrowAims(propBubbles.Input, tipsyScreen), rpWindow.IsOpen, placeByGrab.ShownAt);
@@ -290,7 +291,7 @@ public sealed partial class Plugin {
                 new("prop bubbles", propBubbles.Draw, propBubbles.Clear),
                 new("prop offers", propOffers.DrawRpOffers),
                 new("games", games.Draw),
-                new("passed out bubble", passedOutBubble.Draw),
+                new("passed out bubble", new PassedOutBubble(passedOut, mainConfig, Image).Draw), new("choke dial", new ChokeDial(chokes, mainConfig).Draw),
                 new("face pose export", facePose.Update),
                 new("interaction", () => {
                     handFrame.NoteTarget(Targets.Target != null || Targets.SoftTarget != null);

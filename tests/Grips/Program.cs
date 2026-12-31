@@ -21,6 +21,7 @@ internal static class Program {
         if(!right) failed++;
     }
 
+    private static readonly bool looks = Environment.GetEnvironmentVariable("SEE") == "1";
     private static int Main(string[] args) {
         Headless.Load(Path.Combine(Headless.Meta("Here"), "..", "..", "source", "bin", "Debug", "GrabbySlappy.dll"));
         return Run(args is ["write"]);   // (Dalamud's types are there only from here on)
@@ -31,6 +32,8 @@ internal static class Program {
         Worked();
         Was.GripPlaceAt = (cup, width) => (float[])Ask("GripPlaceAt", cup, width)!;
         Measured.Run(Check, Holds, Method("RpGripWork", 5), at => Ask("RpFormFrom", at)!);
+        Tray();
+        Typing();
         Props();
         Kept();
         var file = Path.Combine(Headless.Meta("Here"), "numbers.txt");
@@ -120,6 +123,57 @@ internal static class Program {
             var grip = Ask("RpGripWork", how(), form, palm, 1f, spot);
             seen.Add(($"{name.Split(',')[0]}, {hand}{name[name.Split(',')[0].Length..]}", grip == null ? "none" : $"{Said(Of(grip, "At"))} {Said(Of(grip, "Axis"))} {Said(Of(grip, "Side"))} {Said(Of(grip, "Press"))} {Said(Of(grip, "Shape"))} {Said(Of(grip, "After"))}"));
         }
+    }
+
+    /// <summary>A tray on the open hand lies on all five fingers: none of them through it, none hanging under it.</summary>
+    private static void Tray() {
+        foreach(var (hand, (form, palm)) in hands) {
+            var grip = Ask("RpGripWork", How("Palm", .1300f), form, palm, 1f, 0f)!; var shape = (float[])Of(grip, "Shape")!; var under = ((Vector3)Of(grip, "At")!).Y; var root = (Vector3[])Of(form, "Root")!; var part = (float[,])Of(form, "Part")!; var worst = 0f; var says = "";
+            for(var f = 0; f < 5; f++) {
+                // (its joints as the shape has them: which way each part goes, up out of the palm)
+                var first = f == 0 ? 0 : 2 + (f - 1) * 3; var y = root[f].Y; for(var j = 0; j < (f == 0 ? 2 : 3); j++) y += Vector3.Normalize(new Vector3(shape[(first + j) * 6], shape[(first + j) * 6 + 1], shape[(first + j) * 6 + 2])).Y * part[f, j] * (j == 2 ? .6f : 1);
+                var off = (under - y - (f == 0 ? .19f : .085f)) * palm * 1000; says += $" {off:0.0}"; worst = MathF.Max(worst, MathF.Abs(off));
+            }
+            Check(under > .345f, $"a tray on a {hand} hand is clear of the ball of its thumb", under);   // (.32 of a palm out of it, on the hands the game draws)
+            Check(worst < 4, $"a tray on a {hand} hand lies on every finger", says + " mm");
+        }
+    }
+
+    /// <summary>The thumb of the hand that has a phone: on whatever it's sent to type or swipe at, on that and not in it; all over the keys, and a good way up a page.</summary>
+    private static void Typing() {
+        var phones = Headless.Dll.GetType("SlappyProps.ScenePhones")!; var thumbed = phones.GetMethod("Thumbed", Headless.Any)!; var on = Method("RpThumbOn", 7);
+        foreach(var (hand, (form, palm)) in hands) foreach(var (what, half, anchor, keys) in new[] { ("phone", .0381f, -.018f, false), ("flip phone", .0240f, -.040f, true) }) {
+            var low = (float)phones.GetMethod("HeldLow", Headless.Any)!.Invoke(null, [keys])!; Check(low < (keys ? .055f : .015f), $"a {what} is held at its end", low);
+            var tips = (float)phones.GetField("Tips", Headless.Any)!.GetRawConstantValue()!;
+            var grip = Ask("RpGripWork", How("Box", half, ("Faces", true), ("OverY", -low), ("Turned", tips), ("Phone", true)), form, palm, palm / .0754f, anchor)!; var size = palm / .0754f; Vector3 at = (Vector3)Of(grip, "At")!, top = (Vector3)Of(grip, "Axis")!, side = (Vector3)Of(grip, "Side")!, screen = Vector3.Cross(top, side);
+            var root = ((Vector3[])Of(form, "Root")!)[0]; var part = (float[,])Of(form, "Part")!; var toThumb = MathF.Sign(Vector3.Dot(side, root - at)); var axes = Headless.New("HandAxes", [("Wrist", Vector3.Zero), ("Fingers", Vector3.UnitX), ("Out", Vector3.UnitY), ("Thumb", Vector3.UnitZ), ("Long", 1f)]); var shape = (float[])Of(grip, "Shape")!;
+            // (tipped over to the thumb about where it's held)
+            var held = at - top * (low + anchor) * (size / palm); var tip_ = tips * MathF.PI / 180; { var by = Quaternion.CreateFromAxisAngle(top, tip_ * MathF.Sign(Vector3.Dot(Vector3.Cross(side * toThumb, -screen), top))); (side, screen) = (Vector3.Transform(side, by), Vector3.Transform(screen, by)); } at = held + top * (low + anchor) * (size / palm);
+            // (how far a stretch of a finger is into it, millimetres; its skin round it)
+            var into = 0f; float In(Vector3 a, Vector3 b) { var most = -99f; for(var i = 0; i <= 24; i++) { var p = (Vector3.Lerp(a, b, i / 24f) - held) * palm / size * 1000; float x = MathF.Abs(Vector3.Dot(p, side)) - half * 1000, y = Vector3.Dot(p, screen), z = Vector3.Dot(p, top) + (0 - low) * 1000; var q = new Vector3(x, MathF.Max(y - 6.2f, (keys ? -4.5f : -6.2f) - y), MathF.Max(z - (keys ? 0 : 73.5f), (keys ? -85 : -73.5f) - z)); most = MathF.Max(most, 6.4f - (Vector3.Max(q, Vector3.Zero).Length() + MathF.Min(0, MathF.Max(q.X, MathF.Max(q.Y, q.Z))))); } return most; }
+            var under = (float[])Of(grip, "After")!; var fingers = 0f; var holds = 0; var each = ""; for(var f = 1; f < 5; f++) { var p = ((Vector3[])Of(form, "Root")!)[f]; var most = -99f; for(var j = 0; j < 3; j++) { var k = (2 + (f - 1) * 3 + j) * 6; var next = p + Vector3.Normalize(new(under[k], under[k + 1], -under[k + 2])) * part[f, j]; most = MathF.Max(most, In(p, next)); p = next; } each += $" {most:0.0}"; fingers = MathF.Max(fingers, most); if(most > -5) holds++; }
+            // (the shapes' z goes from the thumb, a hand's to it: RpSetJoint. Read as it's written, all of this was looked for on the wrong side)
+            var lowKnee = 9f; Vector3 Miss(Vector2 to, out float pad) {
+                var goal = at + (side * (toThumb * to.X) + top * (to.Y - low - anchor) + screen * .0062f) * (size / palm); var made = (float[])on.Invoke(null, [shape, new float[84], form, axes, goal, -screen, 1f])!; Vector3 W(int i) => Vector3.Normalize(new(made[i], made[i + 1], -made[i + 2]));
+                var knee = root + W(0) * part[0, 0]; if(MathF.Abs(Vector3.Dot(knee - at, side)) * palm / size < half - .002f) lowKnee = MathF.Min(lowKnee, Vector3.Dot(knee - goal, screen) * palm / size);   // (beside it: nothing under it)
+                into = MathF.Max(into, In(root, knee)); var tip = knee + W(6) * part[0, 1] * .62f; var off = (tip - goal) * palm / size; pad = Vector3.Dot(off, screen); return off - screen * pad;
+            }
+            float worst = 0, deep = 9, all = 0; var looked = 0; var hit = new HashSet<(int, int)>(); Vector2 lo = new(9), hi = new(-9);
+            for(var id = 1L; id < 9; id++) for(var t = 0f; t < 30; t += 1 / 30f) {
+                var does = thumbed.Invoke(null, [id, t, keys])!; if((float)Of(does, "On")! < .9f) continue; var spot = (Vector2)Of(does, "At")!; var m = Miss(spot - (Vector2)Of(does, "Over")!, out var pad).Length(); looked++; all += m; worst = MathF.Max(worst, m); deep = MathF.Min(deep, pad); lo = Vector2.Min(lo, spot); hi = Vector2.Max(hi, spot); if(m < .0065f) hit.Add(((int)MathF.Round(spot.X * 1000), (int)MathF.Round(spot.Y * 1000)));
+            }
+            if(looks) Console.WriteLine($"     {hand}, {what}: off by {all / looked * 1000:0.0} mm, {worst * 1000:0.0} at most, its pad {deep * 1000:0.0} over the glass, its joint {lowKnee * 1000:0.0}, over {(hi - lo) * 1000:0} mm, {hit.Count} spots; the thumb {into:0.0} mm into its edge, the fingers{each}");
+            Check(into < 4 && holds >= 3 && fingers < 4, $"a {hand} hand's thumb goes round the edge of a {what}, not through it", $"{into:0.0} mm, the fingers{each}");
+            Check(looked > 200 && lowKnee > .008f && all / looked < .004f && worst < .011f && deep > .002f, $"a {hand} hand's thumb gets at what it's sent to on a {what}", $"{looked} looks, off by {all / looked * 1000:0.0} mm, {worst * 1000:0.0} at most, {deep * 1000:0.0} mm over it, its joint {lowKnee * 1000:0.0}");
+            Check(keys ? hit.Count >= 7 : (hi - lo).Y > .025f, keys ? $"a {hand} hand types on more than a key or two" : $"a {hand} hand swipes a good way up a screen", keys ? hit.Count : (hi - lo) * 1000);
+        }
+        // a page goes with the thumb for as long as that's on it, and on by itself after; mostly up, and never by a jump
+        float with = 0, up = 0, jump = 0, apart = 0; for(var id = 1L; id < 9; id++) {
+            (float Page, Vector2 At, float On) Now(float t) { var d = thumbed.Invoke(null, [id, t, false])!; return ((float)Of(d, "Page")!, (Vector2)Of(d, "At")!, (float)Of(d, "On")!); }
+            var had = Now(0); for(var t = 1 / 60f; t < 40; t += 1 / 60f) { var now = Now(t); if(now.On > .999f && had.On > .999f) { with += MathF.Abs(now.Page - had.Page); apart = MathF.Max(apart, MathF.Abs(now.Page - had.Page - (now.At.Y - had.At.Y))); } jump = MathF.Max(jump, MathF.Abs(now.Page - had.Page)); had = now; } up += had.Page;
+        }
+        if(looks) Console.WriteLine($"     a page: {with * 100 / 8:0} cm under the thumb, {up * 100 / 8:0} cm down it in 40 s, {jump * 1000:0.0} mm a frame at most, {apart * 1000:0.00} mm from the thumb");
+        Check(with / 8 > .30f && up / 8 > .5f && apart < .0005f && jump < .004f, "a page is pulled up by the thumb", $"{with / 8} {up / 8} {apart} {jump}");
     }
 
     // ---- which hold each prop has (without its rig: none of these goes by it)

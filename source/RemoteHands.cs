@@ -34,7 +34,7 @@ internal sealed class StateIn(StateIn.Part[] parts) {
 internal static class ArmSync {
     internal static void Write(StringBuilder text, HandHold hold) {
         // (a click the measured arm may take: said before it's settled, or theirs would start with a plain one)
-        if((hold.Arm.NewArm == null && ZoneDef.All[hold.Zone].Kind == ZoneKind.Skin ? ToldArm.None : hold.Arm.Told) is { } arm) {
+        if((hold.Arm.Told ?? (hold.Arm.NewArm == null && hold.LiesOnSkin ? ToldArm.None : null)) is { } arm) {
             text.Append(",\"na\":"); arm.Write(text);
             if(hold.Arm.Meet != default) text.Append(",\"nm\":[").Append(F(hold.Arm.Meet.X)).Append(',').Append(F(hold.Arm.Meet.Y)).Append(',').Append(F(hold.Arm.Meet.Z)).Append(']');   // (your other arm come to meet it: ArmMeet.cs)
         }
@@ -55,8 +55,9 @@ internal sealed class WantedHold {
     public int Side, Zone;
     public string To = string.Empty;
     public bool FingerAnal, Against;   // (fingering the butthole; their two hands stroking against each other)
-    public float Grip = float.NaN, Wheel, Elbow;
+    public float Grip = float.NaN, Wheel, Elbow; internal bool FingerCurl { get; set; }
     public int GripFrom;
+    internal float Squeeze { get; set; }   // (a throat: how hard they'd squeeze it, 0 to 1 - "sq")
     public bool Stroking;
     public float Tilt = float.NaN;
     public float Speed = float.NaN, Amount, Phase;
@@ -220,6 +221,7 @@ internal sealed class RemotePlayer {
         internal bool RefusesFluids(string ident) => Fluids?.Refuses(ident) ?? Refuses(ident);
         internal bool RefusesSomeFluids => (Fluids?.Denies ?? TouchDenies).Count > 0;
         internal readonly HashSet<string> HandDenies = new(), HandAccepts = new();   // (whose hand they've just said no to, whose they take - by code)
+        internal ChokeSaid Choke { get; } = new();              // (whose squeezing hand they take, how much breath they've left: Chokes.cs)
         internal volatile bool DpsOkNow;                        // (DPS allowed with them now - worked out each frame on the UI: milking you by hand)
     }
 
@@ -318,6 +320,7 @@ internal sealed class RemotePlayer {
         internal bool? PenisPhysicsOn;                        // (their shaft's physics on)
         internal float? PenisSoftNow;                         // (how soft theirs is going, as they have it - 0 hard, 1 soft)
         internal bool PenisSoftTransfer;                      // (theirs keeps its Customize+ spacing when soft - SoftSpacing.cs)
+        internal int PenisSoftBend;                           // percentage of their spacing that follows the resting bend
         internal bool PenisHeldSoft;                          // (/slappy soft: theirs kept soft)
         internal int PenisHardCount, PenisHardSeen = -1;       // (/slappy hard: each one sent - and the last one seen here)
         internal (bool Softens, bool Shrinks)? PenisSoft;     // (after coming: their shaft softens, their balls draw in)
@@ -335,7 +338,7 @@ internal sealed class RemotePlayer {
         internal (int Count, Vector3 At, uint On, Vector3 Local)? ClimaxAim;   // (their aimed climax, as sent: which of theirs, where - on whose skin)
         internal string[]? CumGroup;   // (who they've grouped with, no DPS - CumGroup.cs)
         internal int ClimaxStarts = -1;                        // (how often they came - a new one: their shots shown here)                         // (how often they pressed the heart in a DPS - a new one: it plays here too)
-        internal int FloodStarts = -1;                         // (how many push-outs they've started - -1 not heard yet)
+        internal ReleasePlan? Release { get; set; } internal int FloodStarts = -1;   // (how many push-outs they've started - -1 not heard yet)
     }
 
     internal struct LiquidsSide {
@@ -622,7 +625,7 @@ internal sealed class RemoteHands(Settings config, Scene scene, Pairs pairs, Pai
                 if(float.IsNaN(hold.Arm.ElbowGoal)) hold.Arm.ElbowTwist = w.Elbow;   // (a new hold: there at once; after, on its way - told 10 times a second)
                 hold.Arm.ElbowGoal = w.Elbow;
                 hold.Grip.GripFrom = w.GripFrom;
-                hold.Grip.StrokeNudge = w.Nudge;
+                (hold.Grip.StrokePose, hold.Grip.StrokeNudge) = (w.FingerCurl ? StrokePose.FingerCurl : StrokePose.Standard, w.Nudge);
                 hold.Grip.FingerHigh = w.FingerHigh;
                 hold.Grip.PatTurn = w.PatTurn;
                 hold.Grip.PatMode = w.PatMode;

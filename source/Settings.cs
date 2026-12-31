@@ -18,8 +18,9 @@ public sealed class Settings : IPluginConfiguration {
     public List<string>? Migrated;               // (what was done once to these by a newer version, by name: Migrations.cs)
     public bool Enabled = true;
     public bool InGpose = true, InDuty = false;   // also works in GPose / in duties (never in combat)
-    public int Key = (int)VirtualKey.MENU;      // hold this to grab / slap (Alt to start)
-    public int GroupKey = (int)VirtualKey.CONTROL; // hold this instead to grab / slap both cheeks or both breasts at once
+    public bool AutoTargetNewActors = false;      // GPose: make a newly spawned clone or MCDF actor the camera target
+    public int Key = (int)VirtualKey.MENU;      // hold this to grab / slap (Alt to start). 0 = not set
+    public int GroupKey = (int)VirtualKey.CONTROL; // hold this instead to grab / slap both cheeks or both breasts at once. 0 = not set
     public int HandLockKey = (int)VirtualKey.L;                     // press: your hands stay where they hold (again: let go). 0 = not set
     public bool ChatMuted;                      // the plugin's own chat lines off (General tab: Turn off Slappy chat messages)
     public bool DebugLog;                       // logging on (/slappy debug, or the dev window) - off by default: nothing logged but errors
@@ -93,25 +94,36 @@ public sealed class Settings : IPluginConfiguration {
     public bool RpPoolWalks = true, RpPoolLeft;   // (...round the table to your shot by itself; left-handed)
     public System.Numerics.Vector2 RpPoolAt = new(-1, -1);
     public bool RpCardHosted, RpWheelHosted, RpCardEye, RpCardAbove, RpCardWalks = true, RpCardPlayers = true;   // (card tables: you deal at poker; through your own eyes; to your seat by itself)
+    public float RpPoolSize = 1;                // (...a pool)
+    public bool RpRooms = true;                 // (under water, in steam: seen on your own screen)
+    public bool RpWetSkin = true;               // (wet skin out of the water, sweat in a sauna)
+    public Dictionary<string, float>? RpSizes;  // (what else there is to put up, by its type: 1 to 2)
+    public int RpSaunaWalls;                    // (a sauna's walls, on your own screen: 0 out of the way while you're sat in it, 1 always, 2 never)
+    public float RpTubSize = 1;                 // (how big a hot tub of yours comes: 1 to 2)
     public float RpCardSize = 1, RpBoardSize = 1;   // (how big a card table or a wheel, a board of yours comes: 1 to 2, TableSizing.cs)
     public long RpCardMin = 1_000_000, RpCardMost, RpCardBig, RpCardBank;
     public int RpCardSecs;                        // (how long a turn or the betting may take; 0: as long as that game usually gives, over 45: no limit)
     public int RpCardPace, RpCardPlays; public List<string>? RpCardDares; public bool RpJackSurrender, RpJackInsure;   // (how fast it goes on: CardPace; for gil, for dares, for both; the dares, none yet: the usual ones; blackjack's rules that not every table has)
     public System.Numerics.Vector2 RpCardAt = new(-1, -1);
     public List<Plugin.CardOwe>? RpCardOwed;      // (what's still to be paid: only here)
+    public float RpCuffUp, RpCuffOut, RpCuffApart;      // (handcuffs: how high, how far out, how far apart the wrists are)
+    public int RpSitPose;                              // (which of the game's ways of sitting: at a table, on a chair of ours)
     public int RpBoardGame, RpBoardRules, RpBoardMinutes, RpBoardPlus; public long RpBoardStake; public bool RpBoardFlat = true, RpBoardEye, RpBoardAbove, RpBoardMustTake;   // (chess, checkers: which, by what rules, the clock, what for; the board on the screen, where)
+    public int RpGameKeyboard; // Minigame keys: 0 follows Windows, 1 QWERTY, 2 AZERTY.
     public int RpRaceLaps = 3, RpRacePace = 0, RpRaceKart = -1, RpRaceSeen; public bool RpRaceThings = true; public float RpRaceHead = 3.2f, RpRaceSize = .5f, RpRaceLift = .45f; public Dictionary<string, float>? RpRaceBests; public Dictionary<string, System.Numerics.Vector3>? RpGameViews; public bool RpGameHelp = true; public List<string>? RpKeysHidden; public int RpJackSplit, RpJackCharlie; public bool RpGameHidesHud = true;   // (the little race tracks)
     public bool RpFire = true, RpFireLight = true, RpFireSoft;   // (fireworks: drawn; lighting up what's round them; softer flashes)
     public Dictionary<string, int[]>? RpFireSets;   // (...how each kind was last set: which, its two colours, how high)
     public bool RpBubble = true;                  // (the little bubble for what you hold: PropBubble.cs)
     public bool RpLoose = true;                                  // (the props' models with no character to them: RpWeapon.cs)
+    public bool FetchPropsAhead = true, FetchBubble = true;      // (props' models: downloaded before anybody uses them, and a bubble that says so: PropFetch.cs)
+    public System.Numerics.Vector2 FetchBubbleAt = new(-1, -1);  // (...where it was left; -1: not moved yet)
     public float RpBubbleScale = 1, RpBubbleOpacity = 1;
     public System.Numerics.Vector2 RpBubbleAt = new(-1, -1);      // (...where it was left; -1: not placed yet)
     public bool RpIce = true;                     // (a glass taken out that comes with ice: with it)
     public float RpLipAt, RpLollyAt;              // (...and where in the lips: 0 their middle, 1 the left corner, -1 the right. The other: a lollipop)
     public bool RpSmoke = true;                 // (RP props: smoke off a cigarette, blown out, a vape's - and a fizzy drink's bubbles: PropSmoke.cs)
     public int RpHolds;                        // (RP props: whose own places are the new ones - an old move on one of those would come on top)
-    public float RpPuffs = 1;                   // (RP props: how often one that's puffed on by itself is: 1 as it is, 2 twice as often)
+    public float RpPuffs = .5f;                 // (RP props: how often one that's puffed on by itself is: 1 as it was, .5 as people really do)
     public float RpLife = 1;                    // (RP props: how much a hand that only holds one moves by itself, 0 to 2)
     public bool ShowPosePreview = true;         // (a sign's or a toy's hand lit itself, to move it by - HandleGhost.cs; off: a circle)
     public bool DrawInPicture = true;           // (all of ours that's drawn in the game's picture: previews, smoke, pours, the drunk screen - OverlayGate.cs)
@@ -167,6 +179,7 @@ public sealed class Settings : IPluginConfiguration {
     public float EarRadius = 0.01f;
     public float PenisFit = 1f;
     public bool MoreArmExamples = true;         // the elbow: the worked-out example arms used too, where no posed one is near (hips, thighs, shoulders from the side...)
+    public bool ContactArms = false;           // (read by nothing any more: there is one arm solver)
     public bool SteadyElbows = false;           // a held arm's elbow kept where it was (turned with your upper body), not wherever the animation swings it
     public bool PenisAdaptiveGrip = true;      // the penis grip made for where the arm comes from (else the one grip from the animation)
     public float PenisGripTilt = 15f;           // (degrees) the hand slanted along the shaft, the thumb's way
@@ -193,7 +206,8 @@ public sealed class Settings : IPluginConfiguration {
     public bool LeadByHand = false;             // holding someone's hand and slow-walking: they walk along (on your screen)
     public bool ClickMoveTest = false;          // test: Shift + left-click the ground to walk there
     public bool VanillaFollow = false;          // led by the hand / on a leash: your game's own /follow does the walking (not the plugin's)
-    public bool WalkWithPair = false;           // a pair leading you by the hand: your character walks with them (the game's movement input - instead of /follow)
+    public bool FollowThroughDoors;            // (off) whoever leads you goes through a door, to another area, by a shard: you go after them. And leading somebody, they're told where you went
+    public bool WalkWithPair = true;           // a pair leading you by the hand: your character walks with them (the game's movement input - instead of /follow)
     public float LeadTrail = 0.05f;             // leading by the hand: how far they walk behind your shoulder, more the quicker you go (0 = level beside you)
     public float LeadStart = 0.4f;              // leading by the hand: the trail / drag they start with as you set off (eased to the sliders over the catch up time)
     public float LeadSettle = 1f;                // leading by the hand: how long (seconds) after setting off the trail / drag takes to ease to the sliders
@@ -316,12 +330,19 @@ public sealed class Settings : IPluginConfiguration {
     public float MoanVolume = 1f;               // ...this loud (up to 2)
     public bool IntroSeen;                      // the introduction (IntroWindow.cs) skipped or done: never shown again
     public HandStroke[] HandStrokes = { new(), new() };
+    public bool[] HandAutoGrip = [true, true];   // left, right: choose the side and thumb without changing saved choices
+    public bool[] HandFingerCurl = [false, false];   // left, right: curl two fingers from the front
     public int HandTiming;                      // ...two hands stroking: 0 each on its own, 1 in sync, 2 against each other
     public List<CageSetup> Cages = new();       // gear pieces set up as chastity cages (Cages.cs)
     public bool CageSquirt;                     // ...coming in one: it squirts out of the hole instead of cum
     public int CageSquirtStyle;                 // ...as a stream (0) or a splash (1)
     public List<HolePreset>? HolePresets = new();   // hole presets: the three spots by name (HolePresets.cs)
     public List<DpsPreset>? DpsPresets = new();   // DPS presets, by name (DpsPresets.cs)   // a hand DPS (HandDps.cs): each hand's own strokes - left, right
+    public Dictionary<string, string> DpsPresetLastByActor = new();   // who someone is (PresetKeys.cs) - the DPS preset last loaded or saved for them
+    public Dictionary<string, string> HolePresetLastByActor = new();   // ...the hole preset last loaded or saved for them
+    public string DpsPresetLast = string.Empty;     // ...and the one last put into your own saved settings
+    public string HolePresetLast = string.Empty;
+    public Dictionary<string, string> SceneRoleByActor = new();   // ...giver or receiver in the actors' table, as they last had it (SceneRoles.cs)
     public bool AutoAlign = true;              // Give / Receive: lined up first (SimpleHeels) and the animations started over together - off: neither
     public bool FacesOn = true;                 // reactive faces in a DPS (Faces.cs)...
     public float FaceStrength = 1f;             // ...this strong (0 to 1.5)
@@ -399,6 +420,11 @@ public sealed class Settings : IPluginConfiguration {
     public bool CumSplats = true;                     // (...how it looks: smooth blobs and ropes - or gobs with fingers, thrown-off droplets, uneven ropes)
     public bool CumDroplets = true;              // (...droplets with the ropes - off: ropes only)
     public bool CumOn = true;                    // (off: no cum at all on your screen - yours or anyone's: no shots, gush, drips, puddles, leftovers)
+    public bool DynamicFilling = true;          // local reservoirs, measured releases and drips
+    public bool FrontBellyFills;
+    public float FrontFillStrength = .5f, RearFillStrength = 1f; // local fractions of full swell
+    public bool FadeFloorFluids = true;           // local only, nominal lifetimes below in minutes
+    public int FloorDropMinutes = FloorFade.DropMinutes, FloorRopeMinutes = FloorFade.RopeMinutes, FloorPoolMinutes = FloorFade.PoolMinutes;
     public float CumSurfaceOffset = -2f;          // (...what someone's lying on, taken as a floor: this much higher / lower - cm)            // (...the drip puddle's widest - cm across)                 // (...settled cum kept till a zone change - drawn near the camera only)
     public float CumAmount = 2f;                 // (...how much: blobs, strands and thickness - 1 as it was)
     public float CumSpread = 0.75f;               // (...how scattered: 0 straight, 1 all over)
@@ -458,6 +484,7 @@ public sealed class Settings : IPluginConfiguration {
     public float PenisSwingDown = 120f;         // ...how far down
     public float PenisSoftOut = 0f, PenisSoftUp = 0f;   // ...soft: moved out from the body (+) / in, and up (+) / down, cm
     public bool PenisSoftTransfer;              // ...soft: its bones as far apart as your Customize+ profile has them
+    public int PenisSoftBend;                  // how much of that spacing follows the resting bend, in percent
     public float PenisSwingSides = 35f;         // ...and how far to either side
     public bool BallsShrink = true;             // after coming: your balls draw in a while (3 minutes)
     public int BjSuckSound;                     // DPS mouth: which sucks (0: picked by the stroke)...

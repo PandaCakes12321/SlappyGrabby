@@ -101,7 +101,7 @@ internal static class DpsReset {
 
     // (what's in each dropdown - by its number; "M:" yours alone: not put back while editing an actor)
     internal static readonly Dictionary<int, string[]> DpsSectionResets = new() {
-        [0] = new[] { nameof(Settings.HandStrokes), nameof(Settings.HandTiming) },
+        [0] = new[] { nameof(Settings.HandStrokes), nameof(Settings.HandTiming), nameof(Settings.HandAutoGrip), nameof(Settings.HandFingerCurl) },
         [17] = new[] {
             nameof(Settings.SndStrokeOn), nameof(Settings.SndStrokeVolume), nameof(Settings.SndFingerOn), nameof(Settings.SndFingerVolume),
             nameof(Settings.SndTitsOn), nameof(Settings.SndTitsVolume), nameof(Settings.SndSquelchOn), nameof(Settings.SndSquelchVolume),
@@ -136,11 +136,12 @@ internal static class DpsReset {
             nameof(Settings.OralLickVolume), nameof(Settings.OralLickGap), nameof(Settings.OralRimGap),
         },
         [6] = new[] {
-            nameof(Settings.ButtholeOpens), nameof(Settings.ButtholeStrength), nameof(Settings.ButtholeGapes), nameof(Settings.BellyFills),
+            nameof(Settings.ButtholeOpens), nameof(Settings.ButtholeStrength), nameof(Settings.ButtholeGapes), nameof(Settings.BellyFills), "M:" + nameof(Settings.RearFillStrength),
             "M:" + nameof(Settings.HolesFit),
         },
         [7] = new[] {
             nameof(Settings.IHavePussy), nameof(Settings.PussyOpens), nameof(Settings.PussyStrength), nameof(Settings.PussyGapes),
+            "M:" + nameof(Settings.FrontBellyFills), "M:" + nameof(Settings.FrontFillStrength),
             "M:" + nameof(Settings.HolesFit),
         },
         [8] = new[] {
@@ -161,7 +162,8 @@ internal static class DpsReset {
             nameof(Settings.IHavePenis), nameof(Settings.PenisPhysicsOn), nameof(Settings.PenisRests), nameof(Settings.PenisSoftens),
             nameof(Settings.PenisPermaSoft), nameof(Settings.PenisSoftAfterCums), nameof(Settings.PenisStaysHard), nameof(Settings.PenisSwingUp),
             nameof(Settings.PenisSwingDown), nameof(Settings.PenisSwingSides), nameof(Settings.PenisSoftOut), nameof(Settings.PenisSoftUp),
-            "M:" + nameof(Settings.PenisSoftTransfer), nameof(Settings.BallPhysics), nameof(Settings.BallsShrink), nameof(Settings.BallDroop),
+            "M:" + nameof(Settings.PenisSoftTransfer), "M:" + nameof(Settings.PenisSoftBend),
+            nameof(Settings.BallPhysics), nameof(Settings.BallsShrink), nameof(Settings.BallDroop),
             nameof(Settings.BallDroopMost), nameof(Settings.BallLower), nameof(Settings.CumShowTip), nameof(Settings.PenisTip),
             nameof(Settings.PenisTipSet), nameof(Settings.PenisTipSetF), nameof(Settings.DripTipAlong), nameof(Settings.DripTipUp),
             nameof(Settings.DripTipSide), nameof(Settings.CumTipAlong), nameof(Settings.CumTipUp), nameof(Settings.CumTipSide),
@@ -173,6 +175,8 @@ internal static class DpsReset {
             nameof(Settings.MilkDrips), nameof(Settings.MilkDripsDps), nameof(Settings.LactateOnClimax), nameof(Settings.PussyDrips),
             nameof(Settings.SquirtOnClimax), nameof(Settings.MilkThickness), nameof(Settings.SquirtThickness), nameof(Settings.MilkSpotSet),
             nameof(Settings.SquirtSpotSet),
+            "M:" + nameof(Settings.DynamicFilling), "M:" + nameof(Settings.FadeFloorFluids), "M:" + nameof(Settings.FloorDropMinutes),
+            "M:" + nameof(Settings.FloorRopeMinutes), "M:" + nameof(Settings.FloorPoolMinutes),
         },
         [11] = new[] {
             nameof(Settings.PermaDangle), nameof(Settings.DangleStyle), nameof(Settings.DangleParts), nameof(Settings.DangleStrength),
@@ -191,7 +195,9 @@ internal static class DpsReset {
             if(spec.StartsWith("M:")) { if(mine != null && !ResetIsDefault(mine, SettingsDefaults, spec[2..])) return false; continue; }
             if(spec == nameof(Settings.HandStrokes)) {
                 foreach(var stroke in of.HandStrokes ?? Array.Empty<HandStroke>())
-                    if(stroke != null) foreach(var f in typeof(HandStroke).GetFields()) if(!Equals(f.GetValue(stroke), f.GetValue(new HandStroke()))) return false;
+                    if(stroke != null) foreach(var f in typeof(HandStroke).GetFields()) {
+                        if(!Equals(f.GetValue(stroke), f.GetValue(HandStrokeDefault))) return false;
+                    }
                 continue;
             }
             if(!ResetIsDefault(of, SettingsDefaults, spec)) return false;

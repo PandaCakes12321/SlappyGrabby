@@ -5,7 +5,6 @@ using System.Runtime.InteropServices;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Windowing;
-using static GrabbySlappy.GposeActions;
 using static GrabbySlappy.Look;
 
 namespace GrabbySlappy;
@@ -13,13 +12,13 @@ namespace GrabbySlappy;
 /// <summary>One hand's strokes in a hand DPS (HandDps.cs).</summary>
 public sealed class HandStroke {
     public float Speed = 80f;     // strokes a minute
-    public float Amount = 0.6f;   // how much of the shaft each goes along (0.1 - 1)
+    public float Amount = 0.6f;   // share of full length before clearance (0.1 - 1)
     public float RangeLow = -1f, RangeHigh = -1f;   // (FORK) from / to along the shaft (0 base - 1 tip); below 0 (low): by the amount alone
-    public int From;              // where round it: 0 the side (where the arm comes from), 1 the top, 2 underneath
+    public int From;              // 0 side, 1 top, 2 underneath
     public float Left, Up;        // moved off the shaft: left / right, up / down of it (metres)
     public float FingerLeft, FingerHigh, FingerForward;   // fingering, moved off her pussy: toward her left / right, up / down her, her front / her back (metres, 5 cm at most)
     public float Thick;           // the shaft taken as this much thicker for the grip (metres, on its radius)
-    public int Thumb;             // the thumb toward: 0 the tip, 1 the base
+    public int Thumb;             // 0 tip, 1 base
     public int Motion;                // on a penis: 0 by itself (tapped if it's the flaccid one), 1 always stroked, 2 always tapped
     public float PatSpeed = 60f;      // a flaccid penis: pats a minute
     public float PatStrength = 0.5f;  // ...how hard (0.1 - 1)
@@ -574,7 +573,7 @@ internal sealed class DpsPages(Settings mainConfig, ActorSettings actorSettings,
     ];
 
     internal bool DpsSections(Settings config) {
-        var changed = handDpsEdit.HandDpsSettings(config, Scale);
+        var changed = handDpsEdit.HandDpsSettings(config, Scale, actorSettings.SceneMode ? actorSettings.EditedActor : 0);
         changed |= dropdowns.TakeReset();
         var now = new Activity(spots, dps, oral);
         sections ??= MakeSections();
@@ -827,6 +826,36 @@ internal sealed class DpsPages(Settings mainConfig, ActorSettings actorSettings,
         changed |= ResetIcon(config, nameof(Settings.SquirtOnClimax));
         ImGui.TextDisabled(actorSettings.EditingAnActor && !fluidPick.FluidYours(config) ? "Applies to this actor only (visible only to you)." : "Visible to your pairs within 8 m.");
         fluidPick.DrawFluidSpots(config);
+        ImGui.Separator();
+        ImGui.TextUnformatted("Internal fluids");
+        changed |= UiToggle("Dynamic filling##liquids", ref mainConfig.DynamicFilling);
+        if(ImGui.IsItemHovered()) PluginTip.Text("Track each spot separately. Hover Push out on the heart to release some or all. Changing modes clears your fill levels.");
+        changed |= ResetIcon(mainConfig, nameof(Settings.DynamicFilling));
+        ImGui.Separator();
+        ImGui.TextUnformatted("Floor fluids");
+        changed |= UiToggle("Fade floor fluids##liquids", ref mainConfig.FadeFloorFluids);
+        if(ImGui.IsItemHovered()) PluginTip.Text("Gradually shrink fluids on the floor on your screen only. Marks on characters stay as they are.");
+        changed |= ResetIcon(mainConfig, nameof(Settings.FadeFloorFluids));
+        if(mainConfig.FadeFloorFluids) {
+            ImGui.Indent();
+            Duration("Droplets##floor", ref mainConfig.FloorDropMinutes, FloorFade.DropMinutes);
+            changed |= ResetIcon(mainConfig, nameof(Settings.FloorDropMinutes));
+            Duration("Ropes##floor", ref mainConfig.FloorRopeMinutes, FloorFade.RopeMinutes);
+            changed |= ResetIcon(mainConfig, nameof(Settings.FloorRopeMinutes));
+            Duration("Puddles##floor", ref mainConfig.FloorPoolMinutes, FloorFade.PoolMinutes);
+            changed |= ResetIcon(mainConfig, nameof(Settings.FloorPoolMinutes));
+            ImGui.Unindent();
+        }
+
+        void Duration(string label, ref int minutes, int defaultMinutes) {
+            var max = defaultMinutes * 2;
+            var value = Math.Clamp(minutes, 1, max);
+            ImGui.SetNextItemWidth(220 * Scale);
+            if(ImGui.SliderInt(label, ref value, 1, max, "%d min", ImGuiSliderFlags.AlwaysClamp)) {
+                (minutes, changed) = (value, true);
+            }
+            if(ImGui.IsItemHovered()) PluginTip.Text("Approximate lifetime. Fading starts halfway through. Larger drops last longer.");
+        }
         return changed;
     }
 
@@ -919,7 +948,7 @@ internal sealed class DpsPages(Settings mainConfig, ActorSettings actorSettings,
         if(ImGui.IsItemHovered()) PluginTip.Text("Closes an eye when cum lands on or near it.");
         changed |= ResetIcon(config, nameof(Settings.CumEyeClose));
         ImGui.SameLine();
-        ImGui.BeginDisabled(keptFluid.Count == 0);
+        ImGui.BeginDisabled(keptFluid.Count == 0 && !climaxes.Filled(0) && !climaxes.Filled(1));
         if(ImGui.Button("Clean up##cum")) keptFluid.AskCleanAll();
         ImGui.EndDisabled();
         ImGui.EndDisabled();
@@ -936,7 +965,7 @@ internal sealed class DpsPages(Settings mainConfig, ActorSettings actorSettings,
         var changed = false;
         // (the pussy's: counted as having one whatever's found on the body - and so no penis: "I have a penis" off)
         if(which == 0) {
-            if(UiToggle(actorSettings.EditingAnActor ? "Actor has a pussy##ihavepussy" : "I have a pussy##ihavepussy", ref config.IHavePussy)) {
+            if(UiToggle(actorSettings.EditingAnother ? "Actor has a pussy##ihavepussy" : "I have a pussy##ihavepussy", ref config.IHavePussy)) {
                 if(config.IHavePussy) config.IHavePenis = false;
                 changed = true;
             }
@@ -957,8 +986,31 @@ internal sealed class DpsPages(Settings mainConfig, ActorSettings actorSettings,
         changed |= ResetIcon(config, which == 1 ? nameof(Settings.ButtholeGapes) : nameof(Settings.PussyGapes));
         if(which == 1) {
             changed |= UiToggle("Belly fills up##bellyfills", ref config.BellyFills);
-            if(ImGui.IsItemHovered()) PluginTip.Text("Swells with each climax inside. Push out to empty.");
+            if(ImGui.IsItemHovered()) PluginTip.Text(actorSettings.EditingAnActor
+                ? "Swells with each climax inside. Push out to empty."
+                : "Belly swelling follows the amount left in your anus. With Dynamic filling off under Liquids, it recedes over time as before.");
             changed |= ResetIcon(config, nameof(Settings.BellyFills));
+        } else if(!actorSettings.EditingAnActor) {
+            ImGui.BeginDisabled(!mainConfig.DynamicFilling);
+            changed |= UiToggle("Belly fills up##frontfill", ref mainConfig.FrontBellyFills);
+            if(ImGui.IsItemHovered()) PluginTip.Text("Belly swelling follows the amount left in your pussy and decreases as fluid drains.");
+            changed |= ResetIcon(mainConfig, nameof(Settings.FrontBellyFills));
+            ImGui.EndDisabled();
+            if(!mainConfig.DynamicFilling) ImGui.TextDisabled("Enable Dynamic filling under Liquids to use this option.");
+        }
+        if(mainConfig.DynamicFilling && !actorSettings.EditingAnActor) {
+            ref var strengthScale = ref (which == 0 ? ref mainConfig.FrontFillStrength : ref mainConfig.RearFillStrength);
+            ImGui.BeginDisabled(!(which == 0 ? mainConfig.FrontBellyFills : config.BellyFills));
+            var value = strengthScale * 100;
+            ImGui.SetNextItemWidth(160 * Scale);
+            if(ImGui.SliderFloat($"Strength##fill{which}", ref value, 0, 100, "%.0f%%")) {
+                strengthScale = Math.Clamp(value / 100, 0, 1);
+                changed = true;
+            }
+            if(ImGui.IsItemHovered()) PluginTip.Text("Adjusts how much this spot contributes to belly swelling. Capacity and drain speed stay the same.");
+            if(which == 0) changed |= ResetIcon(mainConfig, nameof(Settings.FrontFillStrength));
+            else changed |= ResetIcon(mainConfig, nameof(Settings.RearFillStrength));
+            ImGui.EndDisabled();
         }
         return changed;
     }
@@ -1056,7 +1108,7 @@ internal sealed class DpsShaftPage(Settings mainConfig, ActorSettings actorSetti
     /// <summary>The Penis dropdown - and at its bottom, the cages set up.</summary>
     internal bool PenisSettings(Settings config) {
         var changed = PenisSettingsBody(config);
-        if(!actorSettings.EditingAnActor && ImGui.TreeNode("Cage Setup##cagesetup")) {
+        if(!actorSettings.EditingAnother && ImGui.TreeNode("Cage Setup##cagesetup")) {
             if(SelfActor() is { } me && cages.CageOf(me.Address) is { } cage)
                 ImGui.TextDisabled($"Wearing cage: {(cage.Item != 0 && clothes.Name(cage.Item) is { } n ? n : "configured")} - shots and drips come from its hole.");
             changed |= UiToggle("Squirt in cages##cagesquirt", ref config.CageSquirt);
@@ -1079,7 +1131,7 @@ internal sealed class DpsShaftPage(Settings mainConfig, ActorSettings actorSetti
         var changed = false;
         // (the four toggles: two a row)
         var column = 190 * Scale;
-        if(UiToggle(actorSettings.EditingAnActor ? "Actor has a penis##ihavepenis" : "I have a penis##ihavepenis", ref config.IHavePenis)) {
+        if(UiToggle(actorSettings.EditingAnother ? "Actor has a penis##ihavepenis" : "I have a penis##ihavepenis", ref config.IHavePenis)) {
             if(config.IHavePenis) config.IHavePussy = false;   // (the two: one or the other)
             changed = true;
         }
@@ -1098,8 +1150,8 @@ internal sealed class DpsShaftPage(Settings mainConfig, ActorSettings actorSetti
         changed |= ResetIcon(config, nameof(Settings.PenisPhysicsOn));
         // (which one you wear - read off your body, looked at again now: only its opening shown)
         // (an actor's settings shown: its body's, not yours)
-        var theirs = actorSettings.EditingAnActor;
-        var whose = theirs ? dpsProfiles.HoleActor : SelfActor()?.Address ?? 0;
+        var theirs = actorSettings.EditingAnother;
+        var whose = actorSettings.EditingAnActor ? dpsProfiles.HoleActor : actorSettings.You;
         var mode = whose != 0 ? penisModes.PenisModeOf(whose) : PenisNone;
         if(whose != 0) RequestSkin(whose);
         ImGui.TextUnformatted(theirs
@@ -1142,7 +1194,15 @@ internal sealed class DpsShaftPage(Settings mainConfig, ActorSettings actorSetti
                 changed |= UiToggle("Keep Customize+ spacing (experimental)##penissofttransfer", ref config.PenisSoftTransfer);
                 if(ImGui.IsItemHovered()) PluginTip.Text("If your Customize+ profile moves the bones of your penis, it keeps that shape as it goes soft. Your pairs see it too.");
                 changed |= ResetIcon(config, nameof(Settings.PenisSoftTransfer));
-                if(config.PenisSoftTransfer) ImGui.TextWrapped(shafts.SoftSpacingSaid);
+                if(config.PenisSoftTransfer) {
+                    ImGui.Indent();
+                    ImGui.TextWrapped(shafts.SoftSpacingSaid);
+                    ImGui.SetNextItemWidth(220 * Scale);
+                    changed |= ImGui.SliderInt("Resting bend##penissoftbend", ref config.PenisSoftBend, 0, 100, "%d%%", ImGuiSliderFlags.AlwaysClamp);
+                    if(ImGui.IsItemHovered()) PluginTip.Text("Turn this up if your penis hangs too straight when soft.\nTurn it down if it clips into your thighs.");
+                    changed |= ResetIcon(config, nameof(Settings.PenisSoftBend));
+                    ImGui.Unindent();
+                }
             }
             ImGui.TreePop();
             }
@@ -1392,107 +1452,29 @@ internal sealed class DpsSpotPage(ActorSettings actorSettings, DpsProfiles dpsPr
     }
 }
 
-/// <summary>Draws the GPose giver, receiver, and action picker for staging posed DPS and pair interactions.</summary>
-internal sealed class DpsPosePage(Settings mainConfig, DpsActors dpsActors, PosedDps posedDps, ClimaxHearts hearts,
-    TestToy testToy, Carrying carrying, Holds holds, Leashes leashes, Action save, Func<float, string, bool> speedSlider) {
-    // (GPose: who's picked as the giver / the receiver, and the spot)
-    private nint poseGiver, poseReceiver;
-    private int poseAction;
-
-    /// <summary>GPose: givers and receivers picked by hand - any number of givers on a receiver, a giver a receiver too.</summary>
+/// <summary>Where posing a scene is found in GPose - the DPS window's actors' table - with the climax heart beside it.</summary>
+internal sealed class DpsPosePage(DpsActors dpsActors, PosedDps posedDps, ClimaxHearts hearts) {
+    /// <summary>(The DPS tab) a line saying where the scene's made.</summary>
     internal void DpsPose() {
         if(!Client.IsGPosing) { ImGui.TextDisabled("In GPose, choose who gives and who receives here."); return; }
-        var actors = dpsActors.DpsPoseActors();
-        // (a DPS brought in with someone who has no actor here is listed all the same)
-        if(actors.Count < 2 && posedDps.All.Count == 0) { ImGui.TextDisabled("Two characters are needed in GPose."); return; }
-        string NameOfActor(nint a) { foreach(var (address, name) in actors) if(address == a) return name; return "..."; }
+        var message = dpsActors.DpsPoseActors().Count < 2 && posedDps.All.Count == 0
+            ? "Add another actor in the DPS window to create a scene."
+            : "Manage roles and scene entries in the DPS window's actor table.";
         // (as the rest of the DPS window: rounded, the tiles' colours)
         Look.DpsComboStyle(true);
-        try { DpsPoseBody(actors, NameOfActor); } finally { Look.DpsComboStyle(false); }
-    }
-
-    private void DpsPoseBody(List<(nint Address, string Name)> actors, Func<nint, string> NameOfActor) {
-        // (the room to the right of it: the climax heart, brought up and put away)
-        {
-            var back = ImGui.GetCursorPos();
-            var side = ImGui.GetFrameHeight() * 2 + ImGui.GetStyle().ItemSpacing.Y;
-            var rightEdge = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
-            if(rightEdge - side > back.X + 330 * Scale) {
-                ImGui.SetCursorPos(new Vector2(rightEdge - side, back.Y));
+        try {
+            var row = ImGui.GetCursorPos();
+            var side = ImGui.GetFrameHeight();
+            var rightEdge = row.X + ImGui.GetContentRegionAvail().X;
+            if(rightEdge - side > row.X + ImGui.CalcTextSize(message).X + ImGui.GetStyle().ItemSpacing.X) {
+                ImGui.SetCursorPos(new Vector2(rightEdge - side, row.Y));
                 var up = hearts.HeartForced;
-                var pressed = Look.ActionButton("##dpsposeheart", Dalamud.Interface.FontAwesomeIcon.Heart,
-                    null, new Vector2(side), up, Look.Coral, PanelSelection);
-                if(pressed) hearts.HeartToggle();
+                if(Look.ActionButton("##dpsposeheart", Dalamud.Interface.FontAwesomeIcon.Heart, null, new Vector2(side), up, Look.Coral, PanelSelection)) hearts.HeartToggle();
                 if(ImGui.IsItemHovered()) PluginTip.Text(up ? "Hide climax heart" : "Show climax heart");
-                ImGui.SetCursorPos(back);
+                ImGui.SetCursorPos(row);
             }
-        }
-        void Pick(string label, ref nint picked) {
-            // (the eye: that one targeted in GPose - to see who's who)
-            var known = picked != 0 && NameOfActor(picked) != "...";
-            if(!known) ImGui.BeginDisabled();
-            bool look;
-            try {
-                using var iconFont = SharpFonts.Icon();
-                look = ImGui.Button($"{Dalamud.Interface.FontAwesomeExtensions.ToIconString(Dalamud.Interface.FontAwesomeIcon.Eye)}##eye{label}");
-            } finally { if(!known) ImGui.EndDisabled(); }
-            if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) PluginTip.Text("Target them in GPose.");
-            if(look && known) dpsActors.DpsPoseTarget(picked);
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(190 * Scale);
-            if(!ImGui.BeginCombo(label, NameOfActor(picked))) return;
-            foreach(var (address, name) in actors) if(ImGui.Selectable($"{name}##{address}", address == picked)) picked = address;
-            ImGui.EndCombo();
-        }
-        Pick("Giver##dpspose", ref poseGiver);
-        // (Stop all: to the right of who gives and receives)
-        ImGui.SameLine();
-        // (what's posed here - not what you have going with a pair out of GPose: that's kept, and goes on after)
-        if(Look.DpsPill("dpsposestop", "Stop all", new Vector2(ImGui.CalcTextSize("Stop all").X + 20 * Scale, ImGui.GetFrameHeight()), Look.Stop)) { posedDps.Clear(); testToy.Drop(); }
-        if(ImGui.IsItemHovered()) PluginTip.Text("Stop all posed interactions in GPose.");
-        Pick("Receiver##dpspose", ref poseReceiver);
-        // (what the giver does with the receiver: a DPS - or one of the other things two of them do)
-        poseAction = Math.Clamp(poseAction, 0, PoseActions.Length - 1);
-        ImGui.SetNextItemWidth(190 * Scale);
-        if(ImGui.BeginCombo("Action##dpspose", PoseActions[poseAction].Label)) {
-            ImGui.TextDisabled("DPS");
-            for(var i = 0; i < PoseActions.Length; i++) {
-                if(i > 0 && PoseActions[i].Type is >= 2 and <= 5 && PoseActions[i - 1].Type is < 2 or 6) { ImGui.Separator(); ImGui.TextDisabled("Other"); }
-                if(ImGui.Selectable($"{PoseActions[i].Label}##poseaction{i}", i == poseAction)) poseAction = i;
-            }
-            ImGui.EndCombo();
-        }
-        var action = PoseActions[poseAction];
-        var ok = poseGiver != 0 && poseReceiver != 0 && (poseGiver != poseReceiver || action.Type == 1) && NameOfActor(poseGiver) != "..." && NameOfActor(poseReceiver) != "...";
-        if(!ok) ImGui.BeginDisabled();
-        if(ImGui.Button("Add##dpspose", new Vector2(90 * Scale, 0))) {
-            switch(action.Type) {
-                case 0: posedDps.Add(poseGiver, poseReceiver, action.Hole); break;                      // (the giver's, into the receiver's spot)
-                case 1: posedDps.DpsPoseAddHand(poseGiver, poseReceiver, action.Hole, action.Kind); break;      // (the giver's hand, on the receiver)
-                case 2: carrying.SceneCarryAdd(poseGiver, poseReceiver); break;
-                case 3: holds.GposeHandHold(poseGiver, poseReceiver); break;
-                case 4: leashes.GposeLeashAdd(poseGiver, poseReceiver, false); break;
-                case 5: leashes.GposeLeashAdd(poseGiver, poseReceiver, true); break;
-                case 6: posedDps.DpsPoseAddRim(poseGiver, poseReceiver); break;                                 // (the giver's mouth, on the receiver's anus)
-            }
-        }
-        if(!ok) ImGui.EndDisabled();
-        if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) PluginTip.Text("DPS: links the giver to the receiver's selected spot (or places the giver's hand on the receiver).\nOther: carry, hold hands, leash, or balloon the receiver.\nActive interactions appear in the rows at the top, where you can change poses or stop them.");
-        ImGui.SameLine();
-        if(ImGui.Button("Clear all##dpspose")) posedDps.Clear();
-        // (added with it on: the giver's put there - turned as the receiver faces, its shaft's bone on the spot's)
-        // (the switch, as out of GPose)
-        ImGui.SameLine();
-        {
-            var auto = mainConfig.AutoAlign;
-            var at = ImGui.GetCursorScreenPos();
-            var wide = ImGui.CalcTextSize("Align").X + 8 * Scale + 36 * Scale;
-            if(Look.DpsSwitch("dpsposeautoalign", "Align", ref auto, new Vector2(at.X + 6 * Scale + wide, at.Y + (ImGui.GetFrameHeight() - 18 * Scale) / 2))) { mainConfig.AutoAlign = auto; save(); }
-        }
-        if(ImGui.IsItemHovered()) PluginTip.Text("When adding a pussy or anus interaction, moves and turns the giver to line up with the receiver.\nYou can fine-tune the position with the align nudge.");
-        // (every DPS posed here at this speed - under Add, over the list)
-        speedSlider(ImGui.GetContentRegionAvail().X, "Playback speed for all posed DPS interactions");
-        // (each one going: in the rows at the top of the window - ended there)
+            ImGui.TextDisabled(message);
+        } finally { Look.DpsComboStyle(false); }
     }
 }
 
@@ -1632,7 +1614,7 @@ internal sealed class UndressPage(Undressing undressing, UndressControls undress
             return false;
         }
         if(ImGui.IsWindowAppearing()) { itemFind = string.Empty; ImGui.SetKeyboardFocusHere(); }
-        ImGui.SetNextItemWidth(-1);
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);   // (not -1: the list is as wide as what's in it, a pixel less each frame)
         ImGui.InputTextWithHint("##finditem", "Search...", ref itemFind, 64);
         if(ImGui.Selectable("Nothing", current == 0)) { picked = 0; done = true; }
         var count = 0;

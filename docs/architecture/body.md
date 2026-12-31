@@ -181,7 +181,7 @@ Decide in `UiOn`, pose in `Bones`. The game poses bones only during the bone upd
 
 `HandPoser.ApplyHandSet` runs one person's two hands in parts: first the body, then for each side `Contact.Begin`, `StepHold`, `AimPalm`, `SwingAndTurn`, `PlaceShoulder`, `SolveArm`, `BendFingers` and `FinishHand`. `HandSetBones` takes the body up before and leaves it after. A part that answers false says there is nothing more to do for that hand. What one hand's solving hands on lives in `HandSolve`. A new field goes into `HandSolve.Empty` too, because one instance is used again and again. The suite `HandSet` holds this.
 
-There are two `HandPoser`s: the real one and one for the ghost preview. They do not share their memory of the last frame.
+There are two `HandPoser`s, one for the live pose and one for the ghost preview. They keep separate histories. Both use `HandSlots.RightFirst` so a hand resting on its owner's other arm sees it already posed. For two skin touches on the same body, the hand placed first supports the second one. A slap that turns the torso takes priority.
 
 `Skeletons.Of` gives the `Rig` of a pose: the bone names and the data APE needs. A `Body` holds what was written to one person last time.
 
@@ -205,7 +205,11 @@ An arm search takes milliseconds, and frames have none to spare. So an arm on me
 - **A pose is read by the bone update alone.** The background gets copies and meshes.
 - APE starts no thread of its own. The plugin does: the arm work in `Arms`, the long searches of placed hands in `HandPlace.Worker` (inside `Background.Enter`) and the search for a lean.
 
-`ArmsAhead.UpdateArmBody` runs every frame on the UI side and gets ready what the search needs before the first reach, also in GPose where there is no measured body.
+`ArmsAhead.UpdateArmBody` runs every frame on the UI side and gets ready what the search needs before the first reach, also in GPose where there is no measured body. The bodies on measured skin (`Arms.UpdateArmBodies`) cost most of a second of background work each, so they are made only once a hand is out, or the mouse has rested on somebody for a quarter of a second with the grab key held, and never with hands switched off. A hand taken before they are there goes the plain way; a hand DPS waits for them.
+
+The hand queue merges requests for the same actor in first-request order, keeping any request for skin. It feeds the skin queue even while the arm builder is busy. Hover has one replaceable slot. A hand with a surface ready but no current scene preempts work for hover alone. A hand on that same actor keeps the running job. Both queues share one arm builder.
+
+Building a body can take a second. APE keeps the last dozen it built: the same skin read anew (a redraw, clothes put back) costs a few milliseconds. `Arms.ArmFewCores` sets APE's point layout parallelism from `Background.BatchWorkers`. The arms ask for your own body only while the grab keys are held over the world, a hand is in use (including on yourself), or a partner is needed for a reach or rest. An idle redraw waits until the next such request. Other bodies are prepared for the hands or when the mouse stays on someone **while the grab keys are held**. What is made for the mouse alone is stopped when the keys go up or the mouse has gone to somebody else. A finished one is kept as long as the surface it was made of (`SkinLibrary.SurfaceIdle`, `SurfacesKept`).
 
 ## 3. Placed arms and hands
 
@@ -242,11 +246,17 @@ The tables stay in the plugin: every sign's angles and spots, the grips by size,
 | `SkinCloud` | sampled skin points, rest transforms, patches, the hand's mesh and the built surface of one person |
 | `MeasuredBodies` | the parts of a measured body: openings, mouth, shafts, breasts; `MeasuredBodies.MeasuredFor` asks |
 | `SkinNow` | where any skin point is at this moment (`SkinNow.SkinPointNow`) |
-| `SkinPicker` | where on whose skin the mouse points |
+| `SkinPicker` | where on whose skin the mouse points. Mesh picking checks visibility and cursor distance before requesting a skin. |
 | `SurfaceLanding`, `SkinLanding` | how a hand lands there and stays: which surface, how deep, which way the palm lies |
 | `Contact` | the patch of skin a hand is touching, so that the fingers can close on it |
 
-A spot is kept as skin, not as a place in the world. A `HandHold` stores which points it lies on, and they are read again as drawn each frame. The hand moves with the breathing, the animation and the clothes, without jumping.
+A model with the wrist and all four fingers supplies skin anchors for the other hand. A cuff or a partial glove still supplies measurements and cover. Nails only cover. A button can pick the other hand on its owner's body. It passes through its own reaching arm. Someone else's hand still resolves to a wrist hold.
+
+A `HandHold` stores its skin points. During a slide or paired update, `Arms` finds the previous landing on this frame's skin so a dancing body carries the hand. Both APE flows ease the wrist toward the new grip separately and follow that point next frame. During a drag the preferred finger direction stays the same, but APE can turn the hand up to 180 degrees to follow the skin around a corner. `ArmWork` gives the display the last complete surface while the worker poses the next one. APE checks the palm and fingertips as the hand moves between contacts. If a change needs a route around the body, `ArmWay` checks the whole hand and uses the same speed limit as the displayed stroke.
+
+For a planted palm `SkinLanding` gives APE the posed triangle and its corner normals. `SurfaceMesh.PosedNormal` follows the smooth skin at a fold and preserves the clicked side of a sheet, even on a very small triangle.
+
+A click on the hair asks `ArmWay` to arrive in 0.2 s where the path allows it. Letting go uses the ordinary way back. A hand settled on a part of its own body turns with that part. `HandPoser` gives `HandShapes.CurlTarget` the last settled finger target so tiny changes in the sampled surface can leave it in place.
 
 **Never read a character's model or measure a body beside this.** Two readers would hold two copies, and the background work is APE's.
 
@@ -254,14 +264,28 @@ A shaft is not a point: each skin point knows how far along the shaft it is at r
 
 The fingers follow the surface (`HandPoser.BendFingers`, `Contact`). Where the hand's own shape is held rather than the skin, `ArmGrasp` sets the hand from the tube or the opening itself, and pairs can make the same grasp from a few numbers without a search.
 
-A hold that has no measured skin under it is still made. Its arm goes through the arm placer of section 3 instead of the arm solver.
+With Automatic grip on, `ArmGrasp.TubeFree` compares both thumb directions around the tube and keeps the chosen direction while held. The plain grip uses `ArmPlacer.Grip` with a free side and automatic thumb. In manual mode `ArmGrasp.TubeToward` and the plain grip use the saved side and thumb direction. During a stroke the table pose and finger curl use the same retained diameter while the axis and taper follow the latest measurement. Both send the chosen thumb to pairs.
+
+An open palm resting down the front of a partner's thigh can cross the wrist's roll stop as the shoulders come down. `HandPoser` asks `ArmPlacer.Brace` for the elbow and finger direction before placing it. To measure a change to the drawn hand, compare the requested and drawn poses from the same frame. A missed draw keeps the last correction for a continuous hold.
+
+`HandHold.LiesOnSkin` says which holds lie on the skin itself: a plain touch, and with skin snapping enabled a grab of a breast or the butt. `Arms` works their arm out on the measured bodies with `ArmSlide`. `ArmAskFor` holds what is asked for, by the ghost as by the hand: the palm turns up to 60 degrees to keep the way the fingers point, and as far as it has to on a breast or the butt or once dragged. A plain touch may end in a fingertip. A breast or the butt takes a palm only. A spot no palm can touch gets the nearest skin within 25 cm (`ArmFar`), on your own body too. Past that the arm stays animated. A breast or cheek whose hand loses its arm springs back until there is one again (`HandReach.PartGoesWith`).
+
+A hold without measured skin, or a breast or the butt with skin snapping off, uses the arm placer of section 3. Slaps, pats, joined hands, GPose and the post-kiss brace retain their action-specific paths.
+
+The preview looks for an arm in the order the hold does: the palm within 5 cm as you stand, a lean for the palm, a lean for the fingertips, then the nearest skin further round. A held hand off its spot keeps looking for a nearer arm, so the preview runs that search to its end too. `ArmFound` carries the lean, the fingertip reach or the wider search to the click, so the hold doesn't look for them again.
+
+There is a ghost for every spot a hand can be planned for. A spot out of reach, on your own body too, gets one in the out of reach color. While an arm is looked for the last ghost stays for 250 ms, then `HandPoser` places one the plain way. Where no arm is found, that plain ghost is drawn in the out of reach color. Neither is handed to a click.
+
+For a measured hand DPS, `HandDps` supplies the travel for each hand. `ArmGrasp.StrokeRange` selects an approach over that range, keeps the reachable section through reversal and looks again briefly after a loss. The reported grip uses the achieved position. The initial search allows a grip 8 mm in a body, or 25 mm where there is none closer. Once the hand takes hold, it follows the direction across the width of the palm. Body contact can clip through the arm without interrupting the stroke. Reach and joint limits still apply. A refusal, lasting loss or timeout clears the measured grip for pairs and hands the rest of the hold to the plain pose, just as for fingers.
+
+Both openings default to the captured finger pose. With the optional front curl, `HandPoser.AimInCanal` takes the entry and first interior point from `HoleSpots.World`. The index and middle fingers advance a little, curl toward the front at depth, then open before the hand draws back. Amount sets the travel and bend. The depth scales with the partner up to the length of the finger beyond the middle joint. The torso reaches for one fixed knuckle position throughout. The plain hand uses `GraspOpening.FingerTargets` with the lengths of its two or three links. The measured hand asks `ArmGrasp` for both fingers and the same depth and curl. The rear opening always keeps its captured motion.
 
 ## 5. The body behind the hand
 
 A hand is rarely enough. What goes along:
 
 - **The head and torso.** `HandPoser.HandsTwist` turns the upper body toward what the hands hold to the side or behind, shared over three spine joints, eased per person. `HandPoser.KeepHeadOnTarget` gives the head back its aim (`HeadSolver.Keep`).
-- **The collarbones** move with the reach (`ArmPlacer.Follow`, `CollarRule`).
+- **The collarbones** move with the reach (`ArmPlacer.Follow`, `CollarRule`). A slap behind the body also uses `ArmPlacer.ForStrike` and `StrikePole` to share the turn between the shoulder and elbow, even with both hands busy. Setting shoulder help to zero keeps the original strike.
 - **The legs.** `Stances` keeps who stands how and `KissLegs` asks APE for the legs: a small step down, a squat, a kneel, a rise on the toes. `HandsLegs` and `LeanLegs` are the hands' and the lean's asks.
 - **Crouching.** `Crouching` keeps how far down each person is, from the key and the mouse wheel, and `CrouchFrame` poses it before and after hands and kisses. The legs glide there with the hips, the knees and the feet all at once, and back up the same way (`BodyReach.GlideStance`). `Stances` says how far down and how fast.
 - **Standing bodies.** `StandingBody` handles standing for a reach and drunk swaying, before the hands (`StandingBody.PoseBeforeHands`) and late (`StandingBody.PoseLate`).
@@ -295,6 +319,14 @@ Where two hands, a kiss and a stance want different things, each of them states 
 
 `Kissing` finds the two who kiss (`Lips`, `KissMeeting`). `Leaning` brings one mouth to a spot: it reads where the lips are, asks `KissLegs` for the legs when a lean is not enough, and bends the back with APE's members. `KissFrame.Apply` runs the whole step: kisses, a mouth's own DPS, crouch, legs, phones and the hands after the kiss.
 
+For a skin kiss, `Kissing` follows the selected vertex each frame and eases a change of spot. APE's `ContactMotion` shares the reach over the back, neck and head with the lip offset and tilt included. `Leaning` keeps that bend until the contact breaks. With the legs available, a single kiss can rise onto the toes or come down onto the knees. Without them, the two mouths meet at the lower lip height. If a hand on that partner already has the legs, the meeting uses the height the hips are going to and keeps the partner on their feet.
+
+`MouthHands` defers the arms while a mouth has the body. The face follows the lowered head before the hands turn the back. A hand that takes over late starts on the shoulders as posed this frame. Keep the final twist and throat scale in the record used to restore a paused pose. Otherwise the next stance can move a neck twice or leave the face behind.
+
+The hover preview runs before that lowering. `SkinMoves` lines up hair, ears and face with the last drawn head and the tail with the hips. It measures from the joint on the attached skeleton itself so a part already in place stays there. `LooseChains` uses the selected lock for both reach and grip without changing the live selection on hover. Once `MouthHands` marks the pose final, the grip reads the current bones.
+
+When `AnimationSync.AnimHeld` covers both actors, the animation already places them. `Kissing` skips the standing height search and asks each mouth to close half the remaining gap. `Lean.NeckOnly` leaves the legs and spine alone, including after a manual head tilt. APE's `BodyReach.Nod` turns the neck and head together for the remaining forward reach. The animation supplies the facing, so the kiss stays continuous as the lips cross. A gap beyond neck and head reach can remain.
+
 `Body.MouthTaken` says how much a lean has the mouth and the head this frame. A climax gives way by that much.
 
 A spot too far from the mouth, when the legs do not help, is not leant to at all: `Leaning.To` answers false.
@@ -312,6 +344,8 @@ Several things want the head. Who has it, in order of the frame:
 3. **A kiss or a mouth's DPS** takes it over, and `Body.MouthTaken` tells the climaxes, which give way.
 4. **A prop** turns it to what it looks at, unless the phone or somebody else has it (`PropHeads.Tilt`, called with `busy` and `looks`). The neck and head take a share of the way, the eyes the rest.
 5. **Facing held** by a lock is written again just before drawing (`HeldPlayers.HoldHeldFacing`), because the game writes the facing too.
+
+Whoever turns the eyes does it with `PhonePoser.TurnEyesTo`, and the lids go along with them there: `GameLids` asks the game's own driver of that face, which had them done for where the animation looked. No share or angle of ours is in it.
 
 In first person, `PovHead` shrinks your own head and moves it into the neck, on your screen only, so that the view shows the body. Not in a cutscene, nor while the picture is taken from further off: the game's own camera stays in first person meanwhile.
 
@@ -411,6 +445,14 @@ The measures that count are the biggest jump of a bone in millimetres from one f
 - A thing in the hand gets a shape in `RpHowOf` (`RpGrip.cs`): an `RpHoldKind` and half its thickness. `GripWork` then asks APE about the surface (`ProfileSurface`, `RoundedBar`, `AxialSurface`).
 - A table or wall comes from `LeanPicker`, planned in `LeanPlans`, laid in `LeanHand` with `FlatHand.On`.
 - Run `tests/Grips` for a grip, `tests/Swaying` and `tests/Leaning` for leaning.
+
+### Somebody drawn away from where they stand
+
+On a seat, a ride, a lounger the body isn't where the character stands, and may be turned round from that. Model space is the character's, so nothing about a body can be told from it there:
+
+- Which side of somebody a spot is on, what's before them: by `PhoneBodies.InBodyFrame` and `OffBody`, never by the model's X and Z. `HandFrameOf` sets that frame for each set of hands, for everybody `WholeBody` has put somewhere.
+- What's kept from frame to frame in model space or in the world goes along when they're moved: tell `HeldAlong`. An arm that went on from where it had been got stuck on its way, its elbow before the chest.
+- The check is `SatElsewhere` in `tests/HandSet`: the same hold anywhere, turned any way, gives the same arm on the body.
 
 ### A sum that APE has not got
 

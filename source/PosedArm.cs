@@ -24,6 +24,9 @@ internal sealed partial class Arms {
         /// <summary>A fresh placement, eased from the collar alone. The elbow and wrist find their own way.</summary>
         public void EaseCollarFrom(in PutPalm before) => collar = before.collar;
 
+        /// <summary>The body's been put somewhere else, turned round so much: where the arm was shown is nowhere on it now. Going on from there it got stuck on its way, the elbow up before the chest for good.</summary>
+        internal void Moved(Quaternion turn) => (history, collar, nextCollar) = (default, turn * collar * Quaternion.Conjugate(turn), turn * nextCollar * Quaternion.Conjugate(turn));
+
         /// <summary>A measurement coming in late is for the next hold. A redraw needs new bone numbers straight away.</summary>
         internal ObstacleBody Thickness(nint who, Rig.ArmPair pair, bool own) {
             ref var kept = ref (own ? ref mine : ref theirs);
@@ -38,12 +41,15 @@ internal sealed partial class Arms {
             new(up, share, DropShare: .2f, TurnMost: 10, RiseFrom: 60, RiseMost: 40);
 
         /// <summary>Turn the collar first so the elbow starts where the reach has taken it.</summary>
-        public unsafe void FollowCollar(Body body, PoseView pose, int side, Vector3 goal, Vector3 up, float share, float blend, HashSet<int> touched) {
+        public unsafe void FollowCollar(Body body, PoseView pose, int side, Vector3 goal, Vector3 up, float share, float blend, HashSet<int> touched, bool strike) {
             nextCollar = collar;
             if(!(share > 0) || ArmBonesOf(body, pose, side) is not { } arm || !ReadArm(pose, arm, out var now, out var turn)) return;
             var root = ArmRoot(body, pose, side);
             if(!Read(pose, root, out var pivot, out _)) return;
-            nextCollar = ArmPlacer.Follow(HangOf(now, turn), pivot, goal, FollowRule(up, share), collar, blend);
+            var hang = HangOf(now, turn);
+            var rule = FollowRule(up, share);
+            if(strike) rule = ArmPlacer.ForStrike(arm, hang, goal, rule);
+            nextCollar = ArmPlacer.Follow(hang, pivot, goal, rule, collar, blend);
             RotateSubtree(body, pose, root, pivot, nextCollar, touched);
         }
 

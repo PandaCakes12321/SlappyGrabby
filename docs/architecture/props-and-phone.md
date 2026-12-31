@@ -60,7 +60,7 @@ Props and phone steps are wired into `Frame.cs`, `Unload.cs` and `StateTable.cs`
 | `UiOn` | `sign handles` | `ballGame.RpShoutsDrawn`, `propBench.RpCountDrawn`, `propHandles.Draw` | Draws score shouts, the draw counter and prop gizmos. |
 | `UiOn` | `prop bubbles` | `propBubbles.Draw` | Calls `propBubbles.Clear` on error. |
 | `UiOn` | `prop offers` | `propOffers.DrawRpOffers` | Draws the floating offer and feed prompts of pairs. |
-| `UiOn` | `passed out bubble` | `passedOutBubble.Draw` | Draws the recovery bubble while passed out. |
+| `UiOn` | `passed out bubble` | `PassedOutBubble.Draw` | Draws the recovery bubble while passed out. |
 | `UiOn` | `interaction` | `placeByGrab.Place` (through `ownActors`) | Left out while `PassedOut.Me` is true. |
 | `UiLast` | `phone screen` | `phoneToolbar.Draw` | Calls `phone.PutAway` on error. |
 
@@ -114,11 +114,28 @@ Three orders matter:
 
 `SlappyProps` holds the simulation without the game (`PropScene`, `Prop`, `PropRig`, `PropFiles`, `PropBaker`, `HoseRope`, `BodyRoom`, `EffectCues`). `GrabbySlappy` owns the game integration: bone posing, rendering, UI and pair sync.
 
-Every prop is described by a `PropRig` loaded from `rigs.json` in the prop pack (`PropPack`). It says its `Kind` (such as `drink`, `smoke`, `food`, `bag`, `ball`, `rope`), grip anchor, bounding box, bone geometry and asset paths.
+Every prop is described by a `PropRig`, read from `Props/catalog.json` beside the plugin (`PropPack`). It says its `Kind` (such as `drink`, `smoke`, `food`, `bag`, `ball`, `rope`), grip anchor, bounding box, bone geometry and asset paths.
+
+**The model files are not in the plugin.** They are downloaded, one file for each prop, from a release of their own on GitHub. `Props/props.list` comes with the plugin and says which ones this version wants: a prop's type, an id made out of its files' contents, how big the piece is, and its SHA-256. So a prop that has not changed keeps its id, and nobody downloads it again.
 
 | Class | File | What |
 |---|---|---|
-| `PropPack` | `source/PropPack.cs` | Loads `rigs.json` in the background, validates prop types, writes the variant `.mtrl` and `.mdl` paths for looks. |
+| `PropList` | `source/PropList.cs` | The list: which props' files this version wants. |
+| `PropPiece` | `source/PropPiece.cs` | Makes the id out of a prop's files. |
+| `PropShelf` | `source/PropShelf.cs` | The folder `rpprops` in the plugin's settings: which are here, unpacking, taking over what an older version left, tidying. |
+| `PropDownload` | `source/PropDownload.cs` | One file from the internet, gone on with where it stopped. No limit on how long it takes, only on silence. |
+| `PropFetch` | `source/PropFetch.cs` | Which comes next: what you ask for, what somebody near you uses, then the rest, small ones first. When to try again. |
+| `PropWishes` | `source/PropWishes.cs` | What you picked before it was here, taken once it is. |
+| `FetchBubble` | `source/FetchBubble.cs` | The bubble on the screen that says so till all are here. |
+| `FetchMarks` | `source/FetchMarks.cs` | The line at the top of the RP Props and Games windows, and the marks on their buttons. |
+
+`PropPack.Has` asks whether something is a prop, `PropPack.Here` whether its files are on this computer. `Props.Equip` refuses one that is not here and asks for it (`PropPack.Want`): a pair's is asked for again each frame and so appears by itself, yours is done by `PropWishes`. The step `props to come` on `UiOn` begins the downloads, ten seconds after logging in and with no window open. In a fight and in a duty only what somebody asks for is downloaded.
+
+**To add or change a prop:** build its files into the models' zip as before, then `dotnet run -c Release --project tools/PropPieces -- split <RpProps.zip> props source/Props`. It writes a piece for what is new or different, and the list. Put the new pieces into the release `props`, then commit the list. The models themselves are not in git. `publish.yml` looks whether every piece is up before the zips go out (`tools/props_release.sh`) and publishes nothing if one is missing.
+
+| Class | File | What |
+|---|---|---|
+| `PropPack` | `source/PropPack.cs` | Reads the catalog in the background, validates prop types, has their files fetched, writes the variant `.mtrl` and `.mdl` paths for looks. |
 | `PropFiles` | `source/RpFiles.cs` | Builds the material and model variants of each look, with cloudy drink textures and shatter pieces. |
 | `Props` | `source/RpProps.cs` | Owns the live `PropScene`, the map of items, slot allocation, lifecycle events and the backoff after errors. |
 | `RpItem` | `source/RpProps.cs` | One active prop. |
@@ -141,7 +158,7 @@ Every prop is described by a `PropRig` loaded from `rigs.json` in the prop pack 
 
 **A prop from start to screen:**
 
-1. `Props.Equip` checks `PropPack.Ready`, takes a slot from `PropSlots`, creates the `Prop` in `PropScene`, fires `Props.Taken` and registers the `RpItem`.
+1. `Props.Equip` checks `PropPack.Ready` and `PropPack.Here`, takes a slot from `PropSlots`, creates the `Prop` in `PropScene`, fires `Props.Taken` and registers the `RpItem`.
 2. On `UiOn`, the step `rp props` runs pairs' news, `PropsFrame.Update` (room budgets, visibility, `PropsKept.Take`) and the dev bench.
 3. On `Bones`, `PropsFrame.Pose` advances `PropScene.Tick`, poses arms (`PropHands`), places the models (`PropsDrawn.Place`) and writes their bones (`PropBones.Put`).
 4. On `Drawn`, `PropHands.RecordRpHeads` and `PropHands.RecordRpHands` record where heads and hands were drawn.
@@ -169,7 +186,7 @@ Between zones `PropsKept.Keep` keeps what is held, at the mouth or worn. Mouth a
 - `PropRoom.None` drops far pair stand-ins when the object table is full.
 - The dev bench stops spawning when there is no room for skeletons or frames stay slow.
 
-**Test suites:** `Props`, `PropTake`, `PropModels`, `FrameSteps`, `StopAll`, `Garbage`, `Gone`, `OwnObjects`, `Structure`.
+**Test suites:** `Props`, `PropFetch`, `PropTake`, `PropModels`, `FrameSteps`, `StopAll`, `Garbage`, `Gone`, `OwnObjects`, `Structure`.
 
 ---
 
@@ -240,10 +257,11 @@ Props can be put down on any visible flat surface from `PropsWindow`, `PropBubbl
 
 | Class | File | What |
 |---|---|---|
-| `PlacedProps` | `source/RpPlaced.cs` | Placing and sliding modes, and how long placed props stay. |
+| `PlacedProps` | `source/PlacedProps.cs` | Placing and sliding modes, and how long placed props stay. |
 | `PropGhost` | `source/RpGhost.cs` | The preview of a prop being placed, from its model, with a ray cast as fallback. |
 | `SurfaceLook` | `source/RpSurface.cs` | Looks at the depth round the mouse through Aftertouch's `DepthProbe`, fits a plane, checks the edges and refuses actors. |
 | `SurfaceSpots` | `source/RpSurface.cs` | Judges a spot by what was seen: flat, roomy and going on far enough. |
+| `OnWalls` | `source/OnWalls.cs` | A hoop and a dart board on a wall: which hang, and what there is of them then. |
 | `PlaceByGrab` | `source/PlaceByGrab.cs` | Puts a held prop down with a click while the grab key is held. |
 | `PropKeys` | `source/RpPlaced.cs` | Makes keys for shared props. |
 | `PropOwners` | `source/RpSync.cs` and its other parts | Settles who owns a shared prop. |
@@ -263,6 +281,9 @@ Props can be put down on any visible flat surface from `PropsWindow`, `PropBubbl
 
 - `PlacedProps.RpPlacedLeft` removes placed props left far behind, and thrown ones some seconds after they rest.
 - `PropOwners.RpCountAbove` makes a new key when the touch count reaches the most a pair can be told (`RpNumbersUnder`).
+- A game (`PropScene.Fixture`) is dragged by its ghost alone (`PlacedProps.OnlyGhost`), so that what's under the mouse can be seen: `SurfaceLook.StandFor` finds housing furniture that has no collision too. A hoop or a dart board dragged onto a wall hangs there at the mouse's height (`BallGame.RpHangs`); a hoop has the pose `BallShapes.Hung` then, which older versions refuse.
+- A pool table put up near a house's own billiard table takes its place (`PoolPlace`, `HouseTables`): as big, let into the floor, and that one isn't drawn meanwhile. Every screen finds that by where the table stands, nothing is sent.
+- With the mouse only resting on a prop its clicks are kept from the game, the wheel isn't (`MouseOwner.KeepClicks`, `PhoneMouse`). ImGui isn't asked to have the mouse then: Dalamud hooks the game's own message loop, so it would take the wheel before the window, or anything put on it, saw it.
 - `SurfaceLook` rests when the overlay can't look, and collision is used until it can.
 
 **Test suites:** `SurfaceLook`, `Props`, `Gone`.
@@ -298,6 +319,8 @@ Any rigid prop that is not fixed (`RpTumbles`) can be aimed and thrown, dropped 
 4. When all is at rest, `Tumbling.RpFellTo` encodes start, landing, smash and hit once into the prop's sync payload.
 5. Every other screen replays that flight and bends its end to match (`TumbleRun.Bend`).
 
+Pairs are told "thrown" until the path is known. Their screens swing the arm once for it, and bring it back if the thing is still in the hand after that.
+
 Hitting a consenting person (`IPropConsent.MayHit`) knocks them back (`LeashYanks.KnockBack`). A tossed smoke uses a lighter stick physics (`PropScene.Fling`) and fades after `config.RpTossStays` seconds.
 
 **Guards.**
@@ -326,6 +349,62 @@ What is played at a table, on the track or with a sparkler is a class of its own
 | `Owed` | `source/Owed.cs` | Who owes whom, each table's by itself. Only on your own computer. |
 | `BorrowedCamera` | `source/BorrowedCamera.cs` | The game's camera while a game turns it, and what it was before. |
 
+### Rides, seats, trays, the grill, the laptop and handcuffs
+
+What is used without being played is made by `Around`, a part of `GameHub`. Each has a class of its own, with the plugin's side of it, and one that answers for its props (`...Props`, a `TableGame`).
+
+| Class | File | What |
+|---|---|---|
+| `Rides`, `RideBodies` | the file of that name | Who rides what, and their bones on it. `RideMotion` leans, rolls and jumps by speed alone, `RidePose` has the body for it: nothing in either knows the game. |
+| `Seats`, `SeatBodies`, `SitPoses` | the file of that name | A hot tub: who sits on which place of it, in the water, up on its rim or on somebody's lap (`SeatWay`). The ways of sitting are the game's own, for the card tables and boards too (`Settings.RpSitPose`). `SeatSaid` is what pairs are told: an older version reads the first three numbers of it and has them down on that place. |
+| `SeatSpots`, `SeatMotion`, `SeatLaps`, `SeatPanel`, `SeatPoseMenu` | the file of that name | Where somebody of that size goes, with a cushion under them if the water would be over their shoulders (bones 4 to 9 of the tub), their arms along its rim. `SeatMotion` keeps the hips and legs as they sat while the game plays an emote (`SeatFree`: with nothing held, whatever is played goes on as it is, only put on the seat). Where the head looks is the game's own doing (`SeatGaze` tells it the way from where they sit), on a ride too. `SeatPoseMenu` is all of how you sit in one menu. What a heels plugin moves them by after they've sat down moves all of them; what it had for the shoes doesn't. |
+| `DryHands` | `DryHands.cs` | In a tub nothing that's held goes under water. `Held` is told anew only when it's another by a good bit: worked out every frame it went along with each breath, and the arm was solved over and over in the middle of a puff. `Work` lifts what the scene does with both hands, pouring, cutting. |
+| `Trays` | `source/Trays.cs` | What stands on which tray, on which place. |
+| `AroundHud` | the file of that name | The bar with "Get up", "Pose" and so on: for seats, pools, rides, campfires and handcuffs alike. It's pulled about by any part of it (`GameSpot`, kept in `Settings.RpGameViews`), so its buttons do what they say when the mouse is let go of, not when it's pressed. |
+| `SeatSlide`, `HeldAlong` | the file of that name | Over to another place on a seat, off gently. Whatever moves a body in one go tells `HeldAlong`: the spots and ways a hold keeps were looked up a frame before, and go along with it. |
+| `SeatShare` | the file of that name | More than one on a place: who sits how far to which side. |
+| `SeatGaze` | the file of that name | The game turns necks, heads and eyes itself, but from where somebody stands: here it's given the direction from where they sit. Never a head sum of our own beside it. |
+| `SeatEmotes`, `EmoteLoop`, `EmoteRun` | the first two in the file of that name | An emote while sat. Your own is begun by the game (its base animation is let go of for that moment, or it would refuse), so everybody sees it. The game puts their base animation back over anything else once it thinks they've moved, so for as long as it goes on the emote is their base animation (`HeldLoop.Instead`). A wave is over when it would begin again, a dance once the game says they've stopped. |
+| `Grills`, `Laptops`, `Cuffs` | the file of that name | A grill is kept by whoever put it up, others' clicks go to them. Handcuffs are only ever one's own; they go round the wrists as those are drawn (`Wrists`, `LegsDrawn`), are dragged by their chain (`CuffHandle`: the arms' own way, whichever way they're bent), and are gone once taken off. The chain hangs from eye to eye, each link in the next. |
+| `Dining` | `source/Dining.cs` | What takes both hands: eaten with a fork, ladled out of a pot, turned with a spatula. The props know it as `IDining`. |
+| `PartyKinds`, `PartyDyes`, `PartyShapes`, `PartySounds` | the file of that name | How each is held, coloured, thrown and heard. The older lists ask there. |
+| `BallReturns`, `Splats` | the file of that name | The tennis ball that's caught again, and what bursts. |
+
+- A model that has moving parts and no more than sixteen bones has them from its `TableGame.Parts` (`PropsDrawn.Parts`): wheels, a laptop's lid, handcuffs. Null: as it's made.
+- A whole body is put by `WholeBody`, from the bones as the game has them (`StartOf`), and told to `KissBones.KissDone`: the face, the hair and the ears are skeletons of their own and stay behind otherwise.
+- High shoes (`BodyState.Lift`) lower what's ridden and what's sat on under somebody, not them.
+- Soup is made by `SoupKitchen`: a pot of it is put down, the bowl's filled with the ladle. Which glass a drink fits is `Recipe.Fits`.
+- What stands on a tray or is ridden keeps the place it was put down at (`Prop.PutAt`). Only where it's drawn is worked out anew each frame, on every screen, so nothing is sent for it.
+- What pairs are told of all this is `AroundSaid`, read and written by `Around`.
+- Whoever rides or sits is posed as far as what they're on is drawn (`Unseen.SatWithin`).
+- The hands' own movements are `SceneDishes` (eating, the ladle, the spatula), `ScenePeels` and `ScenePhones`. `SceneMoves` says which of them something is. They know the scene as `ISceneHands` and what's being done as `ISceneJob`, never `PropScene` itself. A new movement gets a class like these.
+- A phone lies over to the thumb by `ScenePhones.Tips` while that's at it (`PhoneInUse.HandAt`; flat on the fingers the thumb would go through its edge), its fingers laid for that as the hold's `After`. A page goes with the thumb for as long as that's on it. Where it's been moved to meanwhile is kept by itself (`PhoneInUse`), pairs are told of it in the place of the other.
+- How each is held by itself is in `PartyKinds.Idle`, which way round it's put down in `PartyKinds.Lies`: as it's held, or it spins in the hand on the way.
+- Something lower than an arm gets: `Down` (`SceneDishes`) says each frame where the wrist's to be, and they bend down to that (`StandingBody.Reaches`), on every screen. What `PartyKinds.Bends` names is put down and taken up off the floor that way too (`PutWrist`, `LowWrist`).
+- A prop that's just been taken out is seen only once the hand is nearly up with it (`PropsFrame`), and one that stands upright stays upright on its way to the hand (`PropWay.Upright`).
+
+#### Pools, tubs, the sauna, the campfire and the dinner table
+
+All of it is `Around`'s too. What a model has beyond the usual fields (where the water is, the foam, a room, the fire, a cloth) is `PropRig.Garden` (`GardenRig`), read from the catalog.
+
+| Class | File | What |
+|---|---|---|
+| `Pools`, `Swimmers`, `SwimBodies` | the file of that name | A pool has nothing solid to it: whoever's root is within its outline (`BasinShape`) is in it, on every screen, with nothing said about it. `SwimSaid` only tells how they like to be in there and what they jumped in like. Going over its side is drawn: a moment before the game walks them through it, by how fast they go. |
+| `SwimLoops`, `PoolSide`, `WadeSteps` | the file of that name | What the game has itself is used: its own swimming, held on them (`HeldLoop`) and only put at the height our water has; its way of sitting, and emotes, on a pool's side; its steps in shallow water for whoever wades. |
+| `GameEffects`, `WaterFx` | the file of that name | The game's own splashes and rings on the water, made on its own frame by `OwnObjects`, which also takes them away: a loading screen clears them, so nobody else may. `WaterFx` has ones of ours only for where the game's can't be used. |
+| `WholeStance`, `WaterPoses` | the file of that name | A whole body out of a few numbers (hips, back, where each hand and foot is), measured from its own bones, so it fits any size. `WaterPoses` has the swimming, floating, jumping and lying ones. |
+| `LoungeBodies`, `FloatProps` | `LoungeBodies.cs`, `SwimProps.cs` | Lying on something: a sun lounger, a mattress, in a ring. A float is a seat (`Seats`) that drifts by the clock, the same everywhere. Nobody goes from standing to lying in a straight line: `LoungeSpots` has the edge they sit down on first, `BoneBlend` keeps every bone as long as it is on the way, `LieLife` has them breathe and shift. |
+| `TubLook`, `TubShape` | `TubLook.cs`, `BasinShape.cs` | A tub's table, and how it goes round: a square one's water slides instead of turning, or its corners come out through the sides. |
+| `RoomView`, `PoolLights` | `RoomView.cs` | What's laid over the picture under water, in steam, on water looked down on (its model is clear glass, there is nothing to see of that from above) (`RoomFrame`, `Room.hlsl` in Aftertouch). One room at a time: the one the camera is in, else the nearest water within 20 metres. |
+| `Saunas`, `SaunaProps` | `Saunas.cs` | Dry or full of steam, the stove, the ladle, the door. Its skin is in six pieces: those between your camera and you aren't there while you're sat in it (`RpSaunaWalls`, on your own screen: always, never). `Saunas.Way` is the way in: by the door. |
+| `Campfires`, `CampfireProps`, `RoastSaid` | the file of that name | The fire, logs on it, marshmallows over it. When a roast began is told once, as a time of day, never as "so many seconds ago": that would be another word every tenth of a second. |
+| `GardenActs` | `GardenActs.cs` | What's done once (a log thrown, the ladle), by anybody, told by a count. |
+| `StringLights`, `DinnerProps`, `WetSkin` | the file of that name | Lights on a wire, a table for two to eight, skin that's wet or hot. |
+
+- What's put up can be 100 to 200 % (`TableSizing`): those without a setting of their own are kept by type in `RpSizes`.
+- Whoever holds something that belongs to what stands there (a ladle, a stick) has to be named in `TableGame.Owners`, or nobody asks for their arms.
+- What a pool, a tub or a sauna is set to is in `Prop.Pose`, so it's told like any other pose: `TubLook`, `SaunaLook`, `DinnerLaid` read and write it.
+
 - A game takes the camera with `BorrowedCamera.Take` and gives it back with `Back`. It never keeps the camera's address itself: after a loading screen or a logout that camera is gone.
 - The layer below asks every game at once through an interface that `GameHub` answers: `IEveryGame` (the frame, the bones, the mouse) and `IPlayersStand` (how a player stands, for `StandingBody`).
 - What the rules of each card game do is beside `CardGame`: `PokerPots`, `BlackjackRules`, `RouletteRules`.
@@ -343,7 +422,7 @@ What is played at a table, on the track or with a sparkler is a class of its own
 - How a player's body does it is asked of APE: elbows and knees `TwoBone.Toward`, the bend over a shot `BodyReach.PitchForReach`, the fingers on the cloth `HandShapes.Lay`.
 - A new game is a class that inherits `Game`, a field and a place in `Join`, `Step`, `Off`, `Say` and `Hear` of `GameHub`, and a suite of checks in `tests/Games`.
 
-**Test suites:** `Games`, `Camera`, `StopAll`, `Contracts`.
+**Test suites:** `Games`, `Camera`, `StopAll`, `PoolShape`, `Contracts`.
 
 ---
 
@@ -462,7 +541,7 @@ Alcohol, joints and bongs, and caffeine feed a local model of how you are. Its l
 
 | Stage | Behaviour |
 |---|---|
-| `Awake` | Fatigue builds while very drunk; a wave after waking is synced while it lasts. |
+| `Awake` | Fatigue builds while very drunk; a wave after waking is synced while it lasts. Out of breath (`Breath`, [people.md](people.md#choking)) goes straight on to `Going`, for a shorter while. |
 | `Going` | Everything registered in `PassedOut.End` is ended (props, phone, grabs, DPS), the room is checked (`RoundThem`), and the fall plays. |
 | `Out` | The fallen pose with breathing and twitches, movement keys blocked, screen dark and sound muffled. A pair's touches and slaps speed up the recovery. |
 | `Waking` | Begun by a click on the bubble, or at once on combat, duty, GPose or another plugin's animation with you in it; plays the rise. |

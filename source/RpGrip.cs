@@ -18,7 +18,10 @@ internal enum RpHoldKind { Wrap, Cup, Pinch, Between, Palm, Dart, Strike, Shield
 /// way round being as good. Flat: it turns with the hand, its front under the thumb.
 /// Not round: how it's turned in a left hand (degrees about its own up, from the hold's side), and how far its middle is off
 /// where a round one's is (that side's way, then a quarter turn on; metres) - looked for on hands as they're drawn.</summary>
-internal readonly record struct RpHow(RpHoldKind Kind, float Radius, bool Faces = false, bool Along = false, bool Second = false, bool Flat = false, int Pose = 0, float? Turned = null, float OverX = 0, float OverY = 0, bool Barred = false, float Cone = 0, bool Points = false, bool Upended = false, bool Front = false, bool Open = false, float Above = 0, float Low = 0, float Lean = 0);   // (Lean: across the palm, over from the way of the thumb to the way of the fingers by that much, radians. Front: by its near end, the rest of it out ahead of the palm. Open: between the thumb and the fingers by its two sides, its -Y - what's on it - up out of the hand)
+internal readonly record struct RpHow(RpHoldKind Kind, float Radius, bool Faces = false, bool Along = false, bool Second = false, bool Flat = false, int Pose = 0, float? Turned = null, float OverX = 0, float OverY = 0, bool Barred = false, float Cone = 0, bool Points = false, bool Upended = false, bool Front = false, bool Open = false, float Above = 0, float Low = 0, float Lean = 0, bool Phone = false, bool Edge = false) {   // (Edge: something flat, had by its far edge, that at the fingers' ends. Phone: as the camera phone's held, OverY where its middle is. Lean: across the palm, over from the way of the thumb to the way of the fingers by that much, radians. Front: by its near end, the rest of it out ahead of the palm. Open: between the thumb and the fingers by its two sides, its -Y - what's on it - up out of the hand)
+    /// <summary>Which way of the prop runs along the hand's axis: up it, along a bar, in from its far edge.</summary>
+    internal Vector3 Along_ => Barred ? Vector3.UnitX : Edge ? -Vector3.UnitY : Vector3.UnitZ;
+}
   // (Upended: its top is by the little finger. Points: its front, -Y, is to be ahead of the fingers. Barred: held by a bar that goes across it, along its X. Cone: how much thinner it gets going up)
 
 /// <summary>A hand at rest: each finger's knuckle (thumb, index, middle, ring, little) and how long its three parts are.</summary>
@@ -66,7 +69,7 @@ internal static partial class GripWork {
 
     /// <summary>The other hand on something held in the first: a can's ring, a box's lid, a straw, what's put on a drink.</summary>
     internal static RpHow RpOnHow(string? how) => how switch {
-        "page" => new(RpHoldKind.Pinch, .0008f, Second: true), "wand" => new(RpHoldKind.Cup, .0146f, Second: true), "tab" => new(RpHoldKind.Pinch, .0012f, Second: true), "lid" => new(RpHoldKind.Pinch, .0040f, Second: true), "straw" => new(RpHoldKind.Pinch, .0030f, Second: true), "handle" => new(RpHoldKind.Wrap, .0165f, Second: true), "lens" => new(RpHoldKind.Wrap, .0440f, Second: true), "top" => new(RpHoldKind.Pinch, .0045f, Second: true), _ => RpCapHow,
+        "page" => new(RpHoldKind.Pinch, .0008f, Second: true), "wand" => new(RpHoldKind.Cup, .0146f, Second: true), "tab" => new(RpHoldKind.Pinch, .0012f, Second: true), "lid" => new(RpHoldKind.Pinch, .0040f, Second: true), "straw" => new(RpHoldKind.Pinch, .0030f, Second: true), "handle" => new(RpHoldKind.Wrap, .0165f, Second: true), "lens" => new(RpHoldKind.Wrap, .0440f, Second: true), "top" => new(RpHoldKind.Pinch, .0045f, Second: true), "side" => new(RpHoldKind.Wrap, .0590f, Second: true), _ => RpCapHow,
     };
 
     internal static readonly RpHow RpShieldHow = new(RpHoldKind.Shield, 0, Second: true);         // (round a flame)
@@ -116,7 +119,7 @@ internal static partial class GripWork {
     internal static RpHow RpCupHow(Prop p) => new(RpHoldKind.Wrap, LeanRoundHow(RpRound(p)).Radius / p.Size);
     internal static string RpHoldType(Prop p) => p.Offered ? p.Type + ".show" : p.Rig.Kind == "purse" ? RpCrooked(p) ? p.Type + ".1" : p.Arm != null && p.Pose >= PropScene.OverShoulder ? $"{p.Type}.{p.Pose}" : p.Type : p.AsGripped != null ? p.Like + ".cup" : p.OtherWay != null ? p.Like + ".shake" : p.Rig.Kind == "drink" ? p.ByTop && RpNeckHow(p) != null ? p.Type + ".neck" : p.Grasp == 0 ? p.Type : $"{p.Type}.{p.Grasp}" : p.Pose == 0 ? p.Like : $"{p.Like}.{p.Pose}";
 
-    internal static RpHow RpHowOf(string type, PropRig rig) => PropScene.LikeOf(type) switch {
+    internal static RpHow RpHowOf(string type, PropRig rig) => PartyKinds.How(type) ?? PropScene.LikeOf(type) switch {
         "rp_rocks" => new(RpHoldKind.Wrap, .0374f), "rp_highball" => new(RpHoldKind.Wrap, .0303f), "rp_shot" => new(RpHoldKind.Pinch, .0180f),
         "rp_decanter" => new(RpHoldKind.Wrap, .0472f), "rp_shaker" => new(RpHoldKind.Wrap, .0353f), "rp_bottle" => new(RpHoldKind.Wrap, .0368f), "rp_syrup" => new(RpHoldKind.Wrap, .0324f), "rp_juice" => new(RpHoldKind.Wrap, .0407f),
         "rp_vodka" => new(RpHoldKind.Wrap, .0386f), "rp_sake" => new(RpHoldKind.Wrap, .0383f), "rp_whiskey" => new(RpHoldKind.Wrap, .0440f, Turned: 220, OverX: -.002f, OverY: .004f), "rp_liqueur" => new(RpHoldKind.Wrap, .0400f, Turned: 180, OverX: .008f, OverY: .004f),
@@ -169,6 +172,8 @@ internal static partial class GripWork {
     }
     internal static RpHow RpPluckOf(RpHow how) => how with { Kind = RpHoldKind.Dart, Pose = 8 };
 
+    /// <summary>A cigarette's turn with its lit end that way.</summary>
+    internal static Quaternion RpSmokeRest(Vector3 way) => FromTo(Vector3.UnitZ, way);
     internal static Vector3 RpAcross(Vector3 axis, Vector3 way, Vector3 other) {
         var flat = way - axis * Vector3.Dot(way, axis);
         return flat.LengthSquared() > .04f ? Vector3.Normalize(flat) : SafeNormal(other - axis * Vector3.Dot(other, axis), Vector3.UnitX);
@@ -204,7 +209,7 @@ internal static partial class GripWork {
             }
             case RpHoldKind.Tips: return RpTips(how, hand, radius, size / palm);
             case RpHoldKind.Strike: return RpStrike(how, hand, size / palm);
-            case RpHoldKind.Box: return RpBox(how, hand, radius);
+            case RpHoldKind.Box: return how.Phone ? RpPhoneHeld(how, hand, radius, (spot - how.OverY) * size / palm) : RpBox(how, hand, radius);
             // (something flat, across its thin way: the thumb on the front of it, two fingers behind)
             case RpHoldKind.Slab: { var held = RpAhead(how, RpPinch(how, hand, radius)); if(how.Open) { RpSetFinger(held.Shape, hand, 3, 58, 52, 34, -1); RpSetFinger(held.Shape, hand, 4, 68, 66, 44, -3); } var press = Vector3.Normalize(RpPress - held.Axis * Vector3.Dot(RpPress, held.Axis)); return RpOver(how, held with { Side = how.Open ? press : Vector3.Cross(held.Axis, press) }, size / palm); }
             case RpHoldKind.Rings: return RpInRings(how, hand, size / palm);
@@ -360,6 +365,8 @@ internal static partial class GripWork {
         // (a glass: its up as the arms that carry one have it)
         var up = Vector3.Normalize(new Vector3(.16f, .10f, 1));
         if(!how.Along) up = Vector3.Normalize(up - press * Vector3.Dot(up, press));
+        // (as a pen's held: its working end out ahead of the palm, its other end back over the hand between thumb and forefinger)
+        if(how.Lean != 0) { var out_ = Vector3.Normalize(Vector3.Cross(press, up)); if(out_.Y < 0) out_ = -out_; up = Vector3.Normalize(up * MathF.Cos(how.Lean) + out_ * MathF.Sin(how.Lean)); }
         var spot = pinch.At + pinch.Axis * (RpBackIn * metre);
         var shape = (float[])pinch.Shape!.Clone();
         var (beside, _) = HandShapes.Reach(hand[2], spot + press * (radius + RpHandForm.Skin * .92f) - up * .17f);
@@ -478,9 +485,19 @@ internal static partial class GripWork {
         RpSetFinger(shape, hand, 2, 3, 10, 15, 1);
         RpSetFinger(shape, hand, 3, 4, 12, 18, -3);
         RpSetFinger(shape, hand, 4, 6, 16, 23, -8);
-        RpSetThumb(shape, hand, Vector3.Normalize(new Vector3(.55f, -.24f, .80f)), Vector3.Normalize(new Vector3(.76f, -.10f, .64f)), Vector3.Normalize(new Vector3(.2f, .85f, -.4f)));
+        var wide = how.Radius > .05f; var high = wide ? .36f : .155f;   // (clear of the ball of the thumb: that's up to .32 on a hand as it's drawn, and came through a tray)
+        if(wide) {
+            // (as a waiter has it: the hand opened under it, each finger up till its pad lies on it, the thumb too, out to its side. Flat it hung a thumb's width under a tray)
+            ReadOnlySpan<float> apart = [9, 2, -6, -15];
+            for(var f = 1; f < 5; f++) {
+                var up = MathF.Asin(Math.Clamp((high - RpHandForm.Skin - hand.Root[f].Y) / (hand.Part[f, 0] + hand.Part[f, 1] + .6f * hand.Part[f, 2]), 0, .5f)) * 180 / MathF.PI;
+                RpSetFinger(shape, hand, f, up, up, up * .6f, apart[f - 1]);
+            }
+            var rise = Math.Clamp((high - .19f - hand.Root[0].Y) / (hand.Part[0, 0] + hand.Part[0, 1]), -.2f, .4f);
+            RpSetThumb(shape, hand, Vector3.Normalize(new Vector3(.62f, rise, .78f)), Vector3.Normalize(new Vector3(.80f, rise, .60f)), Vector3.Normalize(new Vector3(.05f, 1, -.05f)));
+        } else RpSetThumb(shape, hand, Vector3.Normalize(new Vector3(.55f, -.24f, .80f)), Vector3.Normalize(new Vector3(.76f, -.10f, .64f)), Vector3.Normalize(new Vector3(.2f, .85f, -.4f)));
         var axis = Vector3.UnitY;
-        return new(how, shape, new Vector3(how.Radius > .05f ? 1.24f : 1.18f, (how.Radius > .05f ? .37f : .155f) + spot, .02f), axis, Vector3.UnitX);
+        return new(how, shape, new Vector3(wide ? 1.24f : 1.18f, high + spot, .02f), axis, Vector3.UnitX);
     }
 
     /// <summary>A cigarette: between the index and the middle, just past their middle joints - the two opened just so far.</summary>

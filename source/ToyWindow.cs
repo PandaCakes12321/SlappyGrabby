@@ -113,6 +113,26 @@ internal sealed class ToyboxWindow : ZoomWindow {
             else PluginTip.Show(ToyHandNames[side], "Drag the hand to move it.\nPush the toy in by hand, or start Motion.", ("Select hand", "LMB"), ("Put down", "RMB"));
         }
 
+        // ---- where it goes: the target and the hole for the hand selected - Auto (the default) or picked
+        var (pickTarget, pickHole) = box.HandPick(hand);
+        var holeLabels = new[] { "Auto", "Pussy", "Butthole", "Mouth", "Shaft" };
+        var holeValues = new[] { -1, 0, 1, 2, ToySpotShaft };
+        var holeAt = Math.Max(0, Array.IndexOf(holeValues, pickHole));
+        ImGui.SetNextItemWidth(column * .6f);
+        if(ImGui.BeginCombo($"Target##toytarget{hand}", pickTarget == 0 ? "Auto (nearest)" : box.NameOfTarget(pickTarget))) {
+            if(ImGui.Selectable("Auto (nearest)##toytargetauto", pickTarget == 0)) box.SetHand(hand, 0, pickHole);
+            foreach(var (actor, name) in box.NearbyForPick())
+                if(ImGui.Selectable($"{name}##toytarget{actor:X}", pickTarget == actor)) box.SetHand(hand, actor, pickHole);
+            ImGui.EndCombo();
+        }
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(column * .4f);
+        if(ImGui.BeginCombo($"Hole##toyhole{hand}", holeLabels[holeAt])) {
+            for(var h = 0; h < holeLabels.Length; h++)
+                if(ImGui.Selectable($"{holeLabels[h]}##toyhole{hand}_{h}", h == holeAt)) box.SetHand(hand, pickTarget, holeValues[h]);
+            ImGui.EndCombo();
+        }
+
         // ---- the toys
         Look.PanelHeading("Toys", FontAwesomeIcon.BoxOpen, width);
         var cell = new Vector2(column, ImGui.GetFrameHeight() * 1.14f);
