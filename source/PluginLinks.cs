@@ -35,8 +35,10 @@ internal sealed class PluginLinks {
     internal static void OpenPlappy() => OpenPlugin(Plappy);
     internal bool HonorificRuns() => PluginHere(Honorific).State == PluginState.Running;
 
+    // (Plappy under its fork's name too: AntiRacistPlappy is the same plugin by another InternalName)
     private static IExposedPlugin? InstalledPlugin(string id) =>
-        Interface.InstalledPlugins.Where(p => p.InternalName == id).OrderByDescending(p => p.IsLoaded).FirstOrDefault();
+        Interface.InstalledPlugins.Where(p => p.InternalName == id || (id == Plappy && p.InternalName == "AntiRacistPlappy"))
+            .OrderByDescending(p => p.IsLoaded).FirstOrDefault();
 
     /// <summary>Whether it's here - asked about at most once a second.</summary>
     internal (PluginState State, string Version, bool Opens) PluginHere(string id) {
