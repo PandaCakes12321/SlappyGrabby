@@ -21,7 +21,7 @@ internal sealed class FaceRecorder(Scene scene, Func<IGameObject?> selfActor) {
     private readonly HashSet<ushort> namedTimelines = new();
     private const long MostBytes = 300L * 1024 * 1024;
 
-    private string FilePath => Path.Combine(Plugin.ConfigDirectory, "face_record.jsonl");
+    private string FilePath => Path.Combine(Interface.GetPluginConfigDirectory(), "face_record.jsonl");
 
     internal void Toggle() {
         if(writer == null) {

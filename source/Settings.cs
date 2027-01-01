@@ -391,6 +391,8 @@ public sealed class Settings : IPluginConfiguration {
     public bool CumSplats = true;                     // (...how it looks: smooth blobs and ropes - or gobs with fingers, thrown-off droplets, uneven ropes)
     public bool CumDroplets = true;              // (...droplets with the ropes - off: ropes only)
     public bool ClassicMainWindow;           // (the upstream main window, not the simple one)
+    public bool LalaFaces = true;            // (FORK) Lalafell face mode: expressions toned down on Lalafell faces (the poses were made on bigger faces)
+    public float LalaFaceAmount = 0.5f;      // (FORK) ...to this much of their movement (0.1 .. 1)
     public bool CumWipeByHand = true;        // (a grab on your own body (or a pair's) wipes the cum off where the palm goes)
     public bool CumOn = true;                    // (off: no cum at all on your screen - yours or anyone's: no shots, gush, drips, puddles, leftovers)
     public float CumSurfaceOffset = -2f;          // (...what someone's lying on, taken as a floor: this much higher / lower - cm)            // (...the drip puddle's widest - cm across)                 // (...settled cum kept till a zone change - drawn near the camera only)

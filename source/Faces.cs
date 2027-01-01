@@ -93,7 +93,7 @@ internal sealed class FaceWrite {
 /// other feature.</summary>
 /// <param name="peak">Somebody's climax has begun, and when: their voice goes with it. The last: theirs is the receiver's.</param>
 /// <param name="onFace">The face as worn this frame. Null when the mood ends.</param>
-internal sealed class Faces(FacePoseExport export, Action<nint, double, bool> peak, Action<nint, Faces.ForDrool?> onFace) {
+internal sealed class Faces(FacePoseExport export, Action<nint, double, bool> peak, Action<nint, Faces.ForDrool?> onFace, Func<nint, float> lalaScale) {
     // The tongue can still be coming out or going in after the choice has changed.
     internal readonly record struct ForDrool(bool Wanted, bool Posed, bool Extended, bool Idle, bool Stopping, float Show) {
         internal static ForDrool Of(FaceMood m) => new(m.DroolWanted, m.FacePosed && !m.Mouth && m.KissHide <= .01f,
@@ -104,6 +104,8 @@ internal sealed class Faces(FacePoseExport export, Action<nint, double, bool> pe
     private readonly Dictionary<nint, FaceWrite> writes = ByAddress.Map<FaceWrite>();
     private readonly List<(FaceWrite W, nint Pose, int Count)> drawn = new();   // (written this frame)
     private readonly FaceWork work = new();
+    /// <summary>The lids for eyes that are turned.</summary>
+    internal GameLids Lids { get; } = new();
     private readonly MovingStyles styles = new();
     private readonly Random random = new();
     // (told from wherever it happens, taken up by the next step)
@@ -412,6 +414,7 @@ internal sealed class Faces(FacePoseExport export, Action<nint, double, bool> pe
         using var lentSizes = Spare.Array(count, out Vector3[] sizes);
         using var lentResult = Spare.Array(count, out hkQsTransformf[] result);
         var cards = !picking && actor == Demo.Actor && Demo.Cycling;
+        work.LalaScale = lalaScale(actor);   // (FORK: a Lalafell's expressions toned down - 1 on any other face)
         work.Begin(pose, names, m, now, picking, cards ? Demo.Left(now) : null, game, local, sizes);
         work.Read(last);
         if(givesWay) GiveWay(actor, m, work.GameFace());
@@ -422,11 +425,13 @@ internal sealed class Faces(FacePoseExport export, Action<nint, double, bool> pe
         work.Chew();
         work.Reactions();
         work.Sign();
+        work.Lids();
         work.Response();
         work.Glance();
         var tongue = m.Idle && f.Idle is { } idle ? idle.TongueSet : f.Dps.TongueSet;
         work.Tongue(tongue.X, tongue.Y, f.NarrowMouth);
         work.Blink();
+        if(Pose(actor, out var skeleton) != null) work.LidsAfterEyes(Lids, skeleton);
         // (Export Pose: the frame picked on its slider, held - FacePose.cs)
         var held = picking ? null : export.Held(actor, count);
         work.Write(last, result, held, f.Selfie);

@@ -423,7 +423,8 @@ public sealed partial class Plugin : IDalamudPlugin {
         heldFaces = new HeldFaces(scene, pairs.ByCode);
         poseExport = new PoseExport(filesAhead);
         facePose = new FacePoseExport(mainConfig, Save);
-        faces = new Faces(facePose, (who, at, receiver) => voices!.Peak(who, at, receiver), (who, face) => drool!.OnFace(who, face));
+        faces = new Faces(facePose, (who, at, receiver) => voices!.Peak(who, at, receiver), (who, face) => drool!.OnFace(who, face),
+            actor => mainConfig.LalaFaces && _DrawnLalafell(actor) ? Math.Clamp(mainConfig.LalaFaceAmount, 0.1f, 1f) : 1f);
         crouching = new Crouching(new(() => SelfActor()?.Address ?? 0, () => ownActors!.Shown, who => pairs.For(who)?.Crouching.Crouch ?? 0f),
             (who, level, first) => stances!.LegsByHand(who, level, first), () => clock.Elapsed.TotalSeconds);
         phoneBodies = new PhoneBodies(scene, crouching, who => kissing!.InPose(who));

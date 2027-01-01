@@ -33,7 +33,7 @@ internal sealed class FaceCapture(Faces faces, HeldFaces heldFaces, Func<IGameOb
     private string[] faceCaptureBones = Array.Empty<string>();
     private const int FaceCaptureMostFrames = 600;   // (30 s of one expression)
 
-    private string FaceCaptureFile => Path.Combine(Plugin.ConfigDirectory, "face_capture.jsonl");
+    private string FaceCaptureFile => Path.Combine(Interface.GetPluginConfigDirectory(), "face_capture.jsonl");
     internal bool Running => faceCapture != null;
     internal int Count => faceCaptureCount;
 
