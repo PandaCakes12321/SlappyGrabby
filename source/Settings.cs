@@ -252,7 +252,7 @@ public sealed class Settings : IPluginConfiguration {
     public float[] HoldNudges = System.Array.Empty<float>();    // (holding hands: where they stand - left, up, forward of you; hand in hand, then face to face)   // (per way of carrying: the carried one moved left, up, forward - metres)
     public float DelayedFollowSeconds = 1f;   // ...by about this long (a little more or less from one stretch to the next)
     public bool DelayedFollowing;               // following a pair by the hand: after them, a little late and a little off - not with them to the centimetre
-    public float LeashChainScale = 1f;          // your leashes' chains: their links bigger / smaller, on top of their size (0.5 .. 2)
+    public float LeashChainScale = 1f;          // your leashes' chains: their links bigger / smaller, on top of their size (0.5 .. 3)
     public float LeashClearance = 0.19f;       // on a leash: how far the chain keeps off the leashed one's chest / belly (m)
     public float LeashClipForward = 0.044f;     // on a leash: the clip, in front of the neck bone (m)
     public float LeashClipDown = -0.004f;        // on a leash: the clip, below the neck bone (m)

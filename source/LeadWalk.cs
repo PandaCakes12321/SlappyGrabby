@@ -450,8 +450,8 @@ internal sealed partial class Leading(Settings config, Holds holds, HoldPoses ho
         var isBalloon = leashLine is { Balloon: true };
         var wantWay = leashes.LeashSpotWay(self.Rotation, spotSide, spotSlot, isBalloon);
         // Bigger links make the chain longer, so they also leave more slack before it pulls the leashed one.
-        var chainScale = Math.Clamp(config.LeashChainScale, 0.5f, 2f);
-        var spotDistance = leashes.LeashSpot(spotSide, spotSlot, isBalloon).Distance * leashes.LeashBodyScaleKnown(who) * Math.Clamp(leashLine?.Length ?? 1, 0.3f, isBalloon ? 1f : 2f) * chainScale;
+        var chainScale = Math.Clamp(config.LeashChainScale, 0.5f, 3f);
+        var spotDistance = leashes.LeashSpot(spotSide, spotSlot, isBalloon).Distance * leashes.LeashBodyScaleKnown(who) * Math.Clamp(leashLine?.Length ?? 1, 0.3f, isBalloon ? 1f : 5f) * chainScale;
         if(leashLine is { Relocating: true } && (moving || placeNow())) Leashes.EndRelocation(leashLine);   // (walking: the usual takes them there)
         var walk = leashLine is { Relocating: true } ? LeashWalk.Relocate : placeNow() ? LeashWalk.PlaceNow
             : leashes.FreeFor(leashLine) ? LeashWalk.Free : leashes.FrontFor(leashLine) ? LeashWalk.Front : LeashWalk.Behind;
@@ -499,7 +499,7 @@ internal sealed partial class Leading(Settings config, Holds holds, HoldPoses ho
             l.LeashPulled = false;
         } else if(walk == LeashWalk.Front) {
             // Walked in front: they stay put until the chain is taut, then move to their spot ahead of you.
-            if(l.LeashPulled) {
+            if(moving) {
                 var spotAt = at + wantWay * spotDistance;
                 var toSpot = Horizontal(spotAt - l.At);
                 var most = (selfVelocity.Length() * 1.4f + 1.2f) * dt;

@@ -693,7 +693,7 @@ internal sealed partial class Leashes(Settings config, Companions companions, Ca
     internal int LeastLengthPercent => LeashFree ? 10 : 30;
 
     internal void SetChainLengths(int percent) {
-        var length = Math.Clamp(percent / 100f, LeastLengthPercent / 100f, 2f);
+        var length = Math.Clamp(percent / 100f, LeastLengthPercent / 100f, 5f);
         foreach(var line in leashLines) {
             if(line.Balloon) continue;   // (a balloon's string is its own length)
             line.Length = length;
@@ -702,7 +702,7 @@ internal sealed partial class Leashes(Settings config, Companions companions, Ca
     }
 
     internal void WheelLength(LeashLine line, float wheel) =>
-        SetLength(line, Math.Clamp(line.Length + MathF.Sign(wheel) * 0.05f, LeastLengthPercent / 100f, line.Balloon ? 1f : 2f));
+        SetLength(line, Math.Clamp(line.Length + MathF.Sign(wheel) * 0.05f, LeastLengthPercent / 100f, line.Balloon ? 1f : 5f));
 
     internal static void SetLength(LeashLine line, float length) {
         line.Length = length;
@@ -1562,7 +1562,7 @@ internal sealed partial class LeashRopes {
         var handleTurn = LeashHandleTurn(rope, side, grip, strapWay, collar, out var handleZ);
         var sizes = LeashSizesFor(holder, leashed, type);
         // Above 100%, the same links stretch lengthwise; their width and the handle keep their chosen scale.
-        var link = LeashLink * sizes.Chain * (leashedLine is { Balloon: false } ? Math.Clamp(leashedLine.Length, 1f, 2f) : 1f);
+        var link = LeashLink * sizes.Chain * (leashedLine is { Balloon: false } ? Math.Clamp(leashedLine.Length, 1f, 5f) : 1f);
         FitLeashClip(rope, leashed, ends, grip, collar, collarFacing, sizes, link);
         var ring = grip - handleZ * (type != "retract" ? LeashGrip * sizes.HandleLength : LeashReelGrip * sizes.Reel) * sizes.Hand;
         var span = ShortenLeash(topo, type, holder, leashed, leashedLine, endAt, collar, ring, sizes.Chain, link);
@@ -1656,7 +1656,7 @@ internal sealed partial class LeashRopes {
         // (and the holder's own "chain scale" on top of that: the links bigger / smaller - not the handle)
         var chainScale = Client.IsGPosing || (holds.ActingNow.Self is { } meScaling && meScaling.Address == holder) ? config.LeashChainScale
             : pairs.For(holder) is { } scaler && float.IsFinite(scaler.Leashes.LeashChainScale) ? scaler.Leashes.LeashChainScale : 1f;
-        var size = Math.Clamp(holderTune.Size * leashes.LeashBodyScale(leashed != 0 ? leashed : holder) * Math.Clamp(chainScale, 0.5f, 2f), 0.1f, 8f);
+        var size = Math.Clamp(holderTune.Size * leashes.LeashBodyScale(leashed != 0 ? leashed : holder) * Math.Clamp(chainScale, 0.5f, 3f), 0.1f, 8f);
         var handSize = Math.Clamp(holderTune.Size * leashes.LeashBodyScale(holder), 0.2f, 4f);
         var ringSize = Math.Clamp(holderTune.RingSize, 0.3f, 3f);
         // (the reel case isn't a loop: its own size, not the loop's shorter / wider)

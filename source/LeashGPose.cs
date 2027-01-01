@@ -49,7 +49,7 @@ internal sealed partial class Leashes {
     }
 
     internal void SetPoseLengths(int length) {
-        foreach(var (_, line) in poseLeashes) line.Length = Math.Clamp(length / 100f, 0.1f, 2f);
+        foreach(var (_, line) in poseLeashes) line.Length = Math.Clamp(length / 100f, 0.1f, 5f);
     }
 
     internal static void SetPoseLength(LeashLine line, float length) => line.Length = length;

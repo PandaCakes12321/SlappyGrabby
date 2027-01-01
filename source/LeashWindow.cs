@@ -227,14 +227,14 @@ internal sealed partial class LeashCommands {
             if(leashes.Posed.Count > 0) {
                 var length = Math.Max((int)MathF.Round(leashes.Posed[0].Line.Length * 100), 10);
                 ImGui.SetNextItemWidth(150 * scale);
-                if(ImGui.SliderInt("Chain Length", ref length, 10, 200, "%d%%"))
+                if(ImGui.SliderInt("Chain Length", ref length, 10, 500, "%d%%"))
                     leashes.SetPoseLengths(length);
                 if(ImGui.IsItemHovered()) PluginTip.Text("How much chain hangs between them; the rest is gathered in the hand.");
             }
             {
-                var size = (int)MathF.Round(Math.Clamp(config.LeashChainScale, 0.5f, 2f) * 100);
+                var size = (int)MathF.Round(Math.Clamp(config.LeashChainScale, 0.5f, 3f) * 100);
                 ImGui.SetNextItemWidth(150 * scale);
-                if(ImGui.SliderInt("Chain Scale", ref size, 50, 200, "%d%%")) config.LeashChainScale = Math.Clamp(size / 100f, 0.5f, 2f);
+                if(ImGui.SliderInt("Chain Scale", ref size, 50, 300, "%d%%")) config.LeashChainScale = Math.Clamp(size / 100f, 0.5f, 3f);
                 if(ImGui.IsItemDeactivatedAfterEdit()) Save();
                 var off = (int)MathF.Round(config.LeashClearance * 100);
                 ImGui.SetNextItemWidth(150 * scale);
@@ -282,16 +282,16 @@ internal sealed partial class LeashCommands {
                 var least = leashes.LeastLengthPercent;
                 var length = Math.Max((int)MathF.Round(firstLeash.Length * 100), least);
                 ImGui.SetNextItemWidth(150 * scale);
-                if(ImGui.SliderInt("Chain Length", ref length, least, 200, "%d%%")) leashes.SetChainLengths(length);
+                if(ImGui.SliderInt("Chain Length", ref length, least, 500, "%d%%")) leashes.SetChainLengths(length);
                 if(ImGui.IsItemHovered()) PluginTip.Text(free
                     ? "Below 100%, chain is gathered in your hand. Above 100%, the links stretch lengthwise.\nScroll over a name below to adjust one leash."
                     : "Below 100%, chain is gathered in your hand. Above 100%, it stretches and gives them more distance before it pulls.\nScroll over a name below to adjust one leash.");
             }
             // the chain's size: bigger / smaller links - on top of the size it has (yours - the others see your leashes so too)
             {
-                var size = (int)MathF.Round(Math.Clamp(config.LeashChainScale, 0.5f, 2f) * 100);
+                var size = (int)MathF.Round(Math.Clamp(config.LeashChainScale, 0.5f, 3f) * 100);
                 ImGui.SetNextItemWidth(150 * scale);
-                if(ImGui.SliderInt("Chain Scale", ref size, 50, 200, "%d%%")) config.LeashChainScale = Math.Clamp(size / 100f, 0.5f, 2f);
+                if(ImGui.SliderInt("Chain Scale", ref size, 50, 300, "%d%%")) config.LeashChainScale = Math.Clamp(size / 100f, 0.5f, 3f);
                 if(ImGui.IsItemDeactivatedAfterEdit()) Save();
                 if(ImGui.IsItemHovered()) PluginTip.Text("Scales the chain links on top of their base size (handle stays the same).\nLarger links make the chain longer and leave more slack before it pulls.");
             }
@@ -370,7 +370,7 @@ internal sealed partial class LeashCommands {
                                 if(!balloons) {
                                     var length = (int)MathF.Round(line.Length * 100);
                                     ImGui.SetNextItemWidth(120 * scale);
-                                    if(ImGui.SliderInt("Leash##len", ref length, 30, line.Balloon ? 100 : 200, "%d%%")) Leashes.SetLength(line, length / 100f);
+                                    if(ImGui.SliderInt("Leash##len", ref length, 30, line.Balloon ? 100 : 500, "%d%%")) Leashes.SetLength(line, length / 100f);
                                     if(ImGui.IsItemHovered()) PluginTip.Show(null, "Adjust how far out the clip sits.", ("Adjust over player", "Ctrl + Wheel"));
                                 }
                                 if(ImGui.Selectable("Yank")) yanks.TriggerYank(Objects.LocalPlayer?.Address ?? 0, line.Actor);
@@ -444,9 +444,9 @@ internal sealed partial class LeashCommands {
         /// <summary>The balloons' settings: the rope's size, yanking - then who's on which of your hands.</summary>
         private void DrawBalloonSettings() {
             var scale = UiScale;
-            var size = (int)MathF.Round(Math.Clamp(config.LeashChainScale, 0.5f, 2f) * 100);
+            var size = (int)MathF.Round(Math.Clamp(config.LeashChainScale, 0.5f, 3f) * 100);
             ImGui.SetNextItemWidth(150 * scale);
-            if(ImGui.SliderInt("Rope scale", ref size, 50, 200, "%d%%")) config.LeashChainScale = Math.Clamp(size / 100f, 0.5f, 2f);
+            if(ImGui.SliderInt("Rope scale", ref size, 50, 300, "%d%%")) config.LeashChainScale = Math.Clamp(size / 100f, 0.5f, 3f);
             if(ImGui.IsItemDeactivatedAfterEdit()) Save();
             if(ImGui.IsItemHovered()) PluginTip.Text("Scales the balloon string thickness.");
             if(UiToggle("Yank on click", ref config.LeashYankOnClick)) Save();

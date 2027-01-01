@@ -344,9 +344,9 @@ internal sealed class DpsPanel(Settings config, DpsPanel.Now now, DpsButtons but
                         if(ln.SpotRest != null && ImGui.Button("Clip back##pclip")) Leashes.ClipBack(ln);
                     }
                     ImGui.Separator();
-                    var size = (int)MathF.Round(Math.Clamp(config.LeashChainScale, 0.5f, 2f) * 100);
+                    var size = (int)MathF.Round(Math.Clamp(config.LeashChainScale, 0.5f, 3f) * 100);
                     ImGui.SetNextItemWidth(150 * Scale);
-                    if(ImGui.SliderInt(ln.Balloon ? "String scale##pscale" : "Chain scale##pscale", ref size, 50, 200, "%d%%")) config.LeashChainScale = Math.Clamp(size / 100f, 0.5f, 2f);
+                    if(ImGui.SliderInt(ln.Balloon ? "String scale##pscale" : "Chain scale##pscale", ref size, 50, 300, "%d%%")) config.LeashChainScale = Math.Clamp(size / 100f, 0.5f, 3f);
                     if(ImGui.IsItemDeactivatedAfterEdit()) save();
                     if(!ln.Balloon) {
                         var off = (int)MathF.Round(config.LeashClearance * 100);
