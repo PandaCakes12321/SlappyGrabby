@@ -951,8 +951,7 @@ internal sealed class HandPlans(Settings config, Holds holds, HandPreviewPlan pr
     }
 
     /// <summary>How far past your arm's length you can take hold (times its length): the let-go distance, a hair less.</summary>
-    // (Arm stretch counts as well as the let-go distance: a grab reaches as far as the arm can stretch to - up to 500%, as the old code did)
-    internal float GrabStretch => 1 + MathF.Max(0, MathF.Max(config.LetGoPast / 100f, Math.Clamp(config.ArmStretch, 0f, 5f)) - 0.05f);
+    internal float GrabStretch => 1 + MathF.Max(0, config.LetGoPast / 100f - 0.05f);
 }
 
 /// <summary>Initializes and updates per-frame hand grip points along shafts, loose chains, toys, and skin spots.</summary>

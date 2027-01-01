@@ -53,7 +53,7 @@ internal sealed partial class Arms {
             RotateSubtree(body, pose, root, pivot, nextCollar, touched);
         }
 
-        public unsafe PalmPlacement Place(Body body, PoseView pose, ArmBones arm, in ArmHang hang, in PalmGoal goal, ArmObstacles obstacles, bool fresh, HashSet<int> touched, float stretch = 0f) {
+        public unsafe PalmPlacement Place(Body body, PoseView pose, ArmBones arm, in ArmHang hang, in PalmGoal goal, ArmObstacles obstacles, bool fresh, HashSet<int> touched) {
             // (another side, or another skeleton at the same address: its own arm)
             var before = fresh || shown != arm || renderFrame - frame is < 0 or > 5 ? default : history;
             if(!Read(pose, arm.Collar, out var pivot, out _)) return default;
@@ -62,36 +62,9 @@ internal sealed partial class Arms {
             // Even when the obstacle has gone the shoulder can still be on its way back.
             RotateSubtree(body, pose, arm.Collar, pivot, placed.CollarDelta, touched);
             if(!WriteArm(body, pose, arm, placed.Pose, touched)) return default;
-            StretchArm(body, pose, arm, goal.Point, stretch, touched);
             (history, shown, frame, collar) = (next, arm, renderFrame, nextCollar);
             return placed;
         }
-    }
-
-    /// <summary>Arm stretch (Grab > Arms): a spot past the arm's length - the arm made longer to get there, the upper arm and the forearm
-    /// alike, up to the setting's share (up to 500%). Their skin helpers at the elbow and the wrist go with their joint.</summary>
-    private static double stretchLogAt;
-    private static unsafe void StretchArm(Body body, PoseView pose, ArmBones arm, Vector3 spot, float stretch, HashSet<int> touched) {
-        if(stretch <= 0.001f) return;
-        if(!Read(pose, arm.Upper, out var shoulder, out _) || !Read(pose, arm.Fore, out var elbow, out _) || !Read(pose, arm.Hand, out var wrist, out _)) return;
-        var reach = Vector3.Distance(shoulder, elbow) + Vector3.Distance(elbow, wrist);
-        var distance = Vector3.Distance(shoulder, spot);
-        if(Environment.TickCount64 / 1000.0 >= stretchLogAt) {
-            stretchLogAt = Environment.TickCount64 / 1000.0 + 2;
-            Log.Event("arm stretch", $"setting {stretch:0.00}, reach {reach:0.000} m, spot {distance:0.000} m away ({(distance > reach * 0.999f ? "past it: stretching" : "within it")})");
-        }
-        if(reach <= 0.01f || distance <= reach * 0.999f) return;
-        var k = MathF.Min(distance / (reach * 0.999f), 1f + Math.Clamp(stretch, 0f, 5f));
-        if(k <= 1.001f) return;
-        var elbowBy = (elbow - shoulder) * (k - 1f);
-        var wristBy = (wrist - elbow) * (k - 1f);
-        var foreBones = Subtree(body, pose, arm.Fore);
-        var handBones = Subtree(body, pose, arm.Hand);
-        MoveSubtree(body, pose, arm.Fore, elbowBy, touched);
-        MoveSubtree(body, pose, arm.Hand, wristBy, touched);
-        if(arm.ElbowHelper >= 0 && Array.IndexOf(foreBones, arm.ElbowHelper) < 0) MoveSubtree(body, pose, arm.ElbowHelper, elbowBy, touched);
-        if(arm.WristHelper >= 0 && Array.IndexOf(handBones, arm.WristHelper) < 0)
-            MoveSubtree(body, pose, arm.WristHelper, Array.IndexOf(foreBones, arm.WristHelper) >= 0 ? wristBy : elbowBy + wristBy, touched);
     }
 
     /// <summary>The two bodies just before one arm is placed. Space for them belongs to one HandPoser.</summary>

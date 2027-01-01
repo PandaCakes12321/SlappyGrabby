@@ -453,5 +453,11 @@ internal static class Migrations {
             config.GrabCrouchOn = false;
             config.Version = 52;
         }
+        if (config.Version < 53) {
+            // (follow paired on for everyone, once: only these two - every other setting is kept)
+            config.FollowWhenLed = true;
+            config.WalkWithPair = true;
+            config.Version = 53;
+        }
     }
 }

@@ -1117,7 +1117,7 @@ public sealed partial class Plugin : IDalamudPlugin {
             overlay, Ghosts, quickBar, keys, ownObjects, devKey, new(holds, pairs)));
         games.Join();
         povHead.Also(games.InHead);
-        following.Also(games.Walks, games.Faces);
+        following.Also(games.Walks);
         idleWearers.AtTables(games.FaceFor);
         passedOut.Stands(stances.HeelsLiftModel, who => standing.SwayOf(who).Much > 0);
         games.AddWindows(windows);

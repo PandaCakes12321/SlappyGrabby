@@ -14,7 +14,7 @@ public sealed class Settings : IPluginConfiguration {
     /// <summary>What's in the file and this version doesn't know - a newer one's, after going back to this: written back as it is (SettingsStore.cs).</summary>
     [Newtonsoft.Json.JsonExtensionData] internal Dictionary<string, Newtonsoft.Json.Linq.JToken>? Unknown = null;
 
-    public int Version { get; set; } = 52;
+    public int Version { get; set; } = 53;
     public List<string>? Migrated;               // (what was done once to these by a newer version, by name: Migrations.cs)
     public bool Enabled = true;
     public bool InGpose = true, InDuty = false;   // also works in GPose / in duties (never in combat)
@@ -620,7 +620,7 @@ public sealed class Settings : IPluginConfiguration {
     public bool WalkWhenHolding = false;        // holding someone's hand: you slow-walk (your walk toggle, put back after)
     public bool PairCopies = true;              // a synced pair you lead: a copy of them walks with you on your screen (smooth; their mods on it)
     public bool MatchFacing = true;             // test: walking with a pair / click-to-move keeps the facing (strafing / backpedalling) instead of turning to run
-    public bool FollowWhenLed = false;          // a pair holding your hand walks off: your game follows them (/follow)
+    public bool FollowWhenLed = true;            // a pair holding your hand walks off: your game follows them (/follow)
     public bool SyncEnabled = true;
     public string SyncServer = string.Empty;    // empty: the default server
     public string DevKey = string.Empty;
