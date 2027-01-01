@@ -471,13 +471,16 @@ internal sealed partial class PropsWindow(Settings mainConfig, PropWishes wishes
             anyOpen |= Array.Exists(each, n => n > 0);
         }
         // (no room for all of it: the longest give way, each scrolled by itself)
-        var room = allTall <= 0 ? float.MaxValue : ImGui.GetWindowSize().Y - ImGui.GetStyle().WindowPadding.Y - listTop - heads - (FooterHeight - between) + 1;
+        // (the whole list scrolls in one box below: no group is squeezed out of it)
+        var room = float.MaxValue;
         var most = float.MaxValue;
         if(needs.Sum() > room) {
             var (left, open) = (room, needs.Where(n => n > 0).OrderBy(n => n).ToList());
             while(open.Count > 0 && open[0] <= left / open.Count) { left -= open[0]; open.RemoveAt(0); }
             most = MathF.Max(open.Count > 0 ? left / open.Count : 0, row);
         }
+        var listAvail = ImGui.GetWindowSize().Y - ImGui.GetStyle().WindowPadding.Y - ImGui.GetCursorPosY() - FooterHeight;
+        ImGui.BeginChild("##rpgroups", new Vector2(width, MathF.Max(listAvail, row)), false, ImGuiWindowFlags.None);
         for(var which = 0; which < groups.Length; which++) {
             var (_, title, icon, props) = groups[which];
             if(!Section(title, icon, width) || needs[which] <= 0) continue;
@@ -513,6 +516,7 @@ internal sealed partial class PropsWindow(Settings mainConfig, PropWishes wishes
             ImGui.EndChild();
             ImGui.Spacing();
         }
+        ImGui.EndChild();
         // (what's under them where it is on every tab: at the window's end)
         if(FooterHeight > 0) ImGui.SetCursorPosY(MathF.Max(ImGui.GetCursorPosY(), ImGui.GetWindowSize().Y - ImGui.GetStyle().WindowPadding.Y - (FooterHeight - between)));
         var footerStart = ImGui.GetCursorPosY();

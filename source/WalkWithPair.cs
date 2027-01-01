@@ -603,14 +603,20 @@ internal sealed partial class WalkSync(Following following, Leading leading, Lea
         // the hold hands key: the pair you're calling over - where to come to, beside you
         if(holdHandsKey.With != 0 && holdHandsKey.CallSpot(holdHandsKey.With) is { } callSpot && !text.ToString().Contains(people.Pairs.IdentOf(holdHandsKey.With)))
             Tell(holdHandsKey.With, callSpot, false, false, true);
+        var nowSent = Environment.TickCount64 / 1000.0;
+        if(nowSent >= leadSentAt) {
+            leadSentAt = nowSent + 1;
+            Log.Trace("lead", $"sending: {told} told where to walk, {spots.Count} led spot(s), walk on {Walker.WalkToggleOn()}, you {(movingNow == 1 ? "moving" : "standing")}, turning {turning}");
+        }
         return text.Length == 0 ? string.Empty : ",\"l\":[" + text + "]";
     }
 
     private readonly System.Collections.Generic.Dictionary<nint, string> leadWhyWas = ByAddress.Map<string>();
+    private double leadSentAt, leadGotAt;   // (verbose lead lines: at most one a second each)
     private void LeadWhy(nint who, string why) {
         if(leadWhyWas.TryGetValue(who, out var was) && was == why) return;
         leadWhyWas[who] = why;
-        Log.Information($"[walk] leading object {ObjectPlace(who)}: {new OurText(why)}");   // (-1: gone since)
+        Log.Event("lead", $"leading object {ObjectPlace(who)}: {new OurText(why)}");   // (-1: gone since)
     }
 
     /// <summary>(The one led:) what a pair's state says about where they want you - and (watching) who else they lead.</summary>
@@ -643,5 +649,10 @@ internal sealed partial class WalkSync(Following following, Leading leading, Lea
             else if(lead.Led) (remote.Walk.Watching ??= new()).Add(lead);
         }
         remote.Walk.Lead = forMe;
+        var nowGot = Environment.TickCount64 / 1000.0;
+        if(nowGot >= leadGotAt) {
+            leadGotAt = nowGot + 1;
+            Log.Trace("lead", $"got walking data from a pair: {list.GetArrayLength()} entr(ies); for you: {(forMe is { } f ? $"{Vector3.Distance(f.Spot, self.Position):0.00} m from your spot, walking {f.Walking}, moving {f.Moving}" : "nothing")}");
+        }
     }
 }

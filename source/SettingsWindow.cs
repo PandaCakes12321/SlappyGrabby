@@ -79,9 +79,7 @@ internal sealed class MainTiles {
                 "Choose a leash to hold, then hold Ctrl or Alt and click someone nearby to clip it on. (/slappy leash)",
                 "Open the leash menu."),
 
-            new(Group.Fun, "games", FontAwesomeIcon.Gamepad, "Games", Verb.Games, null,
-                () => games.GamesAny, games.Window.Toggle,
-                "Kart races, pool, poker, blackjack, roulette, chess, checkers, darts, balls - and the fight.  (/slappy games)"),
+            // (no games button: the games are there by /slappy games only)
             // (in the Games window now: a button of its own only on the Quick Bar)
             new(Group.Bar, "fight", FontAwesomeIcon.FistRaised, "Fight", Verb.Fight, null,
                 () => fight.On, () => fight.FightCommand(string.Empty),

@@ -387,12 +387,8 @@ internal sealed partial class ServerLink(Settings config, PairRoster roster, Aut
     internal bool Quicker => sync?.Quicker == true;
     /// <summary>One of those, from a pair: their code, and what it says.</summary>
     internal event Action<string, string>? Quick;
-    /// <summary>...from a pair who isn't around you any more: gone ahead, through a door (TripFollow.cs).</summary>
-    internal event Action<string, string>? Ahead;
     /// <summary>One of those, to this pair alone (letters and numbers, no quotes).</summary>
     internal void Tell(string uid, string what) { if(Quicker) Send("{\"t\":\"quick\",\"to\":[\"" + uid + "\"],\"d\":\"" + what + "\"}"); }
-    /// <summary>On your way through a door, with somebody to tell where to: till they are, the connection stays and you're where you were (TripLead.cs).</summary>
-    internal void Also(Func<bool> goes) => hereSaid.Also(goes);
     /// <summary>A pair's gone from one area to another: their character.</summary>
     internal event Action<string>? Moved;
 
@@ -588,8 +584,7 @@ internal sealed partial class ServerLink(Settings config, PairRoster roster, Aut
     private void ReceiveQuick(JsonElement root) {
         var uid = Str(root, "from");
         if(roster.AccessOf(uid) == PairAccess.None || !root.TryGetProperty("d", out var what) || what.ValueKind != JsonValueKind.String || what.GetString() is not { Length: > 0 and < 1000 } said) return;
-        if(roster.OwnerOf(uid, out _)) Quick?.Invoke(uid, said);
-        else Ahead?.Invoke(uid, said);
+        Quick?.Invoke(uid, said);
     }
 
     private void ReceivePairs(JsonElement root) {
