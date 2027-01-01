@@ -20,6 +20,14 @@ internal static class PresetAdopt {
             var current = File.Exists(currentPath) ? JsonNode.Parse(File.ReadAllText(currentPath)) as JsonObject : new JsonObject();
             if (current == null) return;
             var changed = false;
+            // (your sync key, the same character's: the code you gave out before. Brought over with your pairs, when the new file has none)
+            if (old["SyncKey"] is JsonValue oldKey && oldKey.GetValue<string>() is { Length: > 0 } syncKey &&
+                (current["SyncOwner"]?.ToJsonString() ?? "0") is var owner && owner == (old["SyncOwner"]?.ToJsonString() ?? "0") &&
+                current["SyncPairs"] is not JsonArray { Count: > 0 } && current["SyncKey"]?.GetValue<string>() != syncKey)
+            {
+                current["SyncKey"] = syncKey;
+                changed = true;
+            }
             foreach (var key in Keys) {
                 if (old[key] is not { } from) continue;
                 // (a list the current file has nothing in: the old file's whole list - your pairs, as they were)
