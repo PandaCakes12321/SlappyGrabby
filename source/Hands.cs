@@ -909,7 +909,7 @@ internal sealed class HandPlans(Settings config, Holds holds, HandPreviewPlan pr
             if(!preview) MissWhy = $"{(sides[i] == 0 ? "left" : "right")} hand {armDistance:0.00} m from it, reaches {armReach * GrabStretch + 0.06f:0.00}, it's {aimAt.Y - ActorAt(self.Address).Y:0.00} m up from your feet";
             if(!reaches && !anyReach) return false;
             // (walking over to it: not at the very edge of reach - that much closer first)
-            if(reachFactor < 1f && armDistance > (armReach + 0.06f) * reachFactor) return false;
+            if(reachFactor < 1f && armDistance > (armReach * GrabStretch + 0.06f) * reachFactor) return false;   // (the same reach the grab and the preview's colour use: Arm stretch counts)
         }
         plan = (pick, sides, looseAt);
         return true;
@@ -951,7 +951,8 @@ internal sealed class HandPlans(Settings config, Holds holds, HandPreviewPlan pr
     }
 
     /// <summary>How far past your arm's length you can take hold (times its length): the let-go distance, a hair less.</summary>
-    internal float GrabStretch => 1 + MathF.Max(0, config.LetGoPast / 100f - 0.05f);
+    // (Arm stretch counts as well as the let-go distance: a grab reaches as far as the arm can stretch to - up to 500%, as the old code did)
+    internal float GrabStretch => 1 + MathF.Max(0, MathF.Max(config.LetGoPast / 100f, Math.Clamp(config.ArmStretch, 0f, 5f)) - 0.05f);
 }
 
 /// <summary>Initializes and updates per-frame hand grip points along shafts, loose chains, toys, and skin spots.</summary>
@@ -1206,7 +1207,11 @@ internal sealed class HandGrabs(Settings config, Holds holds, HandPlans plans, H
     /// False = out of reach: use the normal mouse grab.</summary>
     internal bool TryStartHands(Target first, Target? second, int? onlySide = null, int clicked = -1, float reachFactor = 1f, SurfaceHit clickedHit = default) {
         var self = SelfActor();
-        if(self == null || !plans.TryPlanHands(self, first, second, onlySide, clicked, reachFactor, preview: false, out var plan)) return false;
+        if(self == null || !plans.TryPlanHands(self, first, second, onlySide, clicked, reachFactor, preview: false, out var plan)) {
+            GrabLogFile.Note($"no grab: {(plans.MissWhy.Length > 0 ? plans.MissWhy : "no hand could take it")}");
+            return false;
+        }
+        GrabLogFile.Note("grab started");
         var (pick, sides, looseAt) = plan;
         for(var i = 0; i < pick.Count; i++) {
             SlapImpacts.SlapLandsNow(hands[sides[i]]);

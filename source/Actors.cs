@@ -198,7 +198,7 @@ internal sealed class Actors(List<ActorOne> actorList, Settings config, Scene sc
     internal Dictionary<Guid, string> Collections() { try { return actorLooks.Collections(); } catch(Exception) { return new(); } }
 
     internal void SetOffset(ActorOne actor, Vector3 by, float turn) {
-        actor.Offset = Vector3.Clamp(by, new Vector3(-300f), new Vector3(300f));
+        actor.Offset = Vector3.Clamp(by, new Vector3(-2000f), new Vector3(2000f));
         actor.Turn = WrapDegrees(turn);
     }
 

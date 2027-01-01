@@ -12,6 +12,7 @@ namespace GrabbySlappy;
 /// the ghost of the hand under the mouse another. <paramref name="glance"/>: the ghost's, it leaves nothing on a measured body.</summary>
 internal sealed unsafe partial class HandPoser(Settings config, Perf perf, Pairs pairs, Kissing kissing, Oral oral, Func<bool> fighting, HandSpares spares, Holds holds, HoldPoses holdPoses, LooseChains looseChains, Arms arms, SkinNow skinNow, SkinLanding skinLanding, Scene scene, Crouching crouching, Stances stances, DpsSounds dpsSounds, OpenHoles openHoles, MeasuredSpots measuredSpots, HoleSpots holeSpots, TestToy testToy, Shafts shafts,
     HandDemo handDemo, StrokeFollow strokeFollow, HandFrame handFrame, HandReach handReach, HandOverlay handOverlay, Leans leans, Phone phone, PhoneBodies phoneBodies, MeasuredGlance? glance) {
+    private double armStretchSeenAt;   // (the arm stretch log: a line at most every 2 s)
     private readonly SkinLanding landing = skinLanding;
 
     internal const float GlideSpeed = 9f;                            // how quickly the hand glides to a new spot (higher: quicker)
@@ -603,7 +604,8 @@ internal sealed unsafe partial class HandPoser(Settings config, Perf perf, Pairs
             var wantedPole = Pole(goal);
             if(hold.Slap && config.ShoulderHelp > 0) wantedPole = ArmPlacer.StrikePole(arm, hang, goal, wantedPole);
             var pole = MotionMath.EaseWay(solve.LastPole, wantedPole, config.ElbowEase, dt);
-            var got = hold.Arm.Put.Place(body, pose, arm, hang, goal with { Elbow = pole }, obstacles, fresh, touched);
+            var got = hold.Arm.Put.Place(body, pose, arm, hang, goal with { Elbow = pole }, obstacles, fresh, touched, config.ArmStretch);
+            if(config.ArmStretch > 0.001f && Environment.TickCount64 / 1000.0 >= armStretchSeenAt) { armStretchSeenAt = Environment.TickCount64 / 1000.0 + 2; Log.Event("arm stretch", $"placing a hand: setting {config.ArmStretch:0.00}, arm {(got.Pose.Found ? "found" : "not found")}"); }
             if(got.Pose.Found) {
                 if(reverse) hold.Wrap.LooseFingers = -hold.Wrap.LooseFingers;
                 hold.Arm.Pole = pole;

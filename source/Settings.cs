@@ -164,6 +164,7 @@ public sealed class Settings : IPluginConfiguration {
     // grabbing someone else: where your fingers turn from pointing down to up - this far below (-) / above (+) your
     // shoulder, in cm (butt / breasts), blended over this many cm
     public float FlipHeightButt = -40f, FlipHeightBreasts = -12f, FlipBlend = 15f;
+    public float ArmStretch = 0f;               // (Grab > Arms) how far past the arm's length a spot may be reached: 0 off, up to 5 (500%)
     public float LetGoPast = 50f;              // how far past your arm's length (percent) a held spot can get before the hand lets go
     public float FaceAwayAngle = 100f;          // someone else this far round from where you face (degrees): the hand lets go
     // the thumb (all grips): where it points before it's curled onto the skin, and how it bends

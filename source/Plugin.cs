@@ -372,6 +372,7 @@ public sealed partial class Plugin : IDalamudPlugin {
         UseBodyGuards(static () => Acting.Current?.Actor != null || GposeSession.GposePuppetOn ? SelfActor() : null,
             static who => PassedOut.Is(who) || PassedOut.Me);
         Background.Failed = (name, ex) => Log.Error(ex, $"[background] '{new OurText(name)}' failed");
+        GrabLogFile.Folder = Interface.GetPluginConfigDirectory();   // (grab_log.txt: where the settings are)
         PresetAdopt.FromOldName(Interface.ConfigFile.FullName);   // (the presets of the old name's file, if this one has none - PresetAdopt.cs)
         store = new SettingsStore(Interface.ConfigFile.FullName, () => actorSettings!.ToSave(), () => pairList!.SyncFileNow(), line => Log.Error($"{new Instead(line, "[settings] couldn't be saved")}"));
         devKey = new DevKey(mainConfig);
@@ -788,7 +789,7 @@ public sealed partial class Plugin : IDalamudPlugin {
             new(pairs, names, dpsFingers, statCounts, climaxCapture.ClearCaptureTargets, climaxCapture.CaptureThis, () => grabTits!.GrabTitsState()));
         dpsHands = new HandDps(actorSettings, scene, holds, handPoser, dps, dpsRates, dpsFingers, holeSpots, testToy, patHands, shafts, springs, climaxes,
             oral, openMouths, voices, tally, ownToys, names, pairs, handPlans, handGrips);
-        toybox = new Toybox(() => config, Save, pairs, props, toyPosing, dpsFingers, penisModes, localOne, consents, keys);
+        toybox = new Toybox(() => config, Save, pairs, props, toyPosing, dpsFingers, penisModes, localOne, consents, keys, holds);
         tipsiness = new Tipsiness(mainConfig, pairs.ByCode, new(() => SelfActor()?.Address ?? 0, Tipsiness.Place.Here), new(who => standing!.SwayOf(who), who => passedOut!.Lids(who), who => passedOut!.ShortOfBreath(who)), () => RpClock);
         var breath = new Breath();
         chokes = new Chokes(holds, pairs, pairRoster, consents, breath, localOne);
@@ -980,7 +981,8 @@ public sealed partial class Plugin : IDalamudPlugin {
                 testToy, grabTits!, toyRemote, carrying, holds, holdPoses, leashes, Save),
             dpsButtons.Value, bindings, dpsPick, testToy, dpsRates, dpsCommands!, hearts!, toybox, toyboxWindow!,
             posedDps, lineUps, dpsPresets, dpsConfigWindow!, optionsWindow, actorStrip, Save));
-        dpsWindow = new DpsWindow(panel, actorSettings, lineUps, sceneAligns, selfOffset, scene, animationSync, Save, actorStrip, gposeWindow.DrawGposeDrawer);
+        actorsPanel = new ActorsPanel(ownActors, crouching, dpsActors, posedDps, dpsActors.GposeActorName, handModes, new ActorPresetsWindow(actorPresets, ownActors), new ActorEmotes(() => Data.GetExcelSheet<Lumina.Excel.Sheets.Emote>()));
+        dpsWindow = new DpsWindow(panel, actorSettings, lineUps, sceneAligns, selfOffset, scene, animationSync, Save, actorStrip, actorsPanel!, ownActors, gposeWindow.DrawGposeDrawer);
         windows.AddWindow(dpsWindow);
         var playing = new Playing();
         timeline = new TimelineRecorder(scene, copyForTests, playing, dpsSpeeds, lineUps, openHoles, filesAhead);

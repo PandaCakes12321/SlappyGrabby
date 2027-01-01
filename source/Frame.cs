@@ -7,7 +7,8 @@ namespace GrabbySlappy;
 
 public sealed partial class Plugin {
     private readonly SelfOffset selfOffset = new();
-    private ActorStrip? actorStrip;   // (the actors' strip: the main window's actors - set when the window is made)
+    private ActorStrip? actorStrip;
+    private ActorsPanel? actorsPanel;   // (the actors' panel: Spawn actor, emotes, mods - drawn beside the DPS window)   // (the actors' strip: the main window's actors - set when the window is made)
     private FrameLists MakeFrameLists(System.Collections.Concurrent.ConcurrentQueue<Action> slapsFelt, DrawnDeltas drawnDeltas, Action propsToCome, Trips trips) {
         // (what's set on a thread while someone else's hands are worked on: nobody's - one that threw may have left it)
         Action clear = Acting.Scope.Clear;

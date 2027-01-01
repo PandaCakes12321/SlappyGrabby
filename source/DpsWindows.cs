@@ -77,13 +77,15 @@ internal sealed class DpsWindow : Window {
     private readonly AnimationSync animationSync;
     private readonly Action save;
     private readonly ActorStrip strip;
+    private readonly ActorsPanel actorsPanel;   // (the actors' panel: beside this window, where it was)
+    private readonly Actors ownActors;          // (the nudge moves the actor picked in it, as well as you)
     private readonly Action<Vector2, Vector2, bool> drawGposeDrawer;
     private bool dpsWindowWasIn;
     private float alignDrawerShown;   // (how far out the drawer is: 0 in - 1 out)
     private bool AlignShowing => alignDrawerShown > 0.01f;
 
     internal DpsWindow(Lazy<DpsPanel> panel, ActorSettings actorSettings, LineUps lineUps, SceneAligns sceneAligns, SelfOffset selfOffset, Scene scene, AnimationSync animationSync,
-        Action save, ActorStrip strip, Action<Vector2, Vector2, bool> drawGposeDrawer)
+        Action save, ActorStrip strip, ActorsPanel actorsPanel, Actors ownActors, Action<Vector2, Vector2, bool> drawGposeDrawer)
         : base("DPS###GrabbySlappyDpsWindow", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse) {
         this.panel = panel;
         this.actorSettings = actorSettings;
@@ -94,6 +96,8 @@ internal sealed class DpsWindow : Window {
         this.animationSync = animationSync;
         this.save = save;
         this.strip = strip;
+        this.actorsPanel = actorsPanel;
+        this.ownActors = ownActors;
         this.drawGposeDrawer = drawGposeDrawer;
         Size = new Vector2(540, 640);
         SizeCondition = ImGuiCond.FirstUseEver;
@@ -101,7 +105,7 @@ internal sealed class DpsWindow : Window {
     }
 
     // (closed - even mid DPS: the align nudge in again; opened again it starts in)
-    public override void OnClose() { lineUps.Drawer(false); alignDrawerShown = 0f; }
+    public override void OnClose() { lineUps.Drawer(false); alignDrawerShown = 0f; actorsPanel.Close(); }
 
     public override void Draw() {
         var body = panel.Value;
@@ -120,6 +124,7 @@ internal sealed class DpsWindow : Window {
         var fit = MathF.Min(MathF.Ceiling(want + ImGui.GetStyle().WindowPadding.Y), cap);
         if(MathF.Abs(fit - size.Y) > 0.5f) ImGui.SetWindowSize(new Vector2(size.X, fit));
         DrawAlignDrawer(ImGui.GetWindowPos(), ImGui.GetWindowSize());
+        actorsPanel.Draw(ImGui.GetWindowPos(), ImGui.GetWindowSize(), AlignShowing);
         drawGposeDrawer(ImGui.GetWindowPos(), ImGui.GetWindowSize(), AlignShowing);
     }
 
@@ -182,7 +187,20 @@ internal sealed class DpsWindow : Window {
             if(ImGui.IsItemHovered()) PluginTip.Text(posing ? "Fine-tune the selected actor's position and rotation on top of Auto align."
                 : ready ? "Fine-tune your position and rotation on top of Auto align." : "Available while in a DPS.");
             var changed = false;
-            var (by, turn) = posing ? sceneAligns.NudgeOf(subject) : (selfOffset.NudgeCm, 0f);
+            var picked = posing ? null : ownActors.Picked();   // (an actor picked in the actors' panel: the nudge moves that one)
+            var (by, turn) = posing ? sceneAligns.NudgeOf(subject) : picked is { } pa ? (pa.Offset, pa.Turn) : (selfOffset.NudgeCm, 0f);
+            // (who it moves: you, or an actor picked - the one the nudge goes to)
+            if(!posing) {
+                ImGui.SetCursorPosX(x);
+                ImGui.SetNextItemWidth(sliderWidth);
+                var moving = picked is { } who ? who.Name : "You";
+                if(ImGui.BeginCombo("##nudgewho", moving)) {
+                    if(ImGui.Selectable("You##nudgeyou", picked == null)) ownActors.Select(0);
+                    foreach(var a in ownActors.All)
+                        if(ImGui.Selectable($"{a.Name}##nudge{a.Address:X}", picked == a)) ownActors.Select(a.Address);
+                    ImGui.EndCombo();
+                }
+            }
             ImGui.BeginDisabled(!ready);
             var resetWidth = ImGui.CalcTextSize("Reset").X + style.FramePadding.X * 2;
             ImGui.SameLine(x + panel - pad * 2 - resetWidth);
@@ -201,6 +219,7 @@ internal sealed class DpsWindow : Window {
             turn = WrapDegrees(turn);
             ImGui.EndDisabled();
             if(changed && ready && posing) sceneAligns.Nudge(subject, by, turn);
+            else if(changed && ready && picked is { } pc) ownActors.SetOffset(pc, by, turn);
             else if(changed && ready) selfOffset.Put(by);
         }
         // the tab: the arrow at the DPS window's edge, at the top - out it points in, in it points out

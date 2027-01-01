@@ -22,6 +22,7 @@ internal sealed class SimpleMain(Settings config, Action save, Action<string> ru
         ("Kiss Target", "kiss target", "A short kiss on your target, right by you - a pair is asked first, unless they always allow it.  (/slappy kiss target)"),
         ("Hug", "hug", "Your arms round your target, from wherever you stand by them - again: let go.  (/slappy hug)"),
         ("Leash", "leash", "Pick a leash and take it in your hands.  (/slappy leash)"),
+        ("Tail", "tail", "Grab your target by the tail and drag them along - use again to let go.  (/slappy tail)"),
     };
     private readonly (string Label, string Command, string Tip)[] fun = {
         ("Fight", "fight", "A fight with your target - or the fight's menu.  (/slappy fight)"),
