@@ -506,7 +506,7 @@ internal sealed class LeashLine {
     public int Side;      // the hand its handle's in (0 left, 1 right)
     public int Slot;      // 0.. (which of that hand's leashes: how far out to the side they walk)
     public bool Relocating;   // (moved to another spot: walking over to it, even with you standing)
-    public float Length = 1;  // (this one's leash: how far out their spot is - Ctrl + the mouse wheel over them)
+    public float Length = 1;  // (this one's leash: how far out their spot is, up to twice as far - Ctrl + wheel)
     public string Skin = LeashSkinClassic;   // (its look)
     public bool CuffFront;    // (handcuffs: their hands cuffed in front - else behind their back; goes with the walk mode, /slappy cpose)
     public Vector3? MinionRest;   // (a minion: where on it - a point of its model, rest pose)
@@ -693,7 +693,7 @@ internal sealed partial class Leashes(Settings config, Companions companions, Ca
     internal int LeastLengthPercent => LeashFree ? 10 : 30;
 
     internal void SetChainLengths(int percent) {
-        var length = Math.Clamp(percent / 100f, LeastLengthPercent / 100f, 1f);
+        var length = Math.Clamp(percent / 100f, LeastLengthPercent / 100f, 5f);
         foreach(var line in leashLines) {
             if(line.Balloon) continue;   // (a balloon's string is its own length)
             line.Length = length;
@@ -702,7 +702,7 @@ internal sealed partial class Leashes(Settings config, Companions companions, Ca
     }
 
     internal void WheelLength(LeashLine line, float wheel) =>
-        SetLength(line, Math.Clamp(line.Length + MathF.Sign(wheel) * 0.05f, LeastLengthPercent / 100f, 1f));
+        SetLength(line, Math.Clamp(line.Length + MathF.Sign(wheel) * 0.05f, LeastLengthPercent / 100f, line.Balloon ? 1f : 5f));
 
     internal static void SetLength(LeashLine line, float length) {
         line.Length = length;
@@ -809,7 +809,7 @@ internal sealed partial class Leashes(Settings config, Companions companions, Ca
         var at = ObjectAlive(line.Actor) ? ActorAt(line.Actor) + Vector3.UnitY * (type == "plug" ? 0.9f : 1.4f) : (Vector3?)null;
         soundPlayer.Play(type == "plug" ? "plug_pop" : "clip_click", at, 1, type == "plug" ? 0 : 0.75f);
         if(SelfActor() is { } me && Chainy(type)) soundPlayer.PlayOf("chain_rattle", 2, (Vector3)me.Position + Vector3.UnitY, 0.5f);
-        Log.Information($"[leash] unclipped from the window - {names.Who(line.Actor)}");
+        Log.Event("leash", $"off the leash: {names.Who(line.Actor)} ({type}, {(line.Balloon ? "balloon" : "leash")}, hand {(line.Side == 0 ? "left" : "right")}, place {line.Slot + 1}, {(quiet ? "quietly" : "said")})");
     }
 
     // how big each leashed one is (to the size the leash is made for) - worked out in the bone update, read when walking
@@ -1018,10 +1018,10 @@ internal sealed partial class LeashCommands(Settings config, Leashes leashes, Ba
             leashes.Unequip();
             Say(leashes.Count > 0 ? "[Slappy & Grabby] Spare leash put away." : "[Slappy & Grabby] Leash put away.");
             if(Leashes.Chainy(TypePart(leashes.CarrySkin))) soundPlayer.PlayOf("chain_rattle", 2, self.Position + Vector3.UnitY, 0.7f);
-            Log.Information("[leash] put away");
+            Log.Event("leash", $"put away: {(leashes.Count > 0 ? $"a spare leash ({leashes.Count} still in hand)" : "the leash (none left in hand)")}");
             return;
         }
-        if(leashes.HandsFull) { Say("[Slappy & Grabby] You can hold at most six leashes."); return; }
+        if(leashes.HandsFull) { Log.Event("leash", "refused: six leashes already in hand"); Say("[Slappy & Grabby] You can hold at most six leashes."); return; }
         if(leashes.Count == 0) {
             // your hand holds someone's hand: that hand takes a leash - they're on it
             foreach(var h in hands) {
@@ -1049,9 +1049,9 @@ internal sealed partial class LeashCommands(Settings config, Leashes leashes, Ba
     /// <summary>A leash clipped onto someone - its handle in the hand with the fewest leashes (the right, if even), or the
     /// one asked for.</summary>
     internal void AttachLeash(nint who, int side = -1, string? skin = null, bool balloon = false) {
-        if(!ObjectAlive(who) || Objects.LocalPlayer is not { } self || leashes.MyLeashOn(who)) return;
+        if(!ObjectAlive(who) || Objects.LocalPlayer is not { } self || leashes.MyLeashOn(who)) { Log.Event("leash", $"not put on: {names.Who(who)} {(ObjectAlive(who) ? "already on a leash" : "gone")}"); return; }
         // (a balloon: Lalafell too - who doesn't want a balloon Lalafell)
-        if(!balloon && DrawnLalafell(who)) return;   // (left out - like grabs; a minion drawn as one too)
+        if(!balloon && DrawnLalafell(who)) { Log.Event("leash", $"not put on: {names.Who(who)} is drawn as a Lalafell"); return; }   // (left out - like grabs; a minion drawn as one too)
         if(!balloon && !IsCompanion(who) && SelfLalafell) { Say("[Slappy & Grabby] Your leash can only be attached to minions."); return; }
         if(!consents.CheckLeashTarget(who)) return;
         if(leashes.LeashedBy(who) && (!leashes.LeashFree || balloon || (leashes.Carrying && leashes.CarryBalloon))) { Say($"[Slappy & Grabby] {pairs.NameOf(who)} is leading you - unclip from their leash first."); return; }   // (each led by the other: neither would move)
@@ -1561,7 +1561,8 @@ internal sealed partial class LeashRopes {
         var dt = Math.Clamp(lastDt, 0.001f, 1f / 30);
         var handleTurn = LeashHandleTurn(rope, side, grip, strapWay, collar, out var handleZ);
         var sizes = LeashSizesFor(holder, leashed, type);
-        var link = LeashLink * sizes.Chain;
+        // Above 100%, the same links stretch lengthwise; their width and the handle keep their chosen scale.
+        var link = LeashLink * sizes.Chain * (leashedLine is { Balloon: false } ? Math.Clamp(leashedLine.Length, 1f, 5f) : 1f);
         FitLeashClip(rope, leashed, ends, grip, collar, collarFacing, sizes, link);
         var ring = grip - handleZ * (type != "retract" ? LeashGrip * sizes.HandleLength : LeashReelGrip * sizes.Reel) * sizes.Hand;
         var span = ShortenLeash(topo, type, holder, leashed, leashedLine, endAt, collar, ring, sizes.Chain, link);
@@ -1655,7 +1656,7 @@ internal sealed partial class LeashRopes {
         // (and the holder's own "chain scale" on top of that: the links bigger / smaller - not the handle)
         var chainScale = Client.IsGPosing || (holds.ActingNow.Self is { } meScaling && meScaling.Address == holder) ? config.LeashChainScale
             : pairs.For(holder) is { } scaler && float.IsFinite(scaler.Leashes.LeashChainScale) ? scaler.Leashes.LeashChainScale : 1f;
-        var size = Math.Clamp(holderTune.Size * leashes.LeashBodyScale(leashed != 0 ? leashed : holder) * Math.Clamp(chainScale, 0.5f, 2f), 0.1f, 8f);
+        var size = Math.Clamp(holderTune.Size * leashes.LeashBodyScale(leashed != 0 ? leashed : holder) * Math.Clamp(chainScale, 0.5f, 3f), 0.1f, 8f);
         var handSize = Math.Clamp(holderTune.Size * leashes.LeashBodyScale(holder), 0.2f, 4f);
         var ringSize = Math.Clamp(holderTune.RingSize, 0.3f, 3f);
         // (the reel case isn't a loop: its own size, not the loop's shorter / wider)
@@ -1914,7 +1915,7 @@ internal sealed partial class LeashRopes {
                 bone->Scale.X = thick; bone->Scale.Y = thick;
                 if(i == 0 && type == "cockring" && leashed != 0) { bone->Scale.X = bone->Scale.Y = bone->Scale.Z = k * ringSize; bone->Scale.W = 1; continue; }   // (the ring: its own size)
                 // (a reel's cord stretched to its links' length now)
-                bone->Scale.Z = type == "retract" ? link / LeashLink / rootScale : k;
+                bone->Scale.Z = link / LeashLink / rootScale;
             }
             bone->Scale.W = 1;
         }

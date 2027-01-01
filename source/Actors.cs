@@ -201,7 +201,7 @@ internal sealed class Actors(List<ActorOne> actorList, Scene scene, ActorSetting
     internal void RenewLook(ActorOne actor) => actorLooks.Renew(actor, LiftOfYou());
 
     internal void SetOffset(ActorOne actor, Vector3 by, float turn) {
-        actor.Offset = Vector3.Clamp(by, new Vector3(-300f), new Vector3(300f));
+        actor.Offset = Vector3.Clamp(by, new Vector3(-2000f), new Vector3(2000f));
         actor.Turn = WrapDegrees(turn);
     }
 

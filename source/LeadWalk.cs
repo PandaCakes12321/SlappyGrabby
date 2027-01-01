@@ -449,7 +449,9 @@ internal sealed partial class Leading(Settings config, Holds holds, HoldPoses ho
         int spotSide = leashLine?.Side ?? 1, spotSlot = leashLine?.Slot ?? 0;
         var isBalloon = leashLine is { Balloon: true };
         var wantWay = leashes.LeashSpotWay(self.Rotation, spotSide, spotSlot, isBalloon);
-        var spotDistance = leashes.LeashSpot(spotSide, spotSlot, isBalloon).Distance * leashes.LeashBodyScaleKnown(who) * Math.Clamp(leashLine?.Length ?? 1, 0.3f, 1f);   // (smaller ones: a shorter leash, closer - free mode's goes shorter than a follow mode's does)
+        // Bigger links make the chain longer, so they also leave more slack before it pulls the leashed one.
+        var chainScale = Math.Clamp(config.LeashChainScale, 0.5f, 3f);
+        var spotDistance = leashes.LeashSpot(spotSide, spotSlot, isBalloon).Distance * leashes.LeashBodyScaleKnown(who) * Math.Clamp(leashLine?.Length ?? 1, 0.3f, isBalloon ? 1f : 5f) * chainScale;
         if(leashLine is { Relocating: true } && (moving || placeNow())) Leashes.EndRelocation(leashLine);   // (walking: the usual takes them there)
         var walk = leashLine is { Relocating: true } ? LeashWalk.Relocate : placeNow() ? LeashWalk.PlaceNow
             : leashes.FreeFor(leashLine) ? LeashWalk.Free : leashes.FrontFor(leashLine) ? LeashWalk.Front : LeashWalk.Behind;
@@ -476,6 +478,7 @@ internal sealed partial class Leading(Settings config, Holds holds, HoldPoses ho
         // stop, or come well back toward them, does it end: it flickered on and off every step before)
         if(!l.LeashPulled && moving && reach > spotDistance + 0.03f) l.LeashPulled = true;
         else if(l.LeashPulled && (!moving || reach < spotDistance - 0.35f)) l.LeashPulled = false;
+        if(l.LeashPulled != l.WasPulled) { l.WasPulled = l.LeashPulled; Log.Event("leash walk", $"led at {l.At.X:0.0}, {l.At.Z:0.0}: {(l.LeashPulled ? "pulled along, the chain is taut" : "led on the spot, the chain is slack")} (reach {reach:0.00} m, spot {spotDistance:0.00} m, {(moving ? "moving" : "standing")})"); }
         var walked = false;   // (they're walked along this frame)
         var relocating = false;
         if(walk == LeashWalk.Relocate) {
@@ -495,8 +498,7 @@ internal sealed partial class Leading(Settings config, Holds holds, HoldPoses ho
             // (free mode: nobody's led - whoever's still here from a follow mode stays put till let go)
             l.LeashPulled = false;
         } else if(walk == LeashWalk.Front) {
-            // walked in front of you: as you walk they're kept out ahead on their spot (walking toward them walks
-            // them on); standing, they stand where they are
+            // Walked in front: they stay put until the chain is taut, then move to their spot ahead of you.
             if(moving) {
                 var spotAt = at + wantWay * spotDistance;
                 var toSpot = Horizontal(spotAt - l.At);
@@ -1084,6 +1086,7 @@ internal sealed partial class Leading(Settings config, Holds holds, HoldPoses ho
 
 /// <summary>Per-actor movement, draw-offset, jump, ground, and animation state for a character being led or watched.</summary>
 internal sealed class LedOne {
+    internal bool WasPulled;   // (logged: pulled along or led on the spot, as it last was)
     public Vector3 At;              // where they're drawn (world)
     public Vector3 Moved;           // how they move (world, per second; eased)
     public float Apart;             // how far from you they stay (as when it started - closer with a big height gap)

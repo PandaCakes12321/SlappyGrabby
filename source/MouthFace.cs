@@ -129,12 +129,28 @@ internal sealed class OpenMouths(ActorSettings whose) {
                 // (the tongue out with the mouth's own face off: the jaw only ajar for it)
                 var opens = OpensFor(who);
                 var tongue = Math.Clamp(m.TongueShown, 0f, 1f);
+                if(opens && !FarFromCamera(who)) BlockMouthAnim(who);   // (DPS mouth on: the pack's own motion on the lips and jaw is dropped, ours is posed over)
                 if((opens || tongue > 0.003f) && !FarFromCamera(who))
                     PoseMouth(who, opens ? SmoothStep(Math.Clamp(m.Open, 0f, 1f)) : 0.3f * tongue, SmoothStep(Math.Clamp(m.Hollow, 0f, 1f)), thick, tongue, m.TonguePhase);
                 if(ThroatFor(who) is > 0f and var strength) PoseThroat(who, SmoothStep(Math.Clamp(m.ThroatShown, 0f, 1f)) * strength * (1f + 0.5f * thick));
             } catch(Exception ex) { Log.Warning($"[mouth] {ex}"); }
         }
         if(gone != null) foreach(var who in gone) states.Remove(who);
+    }
+
+    private static readonly string[] MouthBlock = {
+        "j_f_ago", "j_f_dago", "j_f_hagukidn", "j_f_hagukiup",
+        "j_f_dlip_01_l", "j_f_dlip_01_r", "j_f_dlip_02_l", "j_f_dlip_02_r", "j_f_dmlip_01_l", "j_f_dmlip_01_r", "j_f_dmlip_02_l", "j_f_dmlip_02_r",
+        "j_f_dslip_l", "j_f_dslip_r", "j_f_ulip_01_l", "j_f_ulip_01_r", "j_f_ulip_02_l", "j_f_ulip_02_r",
+        "j_f_umlip_01_l", "j_f_umlip_01_r", "j_f_umlip_02_l", "j_f_umlip_02_r", "j_f_uslip_l", "j_f_uslip_r",
+    };
+
+    /// <summary>DPS mouth on: every lip and jaw bone back to rest, so the animation playing (a pack's own) can't move them.</summary>
+    private unsafe void BlockMouthAnim(nint actor) {
+        var pose = Pose(actor, out _);
+        if(pose == null || pose->ModelInSync == 0 || pose->Skeleton == null) return;
+        var body = HandBody(actor);
+        foreach(var name in MouthBlock) { var i = BoneIndex(body, pose, name); if(i >= 0) PosedBones.PutRest(pose, i, out _); }
     }
 
     // The mouth's shape, bone by bone (in the face's own directions: across to its left, up, out of the face - for a face

@@ -31,6 +31,8 @@ internal sealed class SlashCommands(SlashCommands.Windows windows, SlashCommands
 
     internal static void Unlisten() { foreach(var name in CommandNames) Commands.RemoveHandler(name); }
 
+    internal void Run(string args) => OnCommand(args);
+
     private void OnCommand(string args) {
         var arg = args.Trim();
         Log.Act("command", $"/slappy {new OurText(CommandWords.Known(arg))}");

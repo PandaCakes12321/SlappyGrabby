@@ -165,7 +165,9 @@ internal sealed class OpenHoles(ActorSettings whose, Scene scene, HoleFits fits)
             if(!inUse && want <= 0f && h.Open < 0.003f) { (gone ??= new()).Add(key); continue; }
             if(!Presence.Has(key.Actor)) { (gone ??= new()).Add(key); continue; }
             var (on, strength) = SettingsOf(key.Actor, key.Which);
-            if(!on || strength <= 0.001f || FarFromCamera(key.Actor)) continue;
+            if(!on || FarFromCamera(key.Actor)) continue;
+            // (DPS enabled at 0%: the genitals are still left to DPS alone - the pack's own motion on them is blocked, as at any %)
+            if(strength <= 0.001f) { try { BlockAnimGenitals(key.Actor); } catch(Exception ex) { Log.Warning($"[hole] {ex}"); } continue; }
             // (nothing in it any more: back to as set as it closes - not at once)
             h.Fit = inUse ? fits.Of(key, h.Open) : h.Fit + (1f - h.Fit) * (1 - MathF.Exp(-dt * 4f));
             var set = SmoothStep(Math.Clamp(h.Open, 0f, 1f)) * Math.Clamp(strength, 0f, 2f);
@@ -173,6 +175,16 @@ internal sealed class OpenHoles(ActorSettings whose, Scene scene, HoleFits fits)
             catch(Exception ex) { Log.Warning($"[hole] {ex}"); }
         }
         if(gone != null) foreach(var key in gone) states.Remove(key);
+    }
+
+    /// <summary>DPS enabled on an actor: every genital bone back to rest, so the animation playing (a pack's own) can't move them.</summary>
+    private unsafe void BlockAnimGenitals(nint actor) {
+        var pose = Pose(actor, out _);
+        if(pose == null || pose->ModelInSync == 0 || pose->Skeleton == null) return;
+        var body = HandBody(actor);
+        foreach(var (name, _, _, _, _) in PussyShape) { var i = BoneIndex(body, pose, name); if(i >= 0) PosedBones.PutRest(pose, i, out _); }
+        foreach(var (name, _, _, _, _) in ButtholeShape) { var i = BoneIndex(body, pose, name); if(i >= 0) PosedBones.PutRest(pose, i, out _); }
+        foreach(var (name, _) in HoleMarks) { var i = BoneIndex(body, pose, name); if(i >= 0) PosedBones.PutRest(pose, i, out _); }
     }
 
     private unsafe void PoseHole(nint actor, int which, float amount, float grown, float thick) {
@@ -194,7 +206,7 @@ internal sealed class OpenHoles(ActorSettings whose, Scene scene, HoleFits fits)
         var count = Math.Min(pose->Skeleton->Bones.Length, pose->ModelPose.Length);
         foreach(var (name, bigMove, bigScale, smallMove, smallScale) in which == 0 ? PussyShape : ButtholeShape) {
             var i = BoneIndex(body, pose, name);
-            if(i < 0 || i >= count || !PosedBones.PutBack(pose, i, out var s)) continue;
+            if(i < 0 || i >= count || !PosedBones.PutRest(pose, i, out var s)) continue;   // (rest, not the animation's: DPS alone moves the genitals)
             // (the shape: part of the way round a usual one, all the way round a thick one - as much as it's open)
             var move = Vector3.Lerp(smallMove, bigMove, thick) * amount;
             var grow = 1f + (smallScale + (bigScale - smallScale) * thick - 1f) * grown;

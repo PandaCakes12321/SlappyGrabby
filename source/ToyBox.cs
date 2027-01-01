@@ -51,7 +51,7 @@ internal sealed class ToySent {
 // nearest shaft instead, stretched round it and down it till the tip comes out the far end; the wand presses its buzzing
 // head on a spot. Pairs are sent the toy, the hand's edit and the spot it's in; each screen moves it.
 internal sealed class Toybox(Func<Settings> settings, Action Save, Pairs pairs, Props props, ToyPosing posing,
-    DpsFingers dpsFingers, PenisModes penisModes, Func<nint, bool> localOne, Consents consents, Keys keys) {
+    DpsFingers dpsFingers, PenisModes penisModes, Func<nint, bool> localOne, Consents consents, Keys keys, Holds holds) {
     private Settings config => settings();
     private const float ToyFreeArch = 2f;                // (Arch as sent: the toy goes just as the hand has it - an older plugin takes it for its most)
 
@@ -69,6 +69,25 @@ internal sealed class Toybox(Func<Settings> settings, Action Save, Pairs pairs, 
     internal int HeldIn(int side) => toyInHand[side];
     internal ReadOnlySpan<int> Hands => toyInHand;
     internal ReadOnlySpan<(nint Actor, bool Mine, ToyHeld Toy)> Now => toyboxNow;
+    /// <summary>The toy box's picks per hand: a target (0: Auto) and a hole (-1: Auto).</summary>
+    internal void SetHand(int side, nint target, int hole) => posing.SetManual(side, target, hole);
+    internal (nint Target, int Hole) HandPick(int side) => posing.ManualFor(side);
+    /// <summary>Who and where the toys could go in now: nearby, as the box sees them.</summary>
+    internal (nint Actor, int Spot)[] Candidates() => toyTargetsNow;
+    internal string NameOfTarget(nint actor) => pairs.NameOf(actor);
+    /// <summary>Everyone close by for the target pick - whether they've let toys in or not - by name, A to Z. Built as it's asked.</summary>
+    internal List<(nint Actor, string Name)> NearbyForPick() {
+        var list = new List<(nint, string)>();
+        if (Objects.LocalPlayer is not { } me) return list;
+        foreach (var obj in Objects) {
+            if (obj is not Dalamud.Game.ClientState.Objects.Types.ICharacter || obj.Address == me.Address || Vector3.Distance(obj.Position, me.Position) > 15f) continue;
+            var name = obj.Name.TextValue;
+            if (name.Length == 0) continue;   // (no name: nothing to pick them by)
+            list.Add((obj.Address, name));
+        }
+        list.Sort((a, b) => string.Compare(a.Item2, b.Item2, StringComparison.OrdinalIgnoreCase));
+        return list;
+    }
     internal void PutAway(int side) => toyInHand[side] = -1;
     internal void PutAway() => toyInHand[0] = toyInHand[1] = -1;
     internal void StopMotion() => toyMotionLatched = false;
@@ -114,6 +133,8 @@ internal sealed class Toybox(Func<Settings> settings, Action Save, Pairs pairs, 
     internal void Hold(int kind, int side) {
         if(side is < 0 or > 1) { for(var s = 0; s < 2; s++) if(toyInHand[s] == kind) toyInHand[s] = -1; return; }
         if(toyInHand[side] == kind) { toyInHand[side] = -1; return; }
+        // (a tail being dragged by that hand lets go for the toy - a toy takes the hand, as a prop does)
+        if(holds.ActingNow.Hands[side] is { Releasing: false, TailDrag: true } tailHand) tailHand.LetGo(HandRelease.Replaced);
         ResetToyHand(kind, side);
         if(SelfActor() is { } me && props.Held(me.Address, side) is { } prop) props.Remove(prop.P.Id);   // (one thing in a hand)
         toyInHand[side] = kind;
@@ -260,13 +281,14 @@ internal sealed class Toybox(Func<Settings> settings, Action Save, Pairs pairs, 
         var ask = string.Empty;
         if(on && me != null && Holds && MotionOn) {
             var mine = Presence.MyIdent();
+            // (only the one you've targeted, or picked in the toy box for a hand - never everyone about)
             var targeted = Targets.Target?.Address ?? 0;
-            var best = 2.5f;
+            var (pickLeft, pickRight) = (posing.ManualFor(0).Target, posing.ManualFor(1).Target);
             foreach(var remote in pairs.All) {
-                if(remote.Owner == 0 || !Presence.Has(remote.Owner) || DrawnLalafell(remote.Owner) || !Root(remote.Owner, out var theirs, out _, out _)) continue;
+                if(remote.Owner == 0 || !Presence.Has(remote.Owner) || DrawnLalafell(remote.Owner) || !Root(remote.Owner, out _, out _, out _)) continue;
+                if(remote.Owner != targeted && remote.Owner != pickLeft && remote.Owner != pickRight) continue;
                 if(remote.Toys.ToyboxOk.Contains(mine)) continue;
-                var far = remote.Owner == targeted ? 0f : Vector3.Distance(theirs, me.Position);
-                if(far < best && pairs.IdentOf(remote.Owner) is { Length: > 0 } ident) { best = far; ask = ident; }
+                if(pairs.IdentOf(remote.Owner) is { Length: > 0 } ident) { ask = ident; break; }
             }
         }
         toyAskSent = ask;

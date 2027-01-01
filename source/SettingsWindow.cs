@@ -127,12 +127,18 @@ internal sealed class SettingsWindow : Window {
     private readonly Lazy<MainPanel> panel;
     private readonly Func<string?> resting;
     private readonly Func<string> hookProblem;
+    private readonly SimpleMain simple;
+    private readonly Func<bool> classic;
+    private readonly Action toSimple;
 
-    internal SettingsWindow(Lazy<MainPanel> panel, Func<string?> resting, Func<string> hookProblem)
+    internal SettingsWindow(Lazy<MainPanel> panel, Func<string?> resting, Func<string> hookProblem, SimpleMain simple, Func<bool> classic, Action toSimple)
         : base($"Slappy & Grabby {BuildVersion}###GrabbySlappy") {
         this.panel = panel;
         this.resting = resting;
         this.hookProblem = hookProblem;
+        this.simple = simple;
+        this.classic = classic;
+        this.toSimple = toSimple;
         // (as wide as it's dragged - what fits shows more: icons, then their names, then Together and Fun side by
         // side; vertical resizing affects the open pair list only. Ctrl + wheel scales everything.)
         Flags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
@@ -144,13 +150,19 @@ internal sealed class SettingsWindow : Window {
 
     public override void PreDraw() {
         ImGui.PushStyleColor(ImGuiCol.ResizeGrip, Vector4.Zero);
+        if(!classic()) { Flags = ImGuiWindowFlags.None; SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(360, 240), MaximumSize = new Vector2(4000, 4000) }; return; }
         panel.Value.PreDraw();
     }
 
     public override void PostDraw() => ImGui.PopStyleColor();
-    public override void OnOpen() => panel.Value.Open();
+    public override void OnOpen() { if(classic()) panel.Value.Open(); }
 
     public override void Draw() {
+        if(!classic()) { simple.Draw(); return; }
+        // (the way back to the simple window - as its Classic button is the way here)
+        if(ImGui.SmallButton("Simple view###tosimple")) toSimple();
+        ImGui.SameLine();
+        ImGui.TextDisabled("Classic main window (Settings > General turns it back on or off)");
         var scroll = panel.Value.Draw(resting(), hookProblem());
         Flags = scroll ? Flags & ~ImGuiWindowFlags.NoScrollWithMouse : Flags | ImGuiWindowFlags.NoScrollWithMouse;
     }
@@ -454,7 +466,7 @@ internal sealed class MainPanel(Settings config, KeyBindings bindings, MainTiles
             interactionStop.StopAll("settings button");
             Say("[Slappy & Grabby] Stopped everything.");
         }
-        if(ImGui.IsItemHovered()) PluginTip.Show("Stop all", "End current interactions, including DPS, leashes and fights. /slappy stop", ("Stop all", "LMB"));
+        if(ImGui.IsItemHovered()) PluginTip.Show("Stop all", "End current interactions, including incoming kisses, DPS, leashes and fights. /slappy stop", ("Stop all", "LMB"));
         ImGui.SetCursorPosY(MathF.Max(rowsEnd, cardStartY + height + style.ItemSpacing.Y));
         EndCard(layout);
         return summary.Changed;
@@ -762,7 +774,7 @@ internal sealed class MainPanel(Settings config, KeyBindings bindings, MainTiles
         var top = rowAt.Y + (rowHeight - height) / 2;
         {
             ImGui.SetCursorScreenPos(new Vector2(rowAt.X + ActionLead, top));
-            if(ActionTile("heartcompact", FontAwesomeIcon.Heart, null, new Vector2(height), hearts.HeartForced, DpsPink, DpsPinkLit))
+            if(ActionTile("heartcompact", FontAwesomeIcon.Heart, null, new Vector2(height), hearts.HeartForced, DpsPink, DpsPinkLit, coloured: true))
                 hearts.HeartToggle();
             if(ImGui.IsItemHovered()) PluginTip.Action(hearts.HeartForced ? "Hide heart controls" : "Show heart controls");
             changed |= CompactRoleSwitch(new Vector2(rowAt.X + ActionLead + 38 * Scale, top), height, ref config.CompactBottom);
@@ -1347,9 +1359,11 @@ internal sealed class KeyBindings(Settings config, Keys keys, KeyConditions keyC
                 : "Hold: active while held. Toggle: press once to turn on, again to turn off. Click to switch.");
         }
         ImGui.TableNextColumn();
-        if(binding.Clearable && key != 0 && ImGui.SmallButton($"Clear##clear{which}")) { key = 0; changed = true; }
-        // (the ones that can't be unset: back to what they start as)
-        if(!binding.Clearable && binding.Field(SettingsDefaults) is var start and not 0 && key != start && ImGui.SmallButton($"Reset##reset{which}")) { key = start; changed = true; }
+        if(binding.Clearable && key != 0) {
+            if(ImGui.SmallButton($"Clear##clear{which}")) { key = 0; changed = true; }
+        }
+        // (unset, or one that can't be: back to what it starts as)
+        else if(binding.Field(SettingsDefaults) is var start and not 0 && key != start && ImGui.SmallButton($"Reset##reset{which}")) { key = start; changed = true; }
         return changed;
     }
 

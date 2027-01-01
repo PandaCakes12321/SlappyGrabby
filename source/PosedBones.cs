@@ -22,6 +22,18 @@ internal static unsafe class PosedBones {
     }
 
     /// <summary>...and put back there, to be posed from that.</summary>
+    /// <summary>A bone back to its rest - the skeleton's own reference - so whatever the animation set it to is dropped (the genital
+    /// bones while DPS is on: a pack's own gape doesn't play through). False: no such bone.</summary>
+    internal static unsafe bool PutRest(hkaPose* pose, int index, out hkQsTransformf rest) {
+        rest = default;
+        var bone = BoneAt(pose, index, hkaPose.PropagateOrNot.DontPropagate);
+        if (bone == null || index < 0 || index >= pose->Skeleton->ReferencePose.Length) return false;
+        rest = pose->Skeleton->ReferencePose[index];
+        drawn.Remove(pose, index, out _);
+        *bone = rest;
+        return true;
+    }
+
     internal static bool PutBack(hkaPose* pose, int index, out hkQsTransformf start) {
         start = default;
         var bone = BoneAt(pose, index, hkaPose.PropagateOrNot.DontPropagate);

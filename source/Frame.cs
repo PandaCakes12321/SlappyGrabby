@@ -125,6 +125,8 @@ public sealed partial class Plugin {
                 new("throats", propFaces.Throats),
                 new("holes", openHoles.Apply),
                 new("clits", openHoles.ApplyClits),
+                new("holes", openHoles.Apply),
+                new("clits", openHoles.ApplyClits),
                 new("trace: mouth", () => headWatch.Trace("mouth")),
                 new("drip test", drips.ApplyDripTest),
                 new("fluids: starts", jets.PrepareJets),

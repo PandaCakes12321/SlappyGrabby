@@ -616,7 +616,7 @@ public sealed partial class Plugin : IDalamudPlugin {
                 (who, index) => phonePoser!.PosedByOthers(who, index),
                 (who, at, weight, furthest, skull, restHead) => phonePoser!.TurnEyesTo(who, at, weight, furthest, skull, restHead),
                 (who, skull, restHead) => phonePoser!.EyesOnLensAgain(who, skull, restHead)), throats);
-        ownToys = new OwnToys(() => config, Save, from => toyPosing!.ToyFrom(from));   // (before the jiggles: they tell it)
+        ownToys = new OwnToys(() => config, Save, from => toyPosing!.ToyFrom(from), () => toyboxWindow.Toggle());   // (before the jiggles: they tell it)
         var shaftWear = new ShaftWear();
         jiggles = new Jiggles(whose, new Reactions(whose, JiggleRandom), plaps, voices, tally, mouthSounds,
             new(ownToys.ToyDepthNote, ownToys.ToyStrokeNote, ownToys.ToyHitNote), actor => toyPosing!.IsStandIn(actor), who => shaftWear.Of(who).BulgeBone, CarryLooseWithin);
@@ -781,7 +781,7 @@ public sealed partial class Plugin : IDalamudPlugin {
             new(pairs, names, dpsFingers, statCounts, climaxCapture.ClearCaptureTargets, climaxCapture.CaptureThis, () => grabTits!.GrabTitsState()));
         dpsHands = new HandDps(actorSettings, scene, holds, handPoser, dps, dpsRates, dpsFingers, holeSpots, testToy, patHands, shafts, springs, climaxes,
             oral, openMouths, voices, tally, ownToys, names, pairs, handPlans, handGrips);
-        toybox = new Toybox(() => config, Save, pairs, props, toyPosing, dpsFingers, penisModes, localOne, consents, keys);
+        toybox = new Toybox(() => config, Save, pairs, props, toyPosing, dpsFingers, penisModes, localOne, consents, keys, holds);
         tipsiness = new Tipsiness(mainConfig, pairs.ByCode, new(() => SelfActor()?.Address ?? 0, Tipsiness.Place.Here), new(who => standing!.SwayOf(who), who => passedOut!.Lids(who)), () => RpClock);
 
         // ---- leaning, props
@@ -922,7 +922,10 @@ public sealed partial class Plugin : IDalamudPlugin {
             quickBarWindow!, quickBar!,
             dpsButtons.Value, hearts!, dpsCommands!, pluginLinks, animationSync,
             pairListView!, syncToolbar!, pairs.All, onlineCount!, serverLink!, Save));
-        settingsWindow = new SettingsWindow(mainPanel, () => frames.Lists?.Resting, () => renderOrder.Problem);
+        var simpleMain = new SimpleMain(mainConfig, Save, text => slashCommands.Run(text), () => holds.ActingNow.Hands[0] != null || holds.ActingNow.Hands[1] != null,
+            () => syncToolbar!.DrawSyncSettings(), () => pairs.All.Count(r => r.Owner != 0));
+        settingsWindow = new SettingsWindow(mainPanel, () => frames.Lists?.Resting, () => renderOrder.Problem, simpleMain, () => mainConfig.ClassicMainWindow,
+            () => { mainConfig.ClassicMainWindow = false; Save(); });
         windows.AddWindow(settingsWindow);
         var pairMenu = new PairSettingsMenu(mainConfig, pairList, pairSounds, consents, animationSync,
             (ref Settings.EmotePolicy policy, float width) => optionsWindow!.EmoteSwitch(ref policy, width, true),

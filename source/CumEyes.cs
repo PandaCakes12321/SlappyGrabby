@@ -22,6 +22,18 @@ internal sealed class CumEyes(Func<Settings> settings) {
 
     internal readonly record struct Eyes(float Left, float Right, double LeftAt, double RightAt, double Until);
 
+    /// <summary>The eyes of that body within the palm's reach: shut the rest of the way - a wipe. Returns whether one was.</summary>
+    internal bool WipeEye(nint body, Vector3 palm, float reach2) {
+        if(!eyeCovers.TryGetValue(body, out var cover) || !Root(body, out var rootAt, out var rootTurn, out var rootSize)) return false;
+        var wiped = false;
+        for(var side = 0; side < 2; side++)
+            if(cover.Want[side] > 0f && EyeAt(body, side, rootAt, rootTurn, rootSize, false, out var eye) && Vector3.DistanceSquared(eye, palm) <= reach2 * 1.5f) {
+                cover.Want[side] = 0f;
+                wiped = true;
+            }
+        return wiped;
+    }
+
     internal Eyes? EyesShut(nint actor) => eyeCovers.TryGetValue(actor, out var c)
         ? new Eyes(c.Want[0], c.Want[1], c.HitAt[0], c.HitAt[1], c.Until) : null;
 

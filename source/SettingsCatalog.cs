@@ -207,6 +207,7 @@ internal sealed partial class OptionsWindow {
         AnimOption,
         Unasked("Touch","Touch","Receive grabs and slaps.","hands",c=>c.DefTouchOk,(c,v)=>c.DefTouchOk=v),
         Unasked("Throws","Thrown items","Get hit by things others throw.","props throw knock back",c=>c.DefThrows,(c,v)=>c.DefThrows=v),
+        Toggle(Page.Grab,"Fluids","CumWipeByHand","Wipe off with your hand","A grab on your own body (or a pair's, as it's posed here) wipes the cum off where the palm goes.","cum wipe hand grab splat",c=>ref c.CumWipeByHand),
         Unasked("Fluids","18+ fluids","Others' fluids can land on you.","nsfw adult cum effects vfx",c=>c.DefFluids,(c,v)=>c.DefFluids=v),
         Toggle(Page.Undress,"Clothing","PartialUndress","Partial undressing","Hide just the part under the hand.", "glamourer mod",c=>ref c.PartialUndress,
             warning:"Requires a matching option in your clothing mod.") with { Nsfw = true },
