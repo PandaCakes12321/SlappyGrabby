@@ -8,7 +8,7 @@ namespace GrabbySlappy;
 /// <summary>Brings the presets over from the settings file of the old internal name (GrabbySlappy.json) when the current one
 /// (SlappyGrabby.json) has none - so a rename doesn't make them look gone. Only those lists; nothing else is touched.</summary>
 internal static class PresetAdopt {
-    private static readonly string[] Keys = { "HolePresets", "DpsPresets", "HolePresetLastByActor", "DpsPresetLastByActor" };
+    private static readonly string[] Keys = { "HolePresets", "DpsPresets", "HolePresetLastByActor", "DpsPresetLastByActor", "SyncPairs", "AutoPairPrefs", "PairAudio" };
 
     internal static void FromOldName(string currentPath) {
         try {
@@ -22,6 +22,17 @@ internal static class PresetAdopt {
             var changed = false;
             foreach (var key in Keys) {
                 if (old[key] is not { } from) continue;
+                // (a list the current file has nothing in: the old file's whole list - your pairs, as they were)
+                if (from is JsonArray whole && (current[key] is null || current[key] is JsonArray { Count: 0 })) {
+                    current[key] = JsonNode.Parse(whole.ToJsonString());
+                    changed = true;
+                    continue;
+                }
+                if (from is JsonObject wholeMap && (current[key] is null || current[key] is JsonObject { Count: 0 })) {
+                    current[key] = JsonNode.Parse(wholeMap.ToJsonString());
+                    changed = true;
+                    continue;
+                }
                 if (from is JsonArray theirs && current[key] is JsonArray ours) {
                     // (the presets by name: any the current file doesn't have yet are added - nothing of its own is replaced)
                     var names = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
