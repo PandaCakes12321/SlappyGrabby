@@ -61,6 +61,20 @@ internal sealed class ActorAnimations(IReadOnlyList<ActorOne> actors, ActorPenum
         Watch();
     }
 
+    /// <summary>(An emote picked for it) the actor plays that game animation, and stays in it till it's let go - as a copy does.</summary>
+    internal void Play(ActorOne actor, ushort timeline) {
+        if(timeline == 0 || !Presence.Has(actor.Address)) return;
+        actor.AnimLent.Clear();
+        actor.AnimAsked.Clear();
+        actor.AnimRestarts = 0;
+        OwnCollection(actor);
+        LendKnown(actor);
+        Lend(actor);
+        actor.Anim = timeline;
+        StartOver(actor);
+        Watch();
+    }
+
     /// <summary>A collection of the actor's own (the files it's drawn with now), before anything temporary goes on it: a
     /// preset's collection is the user's - maybe on the user too.</summary>
     private unsafe void OwnCollection(ActorOne actor) {

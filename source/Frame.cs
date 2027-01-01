@@ -78,6 +78,7 @@ public sealed partial class Plugin {
                 new("leash", () => leashRopes.ApplyLeashes(held, leashes.CrotchPicked)),
                 new("phones", () => phonePoser.ApplyPhones(held)),
                 new("crowd", () => crowdLooks.Apply(phone.IsOut)),
+                new("self offset", selfOffset.Apply),   // (your own nudge: after the crowd - SelfOffset.cs)
                 new("hands after phones", phonePoser.HandsAfterPhones),
                 new("signs", signs.ApplySigns),                    // (after the phones: face contacts need the final head turn toward the lens)
                 new("stand-ins unheld", () => standIns.HideUnheld(held)),

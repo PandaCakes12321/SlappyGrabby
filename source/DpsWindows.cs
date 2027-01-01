@@ -1,44 +1,52 @@
 using System;
-using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
 
 namespace GrabbySlappy;
 
-/// <summary>Lets the DPS window switch between editing your own settings and an individual GPose or local actor's.</summary>
-internal sealed class DpsProfiles(ActorSettings actorSettings, DpsActors dpsActors, Pairs pairs, Action<nint> rebuildStyle) {
-    /// <summary>Whose spots Configure Holes shows: in GPose the actor picked (or you there) - else yours.</summary>
-    internal nint HoleActor => actorSettings.EditedActor != 0 && actorSettings.SceneMode ? actorSettings.EditedActor : Client.IsGPosing ? SelfActor()?.Address ?? 0 : Objects.LocalPlayer?.Address ?? 0;
+/// <summary>Configure Holes' "Editing" list: whose DPS settings and spots are shown, yours or an actor's.</summary>
+internal sealed class DpsProfiles(ActorSettings actorSettings, DpsActors dpsActors, Action<nint> rebuildStyle,
+    PresetMemory dpsPresets, PresetMemory holePresets) {
+    /// <summary>Whose spots Configure Holes shows: the actor picked - else yours, on you.</summary>
+    internal nint HoleActor => actorSettings.EditedActor != 0 && actorSettings.SceneMode ? actorSettings.EditedActor : actorSettings.You;
 
     internal void Refresh(Settings target) {
         if(target != actorSettings.Yours() && actorSettings.EditedActor != 0) rebuildStyle(actorSettings.EditedActor);
     }
 
-    /// <summary>(The DPS settings window, in GPose) whose settings it shows: yours, or one of the actors' here.</summary>
+    /// <summary>(Configure Holes, in GPose or with actors of your own) whose settings it shows: one of the actors' here -
+    /// in GPose yourself among them.</summary>
     internal void DrawGposeProfilePicker(float scale) {
         if(!actorSettings.SceneMode) return;
-        var me = SelfActor()?.Address ?? 0;
-        var actors = dpsActors.DpsPoseActors();
-        string NameHere(nint who) { foreach(var (address, name) in actors) if(address == who) return name; return pairs.NameOf(who); }
-        if(actorSettings.EditedActor != 0 && !actors.Any(a => a.Address == actorSettings.EditedActor)) actorSettings.Edit(0);
+        var me = actorSettings.You;
+        var editing = actorSettings.EditedActor;
         // (an actor's, not yours: said so, in the actors' pink)
-        var theirs = actorSettings.EditedActor != 0;
-        var pink = new System.Numerics.Vector4(1f, 0.45f, 0.75f, 1f);
-        if(theirs) ImGui.TextColored(pink, "Editing Actor:"); else ImGui.TextUnformatted("Editing:");
+        var theirs = editing != 0 && editing != me;
+        if(theirs) ImGui.TextColored(new Vector4(1f, 0.45f, 0.75f, 1f), "Editing Actor:"); else ImGui.TextUnformatted("Editing:");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(220 * scale);
-        if(theirs) { ImGui.PushStyleColor(ImGuiCol.FrameBg, new System.Numerics.Vector4(0.55f, 0.18f, 0.38f, 0.75f)); ImGui.PushStyleColor(ImGuiCol.FrameBgHovered, new System.Numerics.Vector4(0.7f, 0.25f, 0.5f, 0.85f)); }
-        var open = ImGui.BeginCombo("##gposeediting", actorSettings.EditedActor == 0 ? "You" : NameHere(actorSettings.EditedActor) + (actorSettings.HasOwn(actorSettings.EditedActor) ? "" : " (yours)"));
+        if(theirs) {
+            ImGui.PushStyleColor(ImGuiCol.FrameBg, new Vector4(0.55f, 0.18f, 0.38f, 0.75f));
+            ImGui.PushStyleColor(ImGuiCol.FrameBgHovered, new Vector4(0.7f, 0.25f, 0.5f, 0.85f));
+        }
+        var open = ImGui.BeginCombo("##gposeediting", editing != 0 ? dpsActors.GposeActorName(editing) + (actorSettings.HasOwn(editing) ? "" : " (yours)") : dpsActors.GposeActorName(me));
         if(theirs) ImGui.PopStyleColor(2);
         if(open) {
-            if(ImGui.Selectable("You", actorSettings.EditedActor == 0)) actorSettings.Edit(0);
-            foreach(var (address, name) in actors)
-                if(ImGui.Selectable($"{name}{(actorSettings.HasOwn(address) ? " *" : "")}##gposeactor{address}", actorSettings.EditedActor == address)) actorSettings.Edit(address);
+            void Entry(nint who, string name) {
+                var its = actorSettings.EditedAs(who);
+                var dps = dpsPresets.Active(its);
+                var holes = holePresets.Active(its);
+                var label = $"{name}{(actorSettings.HasOwn(its) ? " *" : "")}  [DPS: {(dps.Length > 0 ? dps : "none")}; Holes: {(holes.Length > 0 ? holes : "none")}]##gposeactor{who}";
+                if(ImGui.Selectable(label, editing == its)) actorSettings.Edit(its);
+            }
+            // (out of GPose you're not among them: yourself first, under your name)
+            if(!Client.IsGPosing) Entry(0, dpsActors.GposeActorName(me));
+            foreach(var (address, name) in dpsActors.DpsPoseActors()) Entry(address, name);
             ImGui.EndCombo();
         }
-        if(ImGui.IsItemHovered()) PluginTip.Text(Client.IsGPosing ? "GPose only: changes to your or an actor's DPS settings revert when GPose ends.\nSave them as a preset while selected to keep them."
-            : "Choose whether to edit your DPS settings or an actor's.\nActor settings aren't saved automatically - save a preset while the actor is selected to keep them.");
+        if(ImGui.IsItemHovered()) PluginTip.Text(Client.IsGPosing ? "Changes made in GPose are put back when it ends.\nA preset you load or save for yourself stays; save an actor's while it's picked."
+            : "Whose DPS settings these are: yours, or an actor's own.\nAn actor's aren't kept - save them with the preset bar while it's picked.");
         ImGui.Spacing();
     }
 
@@ -52,8 +60,8 @@ internal sealed class DpsProfiles(ActorSettings actorSettings, DpsActors dpsActo
     }
 }
 
-// The DPS window: up for both of you whenever a DPS starts (and on /slappy dps) - who with, the sound, the jiggle, the
-// dangling limbs. Its "DPS configurations" (top right): DPS itself, your spots, the test prop.
+// The DPS window opens on /slappy dps and can open automatically, but not while Plappy holds you.
+// Its "DPS configurations" (top right): DPS itself, your spots, the test prop.
 // The DPS window: any shape you drag it to - wider or narrower, taller or shorter, each on its own - at Dalamud's own
 // size, as other windows are: nothing in it grows or shrinks. What's in it reflows instead: the spots wrap to fit, the
 // settings scroll in whatever height is left.
@@ -63,25 +71,34 @@ internal sealed class DpsWindow : Window {
     private readonly Lazy<DpsPanel> panel;
     private readonly ActorSettings actorSettings;
     private readonly LineUps lineUps;
+    private readonly SelfOffset selfOffset;   // (your own nudge: always on, in any state)
     private readonly SceneAligns sceneAligns;
     private readonly Scene scene;
+    private readonly AnimationSync animationSync;
     private readonly Action save;
-    private readonly ActorsPanel actorsPanel;
-    private readonly Action<Vector2, Vector2, bool, float> drawGposeDrawer;
+    private readonly ActorStrip strip;
+    private readonly ActorsPanel actorsPanel;   // (the actors' panel: beside this window, where it was)
+    private readonly Actors ownActors;          // (the nudge moves the actor picked in it, as well as you)
+    private readonly Action<Vector2, Vector2, bool> drawGposeDrawer;
     private bool dpsWindowWasIn;
+    private nint nudgeWho;              // (whom the align nudge moves: 0 - you, or the character picked in its list)
     private float alignDrawerShown;   // (how far out the drawer is: 0 in - 1 out)
     private bool AlignShowing => alignDrawerShown > 0.01f;
 
-    internal DpsWindow(Lazy<DpsPanel> panel, ActorSettings actorSettings, LineUps lineUps, SceneAligns sceneAligns, Scene scene,
-        Action save, ActorsPanel actorsPanel, Action<Vector2, Vector2, bool, float> drawGposeDrawer)
+    internal DpsWindow(Lazy<DpsPanel> panel, ActorSettings actorSettings, LineUps lineUps, SceneAligns sceneAligns, SelfOffset selfOffset, Scene scene, AnimationSync animationSync,
+        Action save, ActorStrip strip, ActorsPanel actorsPanel, Actors ownActors, Action<Vector2, Vector2, bool> drawGposeDrawer)
         : base("DPS###GrabbySlappyDpsWindow", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse) {
         this.panel = panel;
         this.actorSettings = actorSettings;
         this.lineUps = lineUps;
+        this.selfOffset = selfOffset;
         this.sceneAligns = sceneAligns;
         this.scene = scene;
+        this.animationSync = animationSync;
         this.save = save;
+        this.strip = strip;
         this.actorsPanel = actorsPanel;
+        this.ownActors = ownActors;
         this.drawGposeDrawer = drawGposeDrawer;
         Size = new Vector2(540, 640);
         SizeCondition = ImGuiCond.FirstUseEver;
@@ -96,6 +113,7 @@ internal sealed class DpsWindow : Window {
         var was = SetZoom(1f);
         var size = ImGui.GetWindowSize();
         try {
+            strip.Draw(ImGui.GetContentRegionAvail().X);
             if(body.Draw(ImGui.GetContentRegionAvail().X)) save();
         } finally {
             SetZoom(was);
@@ -108,7 +126,7 @@ internal sealed class DpsWindow : Window {
         if(MathF.Abs(fit - size.Y) > 0.5f) ImGui.SetWindowSize(new Vector2(size.X, fit));
         DrawAlignDrawer(ImGui.GetWindowPos(), ImGui.GetWindowSize());
         actorsPanel.Draw(ImGui.GetWindowPos(), ImGui.GetWindowSize(), AlignShowing);
-        drawGposeDrawer(ImGui.GetWindowPos(), ImGui.GetWindowSize(), AlignShowing, actorsPanel.Bottom);
+        drawGposeDrawer(ImGui.GetWindowPos(), ImGui.GetWindowSize(), AlignShowing);
     }
 
     /// <summary>(The DPS window, auto align on) the drawer at its left: an arrow tab just under its title bar that slides
@@ -130,8 +148,8 @@ internal sealed class DpsWindow : Window {
         var gap = style.ItemSpacing.Y;
         var sliderWidth = 110f * scale;
         var labelWidth = ImGui.CalcTextSize("Back / forward").X;
-        var panel = pad + sliderWidth + style.ItemInnerSpacing.X + labelWidth + pad;
-        var height = pad + row * 5 + gap * 4 + pad;
+        var panel = pad + sliderWidth + style.ItemInnerSpacing.X + labelWidth + pad + 24f * scale;   // (a little wider: the labels were cut off)
+        var height = pad + row * 6 + gap * 5 + pad;   // (six rows: the heading, who it moves, down/up, back/forward, left/right, turn)
         var tab = 16f * scale;
         var tabHeight = 40f * scale;
         var width = tab + panel * t;
@@ -163,14 +181,36 @@ internal sealed class DpsWindow : Window {
             if(style.WindowBorderSize > 0) draw.AddRect(panelAt, panelEnd, ImGui.GetColorU32(ImGuiCol.Border), rounding, outerCorners, style.WindowBorderSize);
             // (its content slides with it: out from under the DPS window)
             var x = right ? tab + pad - panel * (1f - t) : pad - panel * (1f - t);
-            var ready = posing ? subject != 0 : lineUps.NudgeReady;
+            var ready = posing ? subject != 0 : true;   // (yours: always - in any state, not only in a DPS or a line-up)
             ImGui.SetCursorPos(new Vector2(x, pad));
             ImGui.AlignTextToFramePadding();
             ImGui.TextUnformatted("Align nudge");
             if(ImGui.IsItemHovered()) PluginTip.Text(posing ? "Fine-tune the selected actor's position and rotation on top of Auto align."
                 : ready ? "Fine-tune your position and rotation on top of Auto align." : "Available while in a DPS.");
             var changed = false;
-            var (by, turn) = posing ? sceneAligns.NudgeOf(subject) : (lineUps.Nudge, lineUps.NudgeTurn);
+            var picked = posing ? null : ownActors.Picked();   // (an actor picked in the actors' panel: the nudge moves that one)
+            var selfAt = Objects.LocalPlayer?.Address ?? 0;
+            var (by, turn) = posing ? sceneAligns.NudgeOf(subject) : picked is { } pa ? (pa.Offset, pa.Turn) : (selfOffset.NudgeCmFor(nudgeWho), 0f);
+            // (who it moves: you, or an actor picked - the one the nudge goes to)
+            if(!posing) {
+                ImGui.SetCursorPosX(x);
+                ImGui.SetNextItemWidth(sliderWidth);
+                var moving = picked is { } who ? who.Name : nudgeWho == 0 || nudgeWho == selfAt ? "You" : System.Linq.Enumerable.FirstOrDefault(Objects, o => o.Address == nudgeWho)?.Name.TextValue ?? "(gone)";
+                if(ImGui.BeginCombo("##nudgewho", moving)) {
+                    if(ImGui.Selectable("You##nudgeyou", nudgeWho == 0 && picked == null)) { ownActors.Select(0); nudgeWho = 0; }
+                    foreach(var a in ownActors.All)
+                        if(ImGui.Selectable($"{a.Name}##nudge{a.Address:X}", picked == a)) { ownActors.Select(a.Address); nudgeWho = a.Address; }
+                    var here = Objects.LocalPlayer?.Position ?? Vector3.Zero;
+                    var near = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OrderBy(
+                        System.Linq.Enumerable.Where(Objects, o => o is Dalamud.Game.ClientState.Objects.Types.ICharacter && o.Address != selfAt && !System.Linq.Enumerable.Any(ownActors.All, a => a.Address == o.Address) && Vector3.Distance(o.Position, here) <= 20f),
+                        o => Vector3.Distance(o.Position, here)));
+                    foreach(var o in near) {
+                        var metres = Vector3.Distance(o.Position, here);
+                        if(ImGui.Selectable($"{o.Name.TextValue}  ({metres:0.0} m)##nudgenear{o.Address:X}", nudgeWho == o.Address)) { ownActors.Select(0); nudgeWho = o.Address; }
+                    }
+                    ImGui.EndCombo();
+                }
+            }
             ImGui.BeginDisabled(!ready);
             var resetWidth = ImGui.CalcTextSize("Reset").X + style.FramePadding.X * 2;
             ImGui.SameLine(x + panel - pad * 2 - resetWidth);
@@ -189,7 +229,8 @@ internal sealed class DpsWindow : Window {
             turn = WrapDegrees(turn);
             ImGui.EndDisabled();
             if(changed && ready && posing) sceneAligns.Nudge(subject, by, turn);
-            else if(changed && ready) lineUps.Put(by, turn);
+            else if(changed && ready && picked is { } pc) ownActors.SetOffset(pc, by, turn);
+            else if(changed && ready) selfOffset.PutFor(nudgeWho, by);
         }
         // the tab: the arrow at the DPS window's edge, at the top - out it points in, in it points out
         var tabAt = at + new Vector2(right ? 0f : width - tab, 0f);
@@ -205,10 +246,15 @@ internal sealed class DpsWindow : Window {
         ImGui.End();
     }
 
-    /// <summary>Every frame (after the DPS list's made): a DPS you're in just started - the window up.</summary>
+    /// <summary>Plappy has its own controls while it holds you, including on entry to GPose.</summary>
+    internal void AutoOpen() {
+        if(!animationSync.HoldsYou) IsOpen = true;
+    }
+
+    /// <summary>Remember the start even when suppressed, so letting go won't open the window later.</summary>
     internal void Follow(nint self) {
         var inIt = scene.Dps.Has(self);
-        if(inIt && !dpsWindowWasIn && actorSettings.Yours().DpsAutoOpen) IsOpen = true;
+        if(inIt && !dpsWindowWasIn && actorSettings.Yours().DpsAutoOpen) AutoOpen();
         dpsWindowWasIn = inIt;
     }
 }
@@ -316,7 +362,7 @@ internal sealed class HoleSeeThrough(ActorSettings actorSettings) {
     /// <summary>(Configure Holes, every frame it's drawn) the one whose spots these are faded as the slider says - whoever
     /// was before, solid again.</summary>
     internal unsafe void On() {
-        var who = actorSettings.SceneMode && actorSettings.EditedActor != 0 ? actorSettings.EditedActor : SelfActor()?.Address ?? 0;
+        var who = actorSettings.SceneMode && actorSettings.EditedActor != 0 ? actorSettings.EditedActor : actorSettings.You;
         if(holeSeeThroughOn != 0 && holeSeeThroughOn != who) Off();
         if(who == 0 || !ObjectAlive(who)) return;
         if(holeSeeThrough >= 0.999f) { if(holeSeeThroughOn == who) Off(); return; }

@@ -9,7 +9,8 @@ namespace GrabbySlappy;
 
 /// <summary>Slide-out drawer on the DPS window for spawning, targeting, offsetting, and posing local actors.</summary>
 internal sealed class ActorsPanel(Actors ownActors, Crouching crouching, DpsActors dpsActors, PosedDps posedDps,
-    Func<nint, string> gposeActorName, HandModes handModes, ActorPresetsWindow presetsWindow) {
+    Func<nint, string> gposeActorName, HandModes handModes, ActorPresetsWindow presetsWindow, ActorEmotes emotes) {
+    private string emoteFilter = string.Empty;
     private readonly FileDialogManager actorFiles = new();
     private bool actorDrawerOpen;
     private float actorDrawerShown;
@@ -140,7 +141,7 @@ internal sealed class ActorsPanel(Actors ownActors, Crouching crouching, DpsActo
                 ImGui.SetCursorPosX(x);
                 var chosen = picked == ours;
                 if(chosen) ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.6f, 0.85f, 1f));
-                if(ImGui.Selectable($"{name}##actorrowg{address}", chosen, ImGuiSelectableFlags.None, size)) ownActors.ClickInGpose(address, chosen);
+                if(ImGui.Selectable($"{name}##actorrowg{address}", chosen, ImGuiSelectableFlags.None, size)) ownActors.Select(address);   // (upstream: Select)
                 if(chosen) ImGui.PopStyleColor();
                 if(ImGui.IsItemHovered()) PluginTip.Show(null, chosen ? "Use this actor for poses, grabs, kisses and settings." : null, (chosen ? "Return to yourself" : "Pose as this actor", "LMB"));
                 ImGui.SameLine(closeAt);
@@ -152,7 +153,7 @@ internal sealed class ActorsPanel(Actors ownActors, Crouching crouching, DpsActo
                 var isPicked = picked == a;
                 if(isPicked) ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.6f, 0.85f, 1f));
                 var label = a.Look is { Stage: 1, FromYou: false } ? $"{a.Label} (loading...)" : a.Label;
-                if(ImGui.Selectable($"{label}##actorrow{a.Address}", isPicked, ImGuiSelectableFlags.None, size)) ownActors.Click(a.Address, isPicked);
+                if(ImGui.Selectable($"{label}##actorrow{a.Address}", isPicked, ImGuiSelectableFlags.None, size)) ownActors.Select(a.Address);   // (upstream: Select)
                 if(isPicked) ImGui.PopStyleColor();
                 if(ImGui.IsItemHovered()) PluginTip.Show(null, isPicked ? null : a.GameTargets || !a.Drawn ? "Settings appear below."
                     : $"Settings appear below. The game won't target this actor ({a.GameSays}).", (isPicked ? "Deselect actor" : a.GameTargets || !a.Drawn ? "Select and target" : "Select actor", "LMB"));
@@ -161,6 +162,44 @@ internal sealed class ActorsPanel(Actors ownActors, Crouching crouching, DpsActo
             }
         }
         if(gone != 0) ownActors.Remove(gone);
+    }
+
+    private readonly HashSet<uint> missingIcons = new();
+
+    /// <summary>(Fork) a game icon as a picture, or null when the game has none under that id (remembered: not asked again).</summary>
+    private Dalamud.Interface.Textures.ISharedImmediateTexture? IconTexture(uint icon) {
+        try { return Textures.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(icon)); }
+        catch(Exception) { missingIcons.Add(icon); return null; }
+    }
+
+    private Dalamud.Bindings.ImGui.ImTextureID? IconHandle(uint icon) => IconTexture(icon)?.GetWrapOrEmpty().Handle;
+
+    /// <summary>(Fork) the emotes or expressions as a box of small cells - each its icon, its name under it - that scrolls, in as many columns as fit.</summary>
+    private void EmoteGrid(ActorOne picked, IReadOnlyList<ActorEmotes.Pick> list, string id) {
+        var scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var cell = 70 * scale;
+        var icon = 36 * scale;
+        if(!ImGui.BeginChild("##emotebox" + id, new Vector2(0, 300 * scale), true)) { ImGui.EndChild(); return; }
+        var columns = Math.Max(1, (int)((ImGui.GetContentRegionAvail().X + spacing) / (cell + spacing)));
+        var shown = 0;
+        foreach(var pick in list) {
+            if(emoteFilter.Length > 0 && !pick.Name.Contains(emoteFilter, StringComparison.OrdinalIgnoreCase)) continue;
+            if(shown > 0 && shown % columns != 0) ImGui.SameLine();
+            shown++;
+            ImGui.BeginGroup();
+            ImGui.PushID($"{id}{pick.Timeline}");
+            var handle = pick.Icon == 0 || missingIcons.Contains(pick.Icon) ? null : IconHandle(pick.Icon);
+            var clicked = handle is { } picture ? ImGui.ImageButton(picture, new Vector2(icon, icon)) : ImGui.Button("##" + pick.Timeline, new Vector2(icon, icon));
+            if(clicked) { ownActors.PlayEmote(picked, pick.Timeline); ImGui.CloseCurrentPopup(); }
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + cell);
+            ImGui.TextWrapped(pick.Name);
+            ImGui.PopTextWrapPos();
+            ImGui.PopID();
+            ImGui.EndGroup();
+        }
+        if(shown == 0) ImGui.TextDisabled("Nothing matches.");
+        ImGui.EndChild();
     }
 
     private void DrawControls(ActorOne picked, bool posing, float x) {
@@ -179,6 +218,30 @@ internal sealed class ActorsPanel(Actors ownActors, Crouching crouching, DpsActo
             var theirHands = picked.HandsOn;
             if(UiToggle("Actor Controls##actor", ref theirHands)) ownActors.SetControls(picked, theirHands, handModes.Locked);
             if(ImGui.IsItemHovered()) PluginTip.Text("While selected, mouse grabs, slaps, kisses, and climax heart actions\n(Cum, Aimed cum, Clean up, Push out) control this actor instead of you.\nYour own hands stay as they are. Visible only on your screen.");
+        }
+        // (fork) an emote for it, and the mod collection it's drawn with - each by a list
+        ImGui.SetCursorPosX(x);
+        if(ImGui.Button("Emote##actoremote")) { emoteFilter = string.Empty; ImGui.OpenPopup("##emotepick"); }
+        ImGui.SameLine();
+        if(ImGui.Button("Mods##actorcollection")) ImGui.OpenPopup("##collectionpick");
+        ImGui.SetNextWindowSize(new Vector2(380 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale, 0), ImGuiCond.Appearing);
+        if(ImGui.BeginPopup("##emotepick")) {
+            ImGui.SetNextItemWidth(260 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
+            ImGui.InputTextWithHint("##emotefilter", "filter", ref emoteFilter, 64);
+            if(ImGui.BeginTabBar("##emotetabs")) {
+                if(ImGui.BeginTabItem("Emotes##tabemotes")) { EmoteGrid(picked, emotes.Emotes, "emote"); ImGui.EndTabItem(); }
+                if(ImGui.BeginTabItem("Expressions##tabexpressions")) { EmoteGrid(picked, emotes.Expressions, "expression"); ImGui.EndTabItem(); }
+                ImGui.EndTabBar();
+            }
+            ImGui.Separator();
+            if(ImGui.Button("Stop##emotestop", new Vector2(-1, 0))) { ownActors.SetAnimation(picked, false); ImGui.CloseCurrentPopup(); }
+            ImGui.EndPopup();
+        }
+        if(ImGui.BeginPopup("##collectionpick")) {
+            if(ImGui.Selectable("None - its own, not a mod collection")) { ownActors.SetCollection(picked, null); ImGui.CloseCurrentPopup(); }
+            foreach(var (id, name) in ownActors.Collections())
+                if(ImGui.Selectable(name)) { ownActors.SetCollection(picked, id); ImGui.CloseCurrentPopup(); }
+            ImGui.EndPopup();
         }
         // (a clone of you stays as you were when it was made - made you again, as you are now, only when asked)
         if(picked is { Look.FromYou: true }) {
@@ -263,7 +326,7 @@ internal sealed class ActorsPanel(Actors ownActors, Crouching crouching, DpsActo
         ImGui.SetCursorPosX(x);
         var ok = sceneGiver != 0 && sceneReceiver != 0 && (sceneGiver != sceneReceiver || DpsLink.Hand(sceneSpot));
         ImGui.BeginDisabled(!ok);
-        if(ImGui.Button("Add##actorscene", new Vector2(70 * scale, 0))) posedDps.AddFromPanel(sceneGiver, sceneReceiver, sceneSpot);
+        if(ImGui.Button("Add##actorscene", new Vector2(70 * scale, 0))) posedDps.Add(sceneGiver, sceneReceiver, sceneSpot);   // (upstream: Add)
         ImGui.EndDisabled();
         if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) PluginTip.Text("Pairs the giver with the receiver's selected spot.\nFor hands, the receiver's hand interacts with the giver.");
         ImGui.SameLine();
@@ -281,7 +344,7 @@ internal sealed class ActorsPanel(Actors ownActors, Crouching crouching, DpsActo
             ImGui.SameLine();
             ImGui.TextUnformatted(Clip($"{ShownName(giver)} > {ShownName(receiver)}: {DpsNames[Math.Clamp(spot, 0, DpsNames.Length - 1)]}", (inner - 30 * scale) / 2f));
         }
-        if(remove >= 0 && remove < posedDps.All.Count) posedDps.RemoveAt(remove);
+        if(remove >= 0 && remove < posedDps.All.Count) posedDps.Remove(posedDps.All[remove]);   // (upstream: Remove by link)
     }
 
     // the tab: pink, a white person - a window of its own, always where it is (the panel goes down under the align
