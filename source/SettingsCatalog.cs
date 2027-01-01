@@ -220,6 +220,8 @@ internal sealed partial class OptionsWindow {
         Toggle(Page.Grab,"Body fit","MeasuredSpots","Fit to each body","Adjusts grabs, clamps, and DPS positions to match each character's modded body shape.", "measured spots dps pussy butthole anus breasts butt shaft tail ears ape",c=>ref c.MeasuredSpots,
             "Custom DPS spot positions are kept. Default positions are used until a body is measured."),
         Toggle(Page.Grab,"Hair","HairOff","Prevent hair pulling","Redirect grabs to your head.", "ignore hair",c=>ref c.HairOff),
+        Toggle(Page.Walking,"Hand holding","WalkWithPair","Walk with a pair who leads me","A pair leading you by the hand: your character walks beside them, through the game's own movement input.", "walk follow hand pair lead instead of /follow",c=>ref c.WalkWithPair,
+            "Instead of /follow.", "Both of you need it on."),
         Toggle(Page.Walking,"Hand holding","FollowThroughDoors","Follow through doors","When whoever leads you goes through a door, to another area or by Aethernet, you go after them.", "house room apartment ward zone line teleport shard aethernet leash carry travel",c=>ref c.FollowThroughDoors,
             "Your character walks there and picks their way in the game's menu. Only free ways. Moving or Escape stops it.", "Both of you need it on. The one you lead is told where you went.", requires:c=>c.WalkWithPair ? null : "Walking with a pair is off."),
         Toggle(Page.Walking,"Hand holding","DelayedFollowing","Delay following","Start, turn and stop slightly after your partner.", "random walking",c=>ref c.DelayedFollowing,

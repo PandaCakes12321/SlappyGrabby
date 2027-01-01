@@ -10,6 +10,17 @@ namespace GrabbySlappy;
 internal static class PresetAdopt {
     private static readonly string[] Keys = { "HolePresets", "DpsPresets", "HolePresetLastByActor", "DpsPresetLastByActor", "SyncPairs", "AutoPairPrefs", "PairAudio" };
 
+    // (the new file has no pairs yet, or only ones the old file had - so an earlier copy of the pairs doesn't stop the key coming back)
+    private static bool PairsAreTheOldOnes(JsonObject current, JsonObject old) {
+        if (current["SyncPairs"] is not JsonArray now || now.Count == 0) return true;
+        var theirs = old["SyncPairs"] as JsonArray;
+        if (theirs == null) return false;
+        var oldUids = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var one in theirs) oldUids.Add(one?["Uid"]?.GetValue<string>() ?? string.Empty);
+        foreach (var one in now) if (!oldUids.Contains(one?["Uid"]?.GetValue<string>() ?? string.Empty)) return false;
+        return true;
+    }
+
     internal static void FromOldName(string currentPath) {
         try {
             var folder = Path.GetDirectoryName(currentPath);
@@ -23,7 +34,7 @@ internal static class PresetAdopt {
             // (your sync key, the same character's: the code you gave out before. Brought over with your pairs, when the new file has none)
             if (old["SyncKey"] is JsonValue oldKey && oldKey.GetValue<string>() is { Length: > 0 } syncKey &&
                 (current["SyncOwner"]?.ToJsonString() ?? "0") is var owner && owner == (old["SyncOwner"]?.ToJsonString() ?? "0") &&
-                current["SyncPairs"] is not JsonArray { Count: > 0 } && current["SyncKey"]?.GetValue<string>() != syncKey)
+                current["SyncKey"]?.GetValue<string>() != syncKey && PairsAreTheOldOnes(current, old))
             {
                 current["SyncKey"] = syncKey;
                 changed = true;
