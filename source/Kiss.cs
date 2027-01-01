@@ -397,8 +397,8 @@ internal sealed class KissControls(Settings config, Keys keys, Scene scene, Hold
                 // (someone else kissed: only if that one's said yes - a pair of yours; anyone else: not known, not shown)
                 if(people.Pairs.For(whom) is not { } other || PassedOut.Is(whom) || people.Pairs.IdentOf(remote.Owner) is not { Length: > 0 } from || !other.Kiss.KissAccepts.Contains(from)) continue;
             }
-            // (both far off - past 16 m from the camera, not you nor anyone near you: not shown, eased off)
-            if(whom != self.Address && FarFromCamera(remote.Owner, Kissing.ShownWithin) && FarFromCamera(whom, Kissing.ShownWithin)) continue;
+            // (two others: for as long as either of them is on the screen, however far off - as somebody carried is)
+            if(whom != self.Address && BothOffScreen(remote.Owner, whom)) continue;
             (all ??= new()).Add(new(remote.Owner, whom, remote.Kiss.KissVertex, remote.Kiss.KissTilt, remote.Kiss.KissSounds));
         }
         consents.KeepKissAsk(asking);
@@ -441,10 +441,10 @@ internal sealed class KissControls(Settings config, Keys keys, Scene scene, Hold
         remote.Kiss.KissAccepts.Clear();
         remote.Kiss.KissDenies.Clear();
         foreach(var (key, into) in new[] { ("kyk", remote.Kiss.KissAccepts), ("kyn", remote.Kiss.KissDenies) })
-            if(d.TryGetProperty(key, out var list) && list.ValueKind == JsonValueKind.Array)
+            if(d.Says(key, out var list) && list.ValueKind == JsonValueKind.Array)
                 foreach(var one in list.EnumerateArray())
                     if(one.ValueKind == JsonValueKind.String && one.GetString() is { Length: > 0 and <= 96 } who && into.Count < 8) into.Add(who);
-        if(d.TryGetProperty("ks", out var ks) && ks.ValueKind == JsonValueKind.Array && ks.GetArrayLength() is 2 or 4 or 5 &&
+        if(d.Says("ks", out var ks) && ks.ValueKind == JsonValueKind.Array && ks.GetArrayLength() is 2 or 4 or 5 &&
            ks[0].ValueKind == JsonValueKind.String && ks[0].GetString() is { Length: > 0 and <= 96 } to &&
            ks[1].ValueKind == JsonValueKind.Number && ks[1].NumInt32(out var vertex) && (vertex >= 0 || vertex == KissLink.Lips) && vertex < 1000000) {
             remote.Kiss.KissTo = to;
@@ -537,7 +537,7 @@ internal sealed class KissControls(Settings config, Keys keys, Scene scene, Hold
 
     internal static void ReceiveLips(RemotePlayer remote, JsonElement d) {
         remote.Kiss.LipsOffset = null;
-        if(!d.TryGetProperty("lpo", out var l) || l.ValueKind != JsonValueKind.Array || l.GetArrayLength() != 3) return;
+        if(!d.Says("lpo", out var l) || l.ValueKind != JsonValueKind.Array || l.GetArrayLength() != 3) return;
         if(!l[0].NumSingle(out var x) || !l[1].NumSingle(out var y) || !l[2].NumSingle(out var z) || !float.IsFinite(x + y + z)) return;
         var v = new Vector3(x, y, z);
         remote.Kiss.LipsOffset = v.Length() > 0.06f ? Vector3.Normalize(v) * 0.06f : v;
@@ -547,7 +547,6 @@ internal sealed class KissControls(Settings config, Keys keys, Scene scene, Hold
 // The kisses on screen, including the ones still easing out.
 internal sealed class Kissing(Settings config, Scene scene, Holds holds, Crouching crouching, Leaning leaning, Stances stances,
     SkinNow skinNow, KissBones bones, Pairs pairs, StatCounts statCounts, Func<nint, bool> animationHeld) {
-    internal const float ShownWithin = 16f;   // (others' kisses: shown this far from the camera, m)
 
     // (the kisses' sounds: which lot - picked in the little window that's up while kissing's on; 0: none)
     private static readonly (string Name, string Family, int Takes)[] KissPacks = { ("Regular", "kiss_regular", 7), ("Wet", "kiss_wet", 14), ("Suckles", "kiss_suckle", 22) };

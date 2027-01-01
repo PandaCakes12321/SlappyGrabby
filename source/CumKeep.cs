@@ -7,13 +7,14 @@ namespace GrabbySlappy;
 // The cum that stays (Cum settings: Stays): once a blob or a strand has settled - on the floor, or on someone's skin - it's
 // taken out of the climax's few pieces and kept as a few numbers: where it lies on the floor, or whose skin point it's on.
 // Kept in groups - one for each body it's on, one for each few metres of floor - and only the groups near the camera get a
-// stand-in to be drawn with (faded in); further off, the stand-in's let go and the numbers wait. Gone at a zone change,
-// with Clean up, or (the copy's) when the test copy's taken away. On your screen only - but what's on your own body goes
-// to your pairs, and what's on theirs is shown here as they sent it (CumKeepSync.cs).
+// stand-in to be drawn with (faded in); further off, the stand-in's let go and the numbers wait. Gone at a zone change
+// (what's on your own body may come along: CumZones.cs), with Clean up, or (the copy's) when the test copy's taken away.
+// On your screen only - but what's on your own body goes to your pairs, and what's on theirs is shown here as they sent it
+// (CumKeepSync.cs).
 
 /// <summary>What's kept, on whom and where: added as it settles, let go of when it's cleaned, too old or too much (KeptDrawing.cs: seen).</summary>
 /// <param name="mainConfig">Yours, always.</param>
-internal sealed class KeptFluid(Settings mainConfig, KeptOwners keptOwners, KeptDrawing drawing, FluidLooks fluidLooks, KeptFluid.Needs needs) {
+internal sealed class KeptFluid(Settings mainConfig, KeptOwners keptOwners, KeptDrawing drawing, FluidLooks fluidLooks, CumZones zones, KeptFluid.Needs needs) {
     internal sealed class Needs {
         /// <summary>The settings in use.</summary>
         internal required Func<Settings> Settings { get; init; }
@@ -26,7 +27,8 @@ internal sealed class KeptFluid(Settings mainConfig, KeptOwners keptOwners, Kept
     }
 
     internal event Action<uint, KeptPiece>? Landed;
-    internal event Action<bool>? Clearing;
+    /// <summary>All of it's about to go: asked for? In another zone (or world)?</summary>
+    internal event Action<bool, bool>? Clearing;
     internal event Action? WipingSelf;
     internal event Action<double>? BeforeDraw;
 
@@ -43,6 +45,9 @@ internal sealed class KeptFluid(Settings mainConfig, KeptOwners keptOwners, Kept
     /// <summary>The area it's all in.</summary>
     internal uint Territory => keptTerritory;
     private volatile bool keptClearAsked;
+
+    internal bool Arriving => zones.Coming;
+    internal void StaysBehind() => zones.StaysBehind();
 
     /// <summary>How many kept, as of the last bone update.</summary>
     internal int Count => keptCount;
@@ -103,13 +108,28 @@ internal sealed class KeptFluid(Settings mainConfig, KeptOwners keptOwners, Kept
 
     /// <summary>What's on one body, to read on the bone update.</summary>
     internal KeptGroup? PiecesOn(uint owner) => store.On(owner);
+    internal bool StrandSince(uint owner, double when) {
+        if(store.On(owner) is { } on) foreach(var s in on.Strands) if(s.SyncLocalAt >= 0 && s.SyncLocalAt > when) return true;
+        return false;
+    }
+
+    /// <summary>What just landed here is on them as they sent it already: gone again.</summary>
+    internal bool TakeSentAgain(uint owner, KeptPiece p) {
+        if(store.On(owner) is not { SentVersion: not 0 } on || CumMatch.There(p, p is KeptBlob ? on.Blobs : on.Strands, sent => drawing.ShownNow(sent, owner)) is not { } sent) return false;
+        sent.ShotAt = 0;
+        store.Take(KeptGroup.On(owner), p);
+        return true;
+    }
 
     internal int? SentVersion(uint owner) => store.On(owner)?.SentVersion;
 
-    /// <summary>A pair's set replaces what was there. Only what landed here since the cut-off goes back in the local order.</summary>
-    internal List<KeptPiece> PutSent(uint owner, Vector3 at, int version, ushort race, List<KeptBlob> blobs, List<KeptStrand> strands, double after) {
+    /// <summary>A pair's set replaces what was there. Only what landed here since the cut-off and isn't in it goes back in the local order.</summary>
+    internal List<KeptPiece> PutSent(uint owner, Vector3 at, int version, ushort race, List<KeptBlob> blobs, List<KeptStrand> strands, double after, double came) {
         var key = KeptGroup.On(owner);
-        var local = store.LandedAfter(key, after);
+        var local = store.LandedAfter(key, after - CumMatch.StrandLater);
+        foreach(var blob in blobs) if(blob.ShotAt < 0) blob.ShotAt = came;
+        foreach(var strand in strands) if(strand.ShotAt < 0) strand.ShotAt = came;
+        if(store.Find(key) is { } was) KeptSwap.Start(was, race, came, after, blobs, strands, local);
         store.TakeGroup(key);
         var group = store.GroupFor(key, owner, at);
         group.SentVersion = version;
@@ -134,6 +154,7 @@ internal sealed class KeptFluid(Settings mainConfig, KeptOwners keptOwners, Kept
     }
 
     internal void ExpireLocalBy(uint owner, double until) => store.ExpireBy(KeptGroup.On(owner), until);
+    internal void KeepLocalTill(uint owner, double soonest) => store.StayTill(KeptGroup.On(owner), soonest);
 
     /// <summary>Somebody's coming, and is with you: theirs stays as yours does.</summary>
     internal void ComesWithYou(nint shooter) => foreignShooters.Remove(shooter);
@@ -159,7 +180,7 @@ internal sealed class KeptFluid(Settings mainConfig, KeptOwners keptOwners, Kept
         // (the body read again since it landed: its point is a number in the reading before - not kept)
         if(owner == 0 || Skin(p.OnActor) is not { } cloud || p.OnRead != cloud.Read) return false;
         var b = new KeptBlob {
-            Look = fluidLooks.LookOf(p.From), Shooter = needs.ShooterOf(p.From), Where = p.At,
+            Look = fluidLooks.LookOf(p.From), Shooter = needs.ShooterOf(p.From), Where = p.At, ShotAt = p.ShotAt,
             OnSkin = true, Vertex = p.OnVertex, Around = p.OnAround, Lay = p.OnLay, Size = p.Size, Streak = p.Streak, Points = cloud.Vertices.Count,
             Anchor = p.OnAnchor.Known ? p.OnAnchor : KeptAnchorOf(cloud, p.OnVertex), Own = p.OnOwn, Read = cloud.Read, Race = cloud.Race,
         };
@@ -187,7 +208,7 @@ internal sealed class KeptFluid(Settings mainConfig, KeptOwners keptOwners, Kept
         var rootTurn = Quaternion.Identity;
         var size = 1f;
         if(body != 0 && Root(body, out _, out var turnNow, out var scaleNow)) { hasRoot = true; rootTurn = turnNow; size = MathF.Max(scaleNow.Y, 0.01f); }
-        var k = new KeptStrand { Look = fluidLooks.LookOf(s.From), Shooter = needs.ShooterOf(s.From), Where = s.P[0].At, Spacing = s.Spacing, Count = last + 1, P = new KeptPoint[last + 1], Drawn = new (Vector3, Vector3, Vector3)[last + 1], DrawnAt = clock.Elapsed.TotalSeconds, Points = cloud?.Vertices.Count ?? 0, Read = cloud?.Read ?? 0, Race = cloud?.Race ?? 0 };
+        var k = new KeptStrand { Look = fluidLooks.LookOf(s.From), Shooter = needs.ShooterOf(s.From), Where = s.P[0].At, ShotAt = s.ShotAt, Spacing = s.Spacing, Count = last + 1, P = new KeptPoint[last + 1], Drawn = new (Vector3, Vector3, Vector3)[last + 1], DrawnAt = clock.Elapsed.TotalSeconds, Points = cloud?.Vertices.Count ?? 0, Read = cloud?.Read ?? 0, Race = cloud?.Race ?? 0 };
         for(var i = 0; i <= last; i++) {
             var p = s.P[i];
             var kp = new KeptPoint { Width = p.Width, Normal = p.Normal, At = p.At, State = 3 };
@@ -231,10 +252,13 @@ internal sealed class KeptFluid(Settings mainConfig, KeptOwners keptOwners, Kept
         if(Root(self.Address, out var meAt, out _, out _)) store.TakeExpired(meAt, ForeignGone, now);
         store.FadeFloor(now, mainConfig.FadeFloorFluids, mainConfig.FloorDropMinutes, mainConfig.FloorRopeMinutes, mainConfig.FloorPoolMinutes);
         needs.UpdateSweeping(now);   // (the /sweep emote: the floor round whoever does it - SweepCum.cs)
+        zones.Arrives(store);
         keptCount = store.Count;
         CleanSome(self.Address);
         // (what's on a pair as they sent it put on them - after any cleans this frame; yours written out to send: CumKeepSync.cs)
+        keptOwners.TellNewIds();
         BeforeDraw?.Invoke(now);
+        zones.Note();
         if(store.Groups.Count == 0) {
             keptOwners.Want(store.Groups);
             drawing.DrawNothingKept(self.Address, now);
@@ -251,8 +275,10 @@ internal sealed class KeptFluid(Settings mainConfig, KeptOwners keptOwners, Kept
         var territory = Client.TerritoryType;
         if(cumWasOn && !CumOn) keptClearAsked = true;
         cumWasOn = CumOn;
-        if(!keptClearAsked && territory == keptTerritory && config.Enabled) return;
-        Clearing?.Invoke(keptClearAsked);   // (yours going out done with; a pair's sent set put on again after - not after a Clean up: CumKeepSync.cs)
+        var elsewhere = territory != keptTerritory || zones.Elsewhere();
+        if(!keptClearAsked && !elsewhere && config.Enabled) return;
+        if(keptClearAsked || !config.Enabled) zones.StaysBehind(); else zones.Leaves(store);
+        Clearing?.Invoke(keptClearAsked, elsewhere);   // (yours going out done with; a pair's sent set put on again after - not after a Clean up: CumKeepSync.cs)
         keptClearAsked = false;
         needs.CleanFluids(0, CleanOf.All);
         keptTerritory = territory;
@@ -267,6 +293,7 @@ internal sealed class KeptFluid(Settings mainConfig, KeptOwners keptOwners, Kept
         if(keptCleanSelfAsked) {
             WipingSelf?.Invoke();   // (what of yours was going out to your pairs: done with - CumKeepSync.cs)
             keptCleanSelfAsked = false;
+            zones.StaysBehind();
             needs.CleanFluids(me, CleanOf.Self);
         }
         while(keptCleanActorsAsked.TryDequeue(out var whom)) if(Presence.Has(whom)) needs.CleanFluids(whom, CleanOf.Actor);

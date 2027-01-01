@@ -117,7 +117,7 @@ internal sealed partial class ClimaxHearts(Settings config, ActorSettings actorS
             }
             // (a DPS near you that you're not in: theirs played here as they play it - not passed on, nobody here comes)
             else if(asker.Owner != 0 && !sequence.SequenceOn && !Client.IsGPosing && dpsSpeeds.Group().Count == 0 && DpsSpeeds.ChainOf(scene, asker.Owner, withSelf: false).Count > 0
-                    && !FarAway(asker.Owner, Kissing.ShownWithin * 2)) {
+                    && !FarAway(asker.Owner, 32f)) {
                 Log.Event("climax", $"{names.Who(asker.Owner)} pressed the heart near you - their sequence played here");
                 sequence.SequenceStart(asker.Owner, true);
             }
@@ -558,7 +558,7 @@ internal sealed partial class ClimaxHearts(Settings config, ActorSettings actorS
     internal string CleanSyncState() => cleanSyncCount == 0 ? string.Empty : $",\"cc\":{cleanSyncCount}";
 
     internal void ReceiveCleanSync(RemotePlayer remote, System.Text.Json.JsonElement d) {
-        var count = d.TryGetProperty("cc", out var c) && c.NumInt32(out var n) ? n : 0;
+        var count = d.Says("cc", out var c) && c.NumInt32(out var n) ? n : 0;
         if(remote.Liquids.CleanCount >= 0 && count > remote.Liquids.CleanCount) keptFluid.PairCleaned(remote);
         remote.Liquids.CleanCount = count;
     }

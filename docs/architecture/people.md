@@ -40,6 +40,8 @@ Grabbing lets the local player (or a controlled own actor or GPose puppet) aim a
 
 For active grab input, `Grabbing.UpdateGrabOverlay` builds target circles via `GrabCircles`, resolves skin hits via `GrabMesh`, and writes `HandHold` entries into `Holds.ActingNow.Hands` (`HandSlots`). `HandPoser` then poses the arms in `Bones` step `hands`.
 
+A skeleton can have the bones of a shaft with nothing drawn on them. `ShaftToGrab` (`PenisMeasure.cs`) says whether one is drawn. Without one, `GrabCircles` has no circle for it, nor for balls their skin doesn't have. A flaccid one, or one in a cage (`HandGrips.Flaccid`), has no shaft grip: with hands on it's touched as any skin, and a slap on it still swings it. `ShaftsSeen` gives the bone lists with the drawn one first, since a skeleton has the erect one's bones either way.
+
 `LooseChains` offers hair pulls on parts of locks that clear the head in its drawn pose. The hair mesh and fallback circles both use this clearance. `Grabbing` keeps close hair available for ordinary touch when using hands, even if a nearby lock's circle overlaps it.
 
 In `UiOn` step `tits hands`, `GrabTits` adopts two breast holds (or places both hands onto `BreastShape.GrabTitsFrontVertex`), cycles breast motion, publishes active pairs to `GrabbedBreasts` for `FaceReasons`, and emits `"gt"` via `Climaxes` (`GrabTitsState`). Pressing the climax heart signals a pair over sync or starts `Climaxes.StartSolo` and milk jets on a local target.
@@ -118,6 +120,7 @@ Holding hands joins two characters' arms in side-by-side or face-to-face poses a
 | `HoldHandsKey` | `source/HoldHandsKey.cs` | Key-triggered hand-holding (`SideToward`), chain pickup, and calling a pair closer. |
 | `HandInHand` | `source/HandHolding.cs` | Maintains hand-in-hand links, slot swaps (`SwapHoldSlots`), and chain swaps (`"hsw"`, `"hswn"`). |
 | `HoldPoses`, `HoldPoseData` | `source/HoldPoses.cs`, `source/HoldPoseData.cs` | Side and face-to-face pose tables, GPose scene holds, and sync (`"hps"`, `"hpa"`, `"hpp"`). |
+| `HoldMoves` | `source/HoldMoves.cs` | Where two joined hands meet, moved by either of them (`HandMoves` setting, `"hnm"`): the last one to do so has it, both hands go together, and it's mirrored for your other hand. In the ways with a hand on the other's body each hand goes by itself. |
 | `HoldHandsWindow` | `source/HoldHandsWindow.cs` | Controls pose selection, slot swap, and hand nudge. |
 | `Leading` | `source/LeadWalk.cs`, `source/LeadSwap.cs`, `source/HandHolding.cs`, `source/HoldHandsWindow.cs` | Places led NPCs/actors/copies inside `HeldPlayers.Placing()`, claims lead (`ClaimLead`), drives `LedAnimation`, writes `"hnd"`. |
 | `Following`, `LeadInfo` | `source/WalkWithPair.cs`, `source/FollowNatural.cs`, `source/LeadSwap.cs` | Reads leader telemetry, applies optional delayed following (`LateLead`), and emits `WalkOrder`. |
@@ -164,6 +167,7 @@ Leashes attach a simulated rope or cuff model from a holder's hand to up to six 
 
 | Class | File | Role |
 |---|---|---|
+| `LeashHands` | `source/LeashHands.cs` | The hand a leash is in and its elbow, as its owner has moved them (`LeashHands` setting, `"lhe"`). |
 | `Leashes`, `LeashArms`, `LeashRopes` | `source/Leash.cs`, `source/LeashGPose.cs`, `source/LeashNipple.cs`, `source/Balloon.cs` | Owns active and GPose leashes (`LeashLine`), arm posing, and Verlet rope simulation. |
 | `LeashCommands` | `source/LeashWindow.cs`, `source/Balloon.cs`, `source/HoldHandsKey.cs` | Owns `/slappy leash`, `/slappy balloon`, `AttachLeash`, and its private `LeashWindow` and `LeashPickWindow`. |
 | `LeashReach`, `LeashYanks` | `source/Leash.cs` | Drives clip-on reach (`StartLeashReach`, `UpdateLeashReach`), kneeling, and yanks (`TriggerYank`). |
@@ -203,17 +207,24 @@ Carrying lifts up to four characters onto a carrier using solved and mirrored po
 |---|---|---|
 | `Carrying`, `CarryFit`, `CarryPair` | `source/Carry.cs` | Manages carried slots, consent (`"cyk"`, `"cyn"`, `"cyc"`, `"cyd"`, `"cyb"`), GPose scene carries, fitted hand spots, and sync (`"cys"`, `"cyr"`). |
 | `CarryData` | `source/CarryData.cs` | Stores all fifteen carry poses (mirrored shoulder/under-arm variants, `StandOn`, `HugHigh`, `OneArm`, and 18+ `UpsideDown`) plus `Straight`. |
-| `CarryPoser` | `source/CarryPoser.cs` | Runs `Bones` step `carry: pose`, solves carrier/carried rigs (`Rig.Carry`), fits hands on skin, and dangles carried limbs. |
+| `CarryFrame` | `source/CarryFrame.cs` | `Bones` step `carry: pose` from end to end: `CarryPoser`, then the moved limbs, the head, and the hands that waited (`CarryHands`). |
+| `CarryEdits`, `CarryLimbs`, `CarryHeads`, `CarryHands` | `source/CarryEdits.cs`, `source/CarryLimbs.cs`, `source/CarryHeads.cs`, `source/CarryHands.cs` | What each has made of their own hands and feet (`CarryLimbs` setting, `"cyl"`), put on the bodies by `MovedLimb`; the carried one's head turned to their target by the game's own motion; grabs and slaps of anybody in a carry, posed after it. |
+| `CarrySwap`, `CarryWindow`, `BodyHandles` | `source/CarrySwap.cs`, `source/CarryWindow.cs`, `source/BodyHandles.cs` | Who carries whom turned round (`"cyw"`); the window, for either end of a carry; the handles on hands, feet, elbows and knees. |
+| `CarryPoser` | `source/CarryPoser.cs` | Solves carrier/carried rigs (`Rig.Carry`), fits hands on skin, and dangles carried limbs. |
 
 **Flow:** Requesting a carry publishes `"cys"` (target ident, pose kind, slot, optional `CarryFit` spots and nudge) and `"cyr"` (rotation overrides). Synced pairs prompt via `Consents.DrawCarryPrompt` and reply with `"cyk"`/`"cyn"` (plus `"cyc"`/`"cyd"` to separate carry from tail-drag consent, and `"cyb"` when refusing `UpsideDown`). `UiOn` step `carry` (`Carrying.UpdateCarry`) eases carries, orders nested carries (`OrderedCarries`) so a carried carrier poses first, and publishes `scene.Carries`.
 
 In `Bones` step `carry: pose`, `CarryPoser` aligns bodies via APE `BodyReach.Align`, `Clearance.Separate`, and `ArmPlacer.ReachPalm`, using `CarryData.Straight` when carrying multiple people so one lean does not tip the carrier.
 
+**Swapping:** either of the two asks with `"cyw"` (`[whom, count]`), and only an agreed carry can be swapped. Whoever is carried takes the other up (`Carrying.TakeUp`) and is agreed to at once (`CarrySwap.Step`), as that one clicked. Asked by whoever is carried, the carrier says yes first, as to any carry. The carried one is led facing the carrier's way (`LeadWalk.cs`), so they never walk backwards.
+
+**Loose limbs:** what somebody has set to dangle (`Dangles`) is let go of by the carry and hangs, from how the carry has the rest of them: all of it in `Bones` step `dangle`. Whoever carries keeps their back and hips, and dragged along the floor no arms or legs hang (`Dangles.InCarry`).
+
 **Lifetime:** Constructed in `Plugin.cs`. Steps in `UiOn` (`carry`) and `Bones` (`carry: pose`). Cleared on GPose leave (`ClearScene`), `TurnedOff`, logout, and the `carried weapons` and `let go` rows in `Unload.cs`.
 
 **Failure modes and guards:** `CarryBodyOk` requires human torso/arm/leg bones. `UpsideDown` refuses Lalafell targets and requires `Consents.LewdOk`. Carried NPCs moved out of range are retargeted to their `Companions` copy via `CarryRetarget`.
 
-**Test suites:** `Leaning`, `AdultOptions`, `Contracts`, `StopAll`, `Gone`.
+**Test suites:** `Leaning`, `HandSet` (hands in a carry, moved hands), `Games` (`together`), `AdultOptions`, `Contracts`, `StopAll`, `Gone`.
 
 ## Dangling limbs, hanging hair, loose chains, and undressing
 
@@ -393,9 +404,9 @@ While posing as another actor, `ActorSettings.GposeSelfMirror` mirrors your sett
 |---|---|---|
 | Breast grabs | `"gt"` | `GrabTits.GrabTitsState` (emitted via `Climaxes`) / `GrabTits.ReceiveGrabTits` |
 | Fights | `"fg"` | `Fight.FightState` / `Fight.ReceiveFight` (`source/Fight.cs`) |
-| Holding hands & walking | `"l"`, `"lc"`, `"me"`, `"fwt"`, `"hsw"`, `"hswn"`, `"hnd"`, `"hps"`, `"hpa"`, `"hpp"` | `WalkSync`, `HandInHand`, `Leading.HoldNudgeState`, `HoldPoses` (tail drag rides on `"td"` in `HandsSync` plus Carry consent) |
-| Leashes, yanks & consent | `"ll"`, `"lm"`, `"lkb"`, `"lsc"`, `"lt"`, `"lo"`, `"lks"`, `"yk"`, `"ykt"`, `"lk"`, `"ln"`, `"lx"` | `LeashSync`, `Consents` |
-| Carrying | `"cys"`, `"cyr"`, `"cyk"`, `"cyn"`, `"cyc"`, `"cyd"`, `"cyb"` | `Carrying.CarryState` / `Carrying.ReceiveCarry` (`source/Carry.cs`) |
+| Holding hands & walking | `"l"`, `"lc"`, `"me"`, `"fwt"`, `"hsw"`, `"hswn"`, `"hnd"`, `"hnm"`, `"hps"`, `"hpa"`, `"hpp"` | `WalkSync`, `HandInHand`, `Leading.HoldNudgeState`, `HoldPoses`, `HoldMoves` (tail drag rides on `"td"` in `HandsSync` plus Carry consent) |
+| Leashes, yanks & consent | `"ll"`, `"lm"`, `"lkb"`, `"lsc"`, `"lt"`, `"lo"`, `"lks"`, `"yk"`, `"ykt"`, `"lk"`, `"ln"`, `"lx"`, `"lhe"` | `LeashSync`, `LeashHands`, `Consents` |
+| Carrying | `"cys"`, `"cyr"`, `"cyk"`, `"cyn"`, `"cyc"`, `"cyd"`, `"cyb"`, `"cyl"`, `"cyw"` | `Carrying.CarryState` / `Carrying.ReceiveCarry` (`source/Carry.cs`), `CarryEdits`, `CarrySwap` |
 | Dangling limbs | `"dg"`, `"dgs"`, `"dgy"`, `"dgl"`, `"dgr"` | `Dangles` (`source/Dangle.cs`) |
 | Hugging & pair emotes | `"hgi"`, `"duo"`, `"duoSent"` | `Hugging`, `PairEmotes`, `DuoRules` |
 | Signs & edits | `"hsg"`, `"hsgf"`, `"hspa"`, `"sg"`, `"hsga"`, `"hsgw"` | `Signs`, `SignText`, `SignEdits` |

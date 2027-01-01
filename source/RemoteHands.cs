@@ -15,7 +15,7 @@ internal sealed class StateIn(StateIn.Part[] parts) {
     private readonly HashSet<string> failedSaid = new();
 
     internal void Read(RemotePlayer remote, JsonElement state) {
-        foreach(var part in parts) {
+        using(MessageWords.Read(state)) foreach(var part in parts) {
             try { part.Read(remote, state); }
             catch(Exception ex) {
                 if(failedSaid.Add($"{remote.Uid} {part.Name}")) Log.Warning(ex, $"[sync] {APair(remote.Uid)}: their {part.Name} couldn't be read - the rest is taken");
@@ -468,7 +468,7 @@ internal sealed partial class WalkSync {
     internal static void ReceiveWalk(RemotePlayer remote, JsonElement d) {
         // (where they really are - sent while they follow: the one leading them holds their character on screen, so the
         // game's own idea of it isn't it)
-        if(d.TryGetProperty("me", out var me) && Vec(me, 0, 3) is { } at && at.Length() < 100000) { remote.Walk.SaysAt = at; remote.Walk.SaysAtTime = DateTime.UtcNow; }
+        if(d.Says("me", out var me) && Vec(me, 0, 3) is { } at && at.Length() < 100000) { remote.Walk.SaysAt = at; remote.Walk.SaysAtTime = DateTime.UtcNow; }
         else remote.Walk.SaysAt = null;
         // (their presses: a new one - they take the lead; the first heard is only remembered)
         remote.Walk.Follows = Str(d, "fwt");
@@ -646,13 +646,13 @@ internal sealed class RemoteHands(Settings config, Scene scene, Pairs pairs, Pai
                 if(hold.Spot.ClickedRest is { } rest && hold.Spot.ClickedCloud == null && Skin(target) is { } cloud) {
                     var kind = ZoneDef.All[hold.Zone].Kind;
                     var sideOfPart = GrabMath.SideOf(hold.Zone);
-                    var best = -1;
-                    var bestDistance = float.MaxValue;
+                    var (best, bestDistance) = (-1, float.MaxValue);
                     var lalaSkin = DrawnLalafell(target) || DrawnLalafell(owner);
                     // (a rebuilt arm's hand may have slid onto a breast or the butt - where such an arm is shown at all: GoesTold)
-                    var glides = hold.Arm.Told != null && !lalaSkin && !LalaGuard(target);
+                    // (...and a flaccid one is touched as skin, by any arm)
+                    var (glides, soft) = (hold.Arm.Told != null && !lalaSkin && !LalaGuard(target), !lalaSkin && !LalaGuard(target) && handGrips.Flaccid(target));
                     foreach(var v in cloud.Vertices) {
-                        if(kind == ZoneKind.Skin ? !(ZoneDef.Touchable(v.Kind) || glides && ZoneDef.GlidesOver(v.Kind)) : v.Kind != kind) continue;
+                        if(kind == ZoneKind.Skin ? !(ZoneDef.Touchable(v.Kind) || glides && ZoneDef.GlidesOver(v.Kind) || soft && v.Kind == ZoneKind.Penis) : v.Kind != kind) continue;
                         if(lalaSkin && (LalaOff(v.Kind) || v.Area == TouchArea.Hips)) continue;
                         if(sideOfPart >= 0 && !v.PartBone.EndsWith(sideOfPart == 0 ? "_l" : "_r", StringComparison.Ordinal)) continue;
                         var dist = Vector3.DistanceSquared(v.WireRest, rest);

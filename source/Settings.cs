@@ -91,10 +91,12 @@ public sealed class Settings : IPluginConfiguration {
     public bool RpShare = true;                   // (what you put down: your pairs may take it up)
     public int RpPoolEye;                         // (pool: 1 along the cue, 2 from above, 3 on the plan; 0, never picked: from above. PoolTablesPlay.cs)
     public bool RpPoolHides = true;               // (whoever isn't in the game and walks into the table: not seen. PoolTablesHide.cs)
-    public bool RpPoolWalks = true, RpPoolLeft;   // (...round the table to your shot by itself; left-handed)
+    public bool RpPoolWalks = true;               // (no longer used: you always walk to your shot)
+    public bool RpPoolLeft;                       // (...played left-handed)
     public System.Numerics.Vector2 RpPoolAt = new(-1, -1);
     public bool RpCardHosted, RpWheelHosted, RpCardEye, RpCardAbove, RpCardWalks = true, RpCardPlayers = true;   // (card tables: you deal at poker; through your own eyes; to your seat by itself)
     public float RpPoolSize = 1;                // (...a pool)
+    public bool SkipHidden;                     // (whoever's behind a wall isn't posed: HiddenPeople.cs. Off till it's been tried out)
     public bool RpRooms = true;                 // (under water, in steam: seen on your own screen)
     public bool RpWetSkin = true;               // (wet skin out of the water, sweat in a sauna)
     public Dictionary<string, float>? RpSizes;  // (what else there is to put up, by its type: 1 to 2)
@@ -217,6 +219,7 @@ public sealed class Settings : IPluginConfiguration {
     public bool NotesLocked;   // (the on-screen notes: kept where they are - off, they can be dragged anywhere)
     public float NoteX = 0.5f, NoteY = 0.2f;    // on-screen notes' top middle, as a fraction of the screen
     public int CarryKey, LeashKey;              // pressed: /slappy carry on your target - the leash menu (0 = not set)
+    public int PropKey;                         // held: props in the world react to the mouse, only then (0 = not set: always)
     public int TailDragKey;                     // pressed: /slappy tail on your target - dragged along by the tail, or let go (0 = not set)
     public float[] DangleStrength = { 0.5f, 0.6f, 1f, 1f, 1f, 0.7f, 0.7f, 0.6f, 0.6f, 0.5f, 0.8f };   // ...how limp each one is (arms, legs, -, torso, hips, penis, head, hands, fingers, feet, tail: 0 to 2)
     public int DangleStyle;                     // loose limbs: how they move (Dangle.cs LooseStyles - 0 Floaty, 1 Classic...)
@@ -239,7 +242,10 @@ public sealed class Settings : IPluginConfiguration {
     public bool GrabCrouchOn;                   // (experimental - off unless ticked) a grab out of the arms' reach: the legs take the body to it; was GrabCrouch
     public int KissSounds = 1;                  // (which kisses are heard: 0 none, 1 regular, 2 wet, 3 suckles)
     public float[] CarryNudges = System.Array.Empty<float>();
+    public Dictionary<string, float[]>? CarryLimbs;   // (your hands and feet, carried and carrying, as you've moved them: by the way of carrying and which - CarryEdits.cs)
     public float[] CarryTurns = System.Array.Empty<float>();   // (carried: turned off the pose - degrees, as the nudges)
+    public Dictionary<string, float[]>? HandMoves;   // (holding hands: where the two hands meet, moved off it: by the way of holding them and your hand - HoldMoves.cs)
+    public Dictionary<string, float[]>? LeashHands;   // (the hand a leash is in, l and r, as you've moved it - LeashHands.cs)
     public float[] HoldNudges = System.Array.Empty<float>();    // (holding hands: where they stand - left, up, forward of you; hand in hand, then face to face)   // (per way of carrying: the carried one moved left, up, forward - metres)
     public float DelayedFollowSeconds = 1f;   // ...by about this long (a little more or less from one stretch to the next)
     public bool DelayedFollowing;               // following a pair by the hand: after them, a little late and a little off - not with them to the centimetre
@@ -412,6 +418,7 @@ public sealed class Settings : IPluginConfiguration {
     public bool CumSplats = true;                     // (...how it looks: smooth blobs and ropes - or gobs with fingers, thrown-off droplets, uneven ropes)
     public bool CumDroplets = true;              // (...droplets with the ropes - off: ropes only)
     public bool CumOn = true;                    // (off: no cum at all on your screen - yours or anyone's: no shots, gush, drips, puddles, leftovers)
+    public bool CumThroughZones = true;             // (what's on your own body comes along to another zone or world - CumZones.cs)
     public bool DynamicFilling = true;          // local reservoirs, measured releases and drips
     public bool FrontBellyFills;
     public float FrontFillStrength = .5f, RearFillStrength = 1f; // local fractions of full swell
@@ -430,6 +437,7 @@ public sealed class Settings : IPluginConfiguration {
     public float CumTipAlongF, CumTipUpF, CumTipSideF;   // (...the flaccid shaft's opening, the same way)
     public float CumTipAlong, CumTipUp = 0.5f, CumTipSide;   // (...moved from where it's found: cm)               // (the drips: how solid - the game's own model fade, 1 not faded at all)
     public bool DpsAutoOpen = true;             // (a DPS starting opens the DPS window)
+    public bool DpsHideWithPlappy;              // (...but not while Plappy holds you: it has controls of its own)
     public MainSection[] SectionOrder = MainLayout.Default();
     public QuickBarSettings QuickBar = new();   // (the Quick Bar: what is on it, where and how - QuickBar.cs)
     public string SettingsPage = "General";

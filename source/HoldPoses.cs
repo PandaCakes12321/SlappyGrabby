@@ -12,7 +12,41 @@ namespace GrabbySlappy;
 
 // Which way of holding hands a pair of characters is in (HoldPoseData.cs), and where each hand goes for it.
 // Either can change it with /slappy cpose. Both hands have to come to the same answer, either way round.
-internal sealed class HoldPoses(Holds holds, Func<nint, nint> gposeOriginalOf, Pairs pairs) {
+internal sealed class HoldPoses(Holds holds, Func<nint, nint> gposeOriginalOf, Pairs pairs, HoldMoves moves) {
+    internal HoldMoves Moves => moves;
+
+    /// <summary>How that hand of yours is held, and by whom. Who 0: nobody has it. Alone: it's on their body, not in their hand.</summary>
+    internal (nint Who, string Way, bool Alone) Held(int side) {
+        if(SelfActor() is not { } self || holds.HoldSlotOf(side) is not (not 0 and var who)) return default;
+        var facing = holds.FacingPair(self.Address, who);
+        var kind = KindFor(self.Address, who, facing);
+        var alone = Alone(kind);
+        return (who, WayOf(self.Address, side, who, 1 - side, kind, facing), alone);
+    }
+
+    private static bool Alone(int kind) => kind >= 0 && HoldKinds[kind].OnBody;
+    private static string WayOf(nint me, int mySide, nint other, int otherSide, int kind, bool facing) {
+        var alone = Alone(kind);
+        var lead = alone && ShoulderNow(me, mySide, out _, out var myArm, out _) && ShoulderNow(other, otherSide, out _, out var otherArm, out _) && LeadOf(HoldKinds[kind], me, myArm, other, otherArm);
+        return HoldMoves.Way(kind, facing, mySide, alone, lead);
+    }
+
+    /// <summary>How far this hand's moved off how it's held: with the one it's joined to, or by itself.</summary>
+    internal HoldMoves.Joined Moved(nint me, int mySide, nint other, int otherSide, int kind, bool facing) =>
+        moves.Between(me, mySide, other, otherSide, WayOf(me, mySide, other, otherSide, kind, facing), Alone(kind));
+
+    /// <summary>Hands that were moved, by either of you, back to how they're held. ask: only whether there's any.</summary>
+    internal bool HandsBack(bool ask) {
+        var any = false;
+        for(var side = 0; side < 2; side++) {
+            if(Held(side) is not { Who: not 0 } held || SelfActor() is not { } self || moves.Seen(self.Address, side) is not { Moved: true }) continue;
+            any = true;
+            if(!ask) moves.Set(held.Way, default);
+        }
+        if(any && !ask) moves.Save();
+        return any;
+    }
+
     private int holdPoseStep;
 
     private double holdPoseAt;   // (old: one way for everyone - kept for pairs on older versions)
@@ -85,13 +119,14 @@ internal sealed class HoldPoses(Holds holds, Func<nint, nint> gposeOriginalOf, P
             text.Append(text.Length == from ? ",\"hpp\":{" : ",").Append(CultureInfo.InvariantCulture, $"\"{ident}\":[{pick.Step},{pick.At:0.###}]");
         }
         if(text.Length != from) text.Append('}');
+        moves.Tell(text, [Held(0).Way, Held(1).Way]);
     }
 
     internal static void Receive(RemotePlayer remote, JsonElement d) {
         remote.Holding.HoldPoseStep = Math.Clamp(Int(d, "hps", 0), 0, 1000);
         remote.Holding.HoldPoses = null;
         try {
-            if(!d.TryGetProperty("hpp", out var all) || all.ValueKind != JsonValueKind.Object) return;
+            if(!d.Says("hpp", out var all) || all.ValueKind != JsonValueKind.Object) return;
             var got = new Dictionary<string, (int, double)>();
             foreach(var one in all.EnumerateObject()) {
                 if(got.Count >= 8 || one.Name.Length is 0 or > 96 || one.Value.ValueKind != JsonValueKind.Array || one.Value.GetArrayLength() != 2) continue;
@@ -101,7 +136,7 @@ internal sealed class HoldPoses(Holds holds, Func<nint, nint> gposeOriginalOf, P
             remote.Holding.HoldPoses = got;
         } finally {
             // (their old pick still counts if a name in "hpp" can't be read)
-            remote.Holding.HoldPoseAt = d.TryGetProperty("hpa", out var hpa) && hpa.ValueKind == JsonValueKind.Number && hpa.NumDouble(out var hpaAt) && double.IsFinite(hpaAt) ? remote.Holding.PickedAt("hpa", hpaAt) : 0;
+            remote.Holding.HoldPoseAt = d.Says("hpa", out var hpa) && hpa.ValueKind == JsonValueKind.Number && hpa.NumDouble(out var hpaAt) && double.IsFinite(hpaAt) ? remote.Holding.PickedAt("hpa", hpaAt) : 0;
         }
     }
 
@@ -169,7 +204,7 @@ internal sealed class HoldPoses(Holds holds, Func<nint, nint> gposeOriginalOf, P
 
     /// <summary>As HandMeet, for one of the further ways: where this one's palm goes, its facing, its fingers' way
     /// (world) and every finger joint. The same answer for both characters, either way round.</summary>
-    internal unsafe bool Meet(int kindIndex, nint me, int mySide, nint other, int otherSide, Stance? stance, out Vector3 palm, out Vector3 face, out Vector3 fingers, out bool lead, out (string Joint, Quaternion K)[] shape, out Vector3? elbow) {
+    internal unsafe bool Meet(int kindIndex, nint me, int mySide, nint other, int otherSide, Stance? stance, out Vector3 palm, out Vector3 face, out Vector3 fingers, out bool lead, out (string Joint, Quaternion K)[] shape, out Vector3? elbow, HoldMoves.Joined? moved = null) {
         palm = face = fingers = default;
         lead = false;
         elbow = null;
@@ -181,7 +216,11 @@ internal sealed class HoldPoses(Holds holds, Func<nint, nint> gposeOriginalOf, P
         var (shoulderA, armA, forwardA, leaderSide) = lead ? (myShoulder, myArm, myForward, mySide) : (otherShoulder, otherArm, otherForward, otherSide);
         var (shoulderB, armB) = lead ? (otherShoulder, otherArm) : (myShoulder, myArm);
         var kind = HoldKinds[kindIndex];
-        if(kind.OnBody) return BodyMeet(kindIndex, lead, me, mySide, other, stance, shoulderA, shoulderB, armA, armB, forwardA, leaderSide, out palm, out face, out fingers, out shape, out elbow);
+        if(kind.OnBody) {
+            if(!BodyMeet(kindIndex, lead, me, mySide, other, stance, shoulderA, shoulderB, armA, armB, forwardA, leaderSide, out palm, out face, out fingers, out shape, out elbow)) return false;
+            if(moved != null) palm = moved.Alone(palm, me, SafeNormal(new Vector3(otherShoulder.X - myShoulder.X, 0, otherShoulder.Z - myShoulder.Z), Vector3.UnitX), new(myShoulder, myArm, default, fingers));
+            return true;
+        }
         // the hand it was solved for: the leader's own (both hands: one each) - else the other one's, mirrored
         var entry = 0;
         for(var i = 0; i < kind.Same.Length; i++) if(kind.Same[i].ASide == leaderSide) entry = i;
@@ -202,6 +241,8 @@ internal sealed class HoldPoses(Holds holds, Func<nint, nint> gposeOriginalOf, P
         // (further apart than it was solved at: as little nearer each as it takes for both arms to reach)
         meet = BodyReach.SharedPoint(meet, shoulderA, armA * MeetReach, shoulderB, armB * MeetReach, ordered: false);
         Vector3 Pair(Vector3 a, Vector3 b) { var v = Vector3.Lerp(a, b, t); return x * v.X + Vector3.UnitY * v.Y - forward * v.Z; }
+        if(moved != null) meet = moved.Meet(meet, me, lead ? x : -x, new(shoulderA, armA, Pair(same.APalm, tall.APalm) * arm, SafeNormal(Pair(same.AFingers, tall.AFingers), -Vector3.UnitY)),
+            new(shoulderB, armB, Pair(same.BPalm, tall.BPalm) * arm, SafeNormal(Pair(same.BFingers, tall.BFingers), -Vector3.UnitY)));
         if(lead) {
             palm = meet + Pair(same.APalm, tall.APalm) * arm;
             face = SafeNormal(Pair(same.AFace, tall.AFace), forward);

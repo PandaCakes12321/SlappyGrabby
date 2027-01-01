@@ -74,7 +74,7 @@ internal static unsafe partial class Program {
                     int a = Bone(names[s * 3]), b = Bone(names[s * 3 + 1]), d = Bone(names[s * 3 + 2]); var hip = left[a].Translation + up; var kneeAt = hip + (left[b].Translation - left[a].Translation) * upper; var ankle = kneeAt + (left[d].Translation - left[b].Translation) * lower;
                     drawn[b].Translation = kneeAt; drawn[d].Translation = ankle; (seen[s * 3], seen[s * 3 + 1], seen[s * 3 + 2]) = (hip, kneeAt, ankle);
                 }
-                legs.GetType().GetMethod("Left", Headless.Any)!.Invoke(legs, [left, (int)h.Get("renderFrame")!]); legs.GetType().GetMethod("Drawn", Headless.Any)!.Invoke(legs, [drawn]);
+                left.CopyTo((System.Numerics.Matrix4x4[])legs.GetType().GetMethod("Left", Headless.Any)!.Invoke(legs, [left.Length, (int)h.Get("renderFrame")!])!, 0); legs.GetType().GetMethod("Drawn", Headless.Any)!.Invoke(legs, [drawn]);
                 if(i < 120) continue; n++;
                 // (whatever their legs are and their shoes: its wheels on the ground, they come down to it)
                 foreach(var one in new[] { 0, 1 }) { float[] w = item.P.Rig.Wheels[one]; var under = (Vector3)item.P.Grip.At + Vector3.Transform((new Vector3(w[0], w[1], w[2] - w[3]) - (Vector3)item.P.Rig.Anchor) * (float)item.P.Size, (Quaternion)item.P.Grip.Turn); wheels = MathF.Max(wheels, MathF.Abs(under.Y - stands.Y)); }
@@ -190,7 +190,7 @@ internal static unsafe partial class Program {
         for(var i = 0; i < n; i++) { var name = myPose->Skeleton->Bones[i].Name.String; if(name == "j_ude_a_l") arm = i; if(name == bone) at = i; var t = myPose->ModelPose[i].Translation; left[i] = Matrix4x4.CreateTranslation(t.X, t.Y, t.Z); }
         var drawn = (Matrix4x4[])left.Clone(); var under = new bool[n]; var pin = left[arm].Translation; var by = Quaternion.CreateFromAxisAngle(Vector3.Normalize(new(1, .4f, .2f)), degrees * MathF.PI / 180);
         for(var i = 0; i < n; i++) { under[i] = i == arm || myPose->Skeleton->ParentIndices[i] >= 0 && under[myPose->Skeleton->ParentIndices[i]]; if(under[i]) drawn[i] = Matrix4x4.CreateTranslation(pin + Vector3.Transform(left[i].Translation - pin, by)); }
-        legs.GetType().GetMethod("Left", Headless.Any)!.Invoke(legs, [left, frame]); legs.GetType().GetMethod("Drawn", Headless.Any)!.Invoke(legs, [drawn]); return World(drawn[at].Translation);
+        left.CopyTo((System.Numerics.Matrix4x4[])legs.GetType().GetMethod("Left", Headless.Any)!.Invoke(legs, [left.Length, frame])!, 0); legs.GetType().GetMethod("Drawn", Headless.Any)!.Invoke(legs, [drawn]); return World(drawn[at].Translation);
     }
     /// <summary>All of them bent forward at the hips by so much.</summary>
     private static void Bent(float by) {
@@ -210,7 +210,7 @@ internal static unsafe partial class Program {
         var tray = Up("rp_tray_wood", Stood + new Vector3(0, .8f, 1)); Frames(10); int seats = tray.P.Rig.Seats.Length; Vector3 at = Open.Kind("Trays").SeatAt(tray, 0);
         var glass = props.Equip(me, 0, "rp_woodmug", 1f); glass.Key = "ABCDEF0188"; glass.Shown = true; Frames(20); scene.Put(glass.P.Id, at, .3f); Frames(10); Check(Party.Trays.On(tray, 0) is not null, "put down on it: it's on it"); Check((int)Party.Trays.FreeSeat(tray) == 1, "one place less", (int)Party.Trays.FreeSeat(tray)); Check(Told("tray", d => d.GetArrayLength() == 1 && d[0][1].GetString() == (string)tray.Key), "told of", Said());
         scene.Put(tray.P.Id, Stood + new Vector3(1, .8f, 1), 0f); Frames(20); Vector3 now = Open.Kind("Trays").SeatAt(tray, 0), stood = glass.P.Grip.At; Check(Vector3.Distance(now with { Y = 0 }, stood with { Y = 0 }) < .03f, "it goes along with it", stood - now);
-        Gone(tray); Frames(60); Check(!(bool)Party.Trays.Any && Vector3.Distance((Vector3)glass.P.Grip.At, (Vector3)glass.P.PutAt) < .5f, "its tray's gone: put down there"); Gone(glass); Frames(5);
+        var left = (Vector3)glass.P.Grip.At; var hop = 0f; Gone(tray); for(var i = 0; i < 40 && (bool)props.Has((long)glass.P.Id); i++) { Frame(); if((bool)props.Has((long)glass.P.Id)) hop = MathF.Max(hop, Vector3.Distance((Vector3)glass.P.Grip.At, left)); } Check(!(bool)props.Has((long)glass.P.Id) && !(bool)Party.Trays.Any, "its tray's gone, and it's still there"); Check(hop < .02f, "it hops off before it goes", hop); Frames(5);
     }
 
     /// <summary>Put down anywhere on a tray, on one that's held too: it goes where that goes. And what's got moving parts is drawn with them.</summary>

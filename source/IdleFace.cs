@@ -15,7 +15,7 @@ internal abstract class CharacterListWindow : ZoomWindow {
     protected float FooterHeight { get; private set; }
 
     protected CharacterListWindow(string name) : base(name,
-        ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse) {
+        ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse, whole: true) {   // (a table that asks something would be a title and nothing else)
         Size = new Vector2(420, 680);
         SizeCondition = ImGuiCond.FirstUseEver;
     }

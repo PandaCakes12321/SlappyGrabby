@@ -293,7 +293,7 @@ public sealed partial class PropScene : ISceneHands
             !(MathF.Abs(pose.Lips.Turn.LengthSquared()-1)<.01f))throw new ArgumentException("Invalid actor pose");
         actors[actor]=pose with {Lips=pose.Lips with {Turn=Quaternion.Normalize(pose.Lips.Turn)}};
     }
-    public Prop Held(long actor,Hand hand)=>items.Values.FirstOrDefault(p=>p.Owner==actor && p.Side==hand);
+    public Prop Held(long actor,Hand hand){foreach(var p in items.Values)if(p.Owner==actor && p.Side==hand)return p;return null;}   // (asked hundreds of times a frame: plainly)
     bool ISceneHands.Taken(long actor,Hand hand)=>HandTaken?.Invoke(actor,hand)==true;
     void ISceneHands.Hear(ISceneJob j,int which,float since,string what,Vector3 at)=>Hear(j,which,since,what,at);
     bool ISceneHands.Open(PropRig rig)=>Open(rig);
@@ -353,7 +353,7 @@ public sealed partial class PropScene : ISceneHands
     {
         Reason="";
         if(!items.TryGetValue(id,out var p)||p.Owner!=actor||p.Placed||p.Busy||p.Rig.Kind is "rope" or "hose")return Reject("That can't be put down");
-        if(jobs.Any(j=>j.P.Owner==actor))return Reject("Finish the current gesture first");
+        if(jobs.Any(j=>j.P.Owner==actor&&!OneHanded.Together(Use.PutDown,p,false,j.R.Action,j.P,j.T!=null)))return Reject("Finish the current gesture first");
         if(!Finite(point)||!float.IsFinite(yaw))return Reject("Pick a spot");
         if(Vector3.Distance(point,actors[actor].Shoulder(p.Side.Value))>PutReach)return Reject("Too far away");
         p.PutAt=point;p.PutYaw=PutWay(p,yaw);p.Busy=true;
@@ -410,7 +410,7 @@ public sealed partial class PropScene : ISceneHands
     // (Handed from one to another: RpTogether.cs)
     public bool SetLit(long actor,long id,bool on)
     {
-        if(!items.TryGetValue(id,out var p)||p.Owner!=actor||p.Busy||p.Rig.Kind is not ("smoke" or "match" or "hookah" or "firework" or "sparkler" or "candle" or "grill")&&!GardenRig.Lights(p.Rig.Kind)||on&&(BurntOut(p)||p.Rig.Kind=="sparkler"&&p.Fill<=0))return false;
+        if(!items.TryGetValue(id,out var p)||p.Owner!=actor||p.Busy||p.Rig.Kind is not ("smoke" or "match" or "hookah" or "firework" or "sparkler" or "candle" or "grill")&&!GardenRig.Lights(p.Rig.Kind,p.Rig.Garden)||on&&(BurntOut(p)||p.Rig.Kind=="sparkler"&&p.Fill<=0))return false;
         Light(p,on);return true;
     }
     void Light(Prop p,bool on)

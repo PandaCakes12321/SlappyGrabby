@@ -78,8 +78,8 @@ internal static unsafe partial class Program {
         if(looks) Console.WriteLine($"     an emote there: hips {off * 100:0} cm off, the feet up to {kicks * 100:0} cm"); Check(off < .15f, "up from it for an emote", off); Check(kicks > .05f, "free legs that don't move", kicks); Check(Finite(), "a body that's nowhere");
         Party.Swimmers.Mine = Way("Swim"); Frames(90); Check(Base() != 643, "still sat", Base()); Gone(pool); Till(4, () => Party.Swimmers.You == null); Frames(60); Check(Base() == 0, "still held after", Base()); mySkeleton->Transform.Rotation = Quaternion.Identity; stands = Stood; Headless.Set(led, "timelineKeys", new Dictionary<uint, string>()); Headless.Field(Party.Poses.It.GetType(), "chair").SetValue(Party.Poses.It, null); Frames(3);
     }
-    private static readonly List<int> threw = [];
-    [System.Runtime.InteropServices.UnmanagedCallersOnly] private static nint Plays_(nint of, nint one, nint c, nint d) { *(ushort*)(of + 0xE0) = (ushort)one; threw.Add((ushort)one); return 0; }
+    private static readonly List<int> threw = []; private static readonly Dictionary<ushort, int> partOf = [];   // (which part of them one's for: all of them, if it isn't said)
+    [System.Runtime.InteropServices.UnmanagedCallersOnly] private static nint Plays_(nint of, nint one, nint c, nint d) { *(ushort*)(of + 0xE0 + 2 * partOf.GetValueOrDefault((ushort)one)) = (ushort)one; threw.Add((ushort)one); return 0; }
     [System.Runtime.InteropServices.UnmanagedCallersOnly] private static ushort Playing(nint of, uint slot) => *(ushort*)(of + 0xE0 + 2 * slot);
     /// <summary>What's played is kept, as the game does.</summary>
     private static void Slots() { var of = typeof(FFXIVClientStructs.FFXIV.Client.Game.Control.ActionTimelineSequencer); Headless.Asked(of, "PlayTimeline", (nint)(delegate* unmanaged<nint, nint, nint, nint, nint>)&Plays_); Headless.Asked(of, "GetSlotTimeline", (nint)(delegate* unmanaged<nint, uint, ushort>)&Playing); }
@@ -101,6 +101,11 @@ internal static unsafe partial class Program {
         for(var i = 0; i < 240; i++) { var before = all.Select(o => (Vector3)o.P.Grip.At).ToArray(); Frame(); for(var k = 0; k < all.Count; k++) { var far = Vector3.Distance(before[k], (Vector3)all[k].P.Grip.At); if(looks && far > .012f) Console.WriteLine($"     {types[k]} {far * 1000:0} mm at frame {i}: {before[k] - mid:0.00} to {(Vector3)all[k].P.Grip.At - mid:0.00}"); hop = MathF.Max(hop, far); var own = InPool(pool, (Vector3)all[k].P.Grip.At); past = MathF.Max(past, (float)shape.Off(new Vector2(own.X, own.Y), 0f)); } }
         var near = 9f; for(var a = 0; a < all.Count; a++) for(var b = a + 1; b < all.Count; b++) near = MathF.Min(near, Vector3.Distance((Vector3)all[a].P.Grip.At, (Vector3)all[b].P.Grip.At)); if(looks) Console.WriteLine($"     eight of them: {near:0.00} m apart at least, {past:0.00} past the edge, {hop * 1000:0.0} mm a frame");
         Check(past < -.10f, "one floats through the side", past); Check(near > .30f, "they float through each other", near); Check(hop < .02f, "they hop about", hop); foreach(var one in all) Gone(one); Gone(pool); Frames(5);
+        // in a pool twice as big it can go right across from where you got on: you stay on it. Out of the water, that far off, you don't
+        stands = Stood; pool = Up("rp_pool_oval", Stood + new Vector3(0, 0, 5)); pool.P.Size = 2f; scene.Put((long)pool.P.Id, (Vector3)pool.P.PutAt, (float)pool.P.PutYaw); Frames(5); mid = pool.P.Grip.At; var raft = Up("rp_float_donut", Stood + new Vector3(0, 0, 2.6f)); Frames(20);
+        Party.Seats.Click(raft); Check(Till(14, () => ((string)Party.Seats.Mine).Length > 0), "in the big one: on it"); Frames(120); scene.Put((long)raft.P.Id, mid + new Vector3(0, 0, 2.2f), 0f); Frames(150);
+        var gone = Vector3.Distance((Vector3)raft.P.Grip.At, stands); var lies = Drawn("j_kosi"); var on = Vector2.Distance(new(lies.X, lies.Z), new(((Vector3)raft.P.Grip.At).X, ((Vector3)raft.P.Grip.At).Z)); if(looks) Console.WriteLine($"     {gone:0.0} m from where you stand, your hips {on * 100:0} cm from its middle");
+        Check(gone > 3.8f, "it isn't far enough off to tell", gone); Check(((string)Party.Seats.Mine).Length > 0 && on < .75f, "dropped off it as it's gone too far", on); Party.Seats.GetUp(); Till(4, () => !(bool)Party.Seats.Any); Gone(raft); Gone(pool); Frames(5);
         // on dry ground it lies where it was put
         var dry = Up("rp_ring", Stood + new Vector3(0, 0, 2)); Frames(20); Check(MathF.Abs(((Vector3)dry.P.Grip.At).Y + ((float)dry.P.Rig.Box[2] - ((Vector3)dry.P.Rig.Anchor).Z) * (float)dry.P.Size - Stood.Y) < .03f, "a ring floats on dry ground", dry.P.Grip.At); Gone(dry); Frames(5);
     }
@@ -213,7 +218,7 @@ internal static unsafe partial class Program {
         _ = Party; Slots(); var one = Headless.New("EmoteLoop", [("Plays", (ushort)706), ("GoesOn", true)])!; var known = (System.Collections.IDictionary)Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(typeof(byte), one.GetType()))!; known[(byte)4] = one; Headless.Set(Party.Seats.Emotes.It, "going", known); var by = (System.Collections.IDictionary)Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(typeof(uint), one.GetType()))!; by[(uint)104] = one; Headless.Set(Party.Seats.Emotes.It, "whole", by);
         // (the game, as it is: it begins none for somebody who's held)
         var asks = Headless.Field(Party.Seats.Emotes.It.GetType(), "asks").GetValue(Party.Seats.Emotes.It)!; var original = Headless.Field(asks.GetType(), "original").GetValue(asks)!; original.GetType().GetMethod("Set", Headless.Any)!.Invoke(original, new object[] { Delegate.CreateDelegate(asks.GetType().GetGenericArguments()[0], typeof(Program).GetMethod(nameof(Asks_), Headless.Any)!) }); var asked = ((object)Party.Seats.Emotes.It).GetType().GetMethod("Asked", Headless.Any)!; var c_ = (FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)me; ushort Base() => c_->Timeline.BaseOverride;
-        void Begin() { if((ushort)Party.Seats.Sitting[me].Anim == 0) { Party.Seats.Sitting[me].Anim = (ushort)643; c_->Timeline.BaseOverride = 643; Party.Seats.Emotes.Holds((nint)me, (ushort)643); } Check((byte)asked.Invoke((object)Party.Seats.Emotes.It, new object?[] { null, (ushort)104, null })! == 1, "the game won't have it, sat"); Check(Base() == 706, "not held in the dance at once", Base()); }
+        void Begin() { if((ushort)Party.Seats.Sitting[me].Anim == 0) { Party.Seats.Sitting[me].Anim = (ushort)643; c_->Timeline.BaseOverride = 643; Party.Seats.Emotes.Holds((nint)me, (ushort)643, (ushort)643, Party.Seats.Sitting[me].On); } Check((byte)asked.Invoke((object)Party.Seats.Emotes.It, new object?[] { null, (ushort)104, null })! == 1, "the game won't have it, sat"); Check(Base() == 706, "not held in the dance at once", Base()); }
         foreach(var type in all) {
             stands = Stood; var floats = type is "rp_float_mattress" or "rp_ring"; dynamic? pool = floats ? Up("rp_pool_oval", Stood + new Vector3(0, 0, 4)) : null; if(pool != null) Frames(5); var item = Up(type, pool != null ? (Vector3)pool.P.Grip.At : Stood + new Vector3(0, 0, type == "rp_sauna" ? 3.2f : 2.6f)); Frames(20); Vector3 ankle = Drawn("j_asi_d_l"), root = stands; var foot = ankle.Y - root.Y; var tall = Drawn("j_kao").Y - root.Y;
             Party.Seats.Click(item); Check(Till(16, () => ((string)Party.Seats.Mine).Length > 0), type + ": on it"); Frames(140); var sat = Drawn("j_kao").Y - ((Vector3)item.P.Grip.At).Y; void Sways() { var t = (float)(Now % 1000) * 5; Shifted(new(.05f * MathF.Sin(t), 0, 0)); }
@@ -329,6 +334,43 @@ internal static unsafe partial class Program {
             it->Rotation = 0; mySkeleton->Transform.Rotation = Quaternion.Identity; Gone(item); Frames(5);
         }
         stands = Stood; Frames(3);
+    }
+    /// <summary>Walked into: stood on its floor, up on its bench and down again, never in one jump, and what the game has of them left as it was.</summary>
+    private static void OnFloors() {
+        _ = Party; var body = (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)me;
+        foreach(var (type, floor, bench, out_) in new[] { ("rp_sauna", .235f, .68f, .66f), ("rp_hottub", .105f, .40f, .66f), ("rp_jacuzzi", .105f, .40f, .72f) }) foreach(var size in new[] { 1f, 2f }) {
+            stands = Stood; var item = Up(type, Stood + new Vector3(0, 0, 4)); item.P.Size = size; if(type != "rp_sauna") Headless.Set(((Open)item.P).It!, "Pose", 0); Frames(5); var ground = Foot(); var step = 0f; var was = ground; var name = $"{type} {size * 100:0} %";
+            void Goes(Vector3 own) { var to = (Vector3)item.P.Grip.At + Vector3.Transform(own * size, (Quaternion)item.P.Grip.Turn); for(var i = 0; i < 105; i++) { var way = (to - stands) with { Y = 0 }; stands += way.Length() < .04f ? way : Vector3.Normalize(way) * .04f; Frame(); var now = Foot(); step = MathF.Max(step, MathF.Abs(now - was)); was = now; } }
+            Goes(default); var up = Foot() - ground; Check(MathF.Abs(up - floor * size) < .01f * size, name + ": not on its floor", up); Check(MathF.Abs((float)Party.Floors.LiftOf(me) - up) < .004f, name + ": the camera isn't taken up with them", Party.Floors.LiftOf(me)); Check(MathF.Abs(stands.Y - Stood.Y) < 1e-4f && MathF.Abs(body->Position.Y - Stood.Y) < 1e-4f, name + ": the game's own place for them moved");
+            Goes(new(out_, 0, 0)); up = Foot() - ground; Check(MathF.Abs(up - bench * size) < .01f * size, name + ": not up on its bench", up); Goes(default); up = Foot() - ground; Check(MathF.Abs(up - floor * size) < .01f * size, name + ": not down from it again", up);
+            games.Tick(); Check(MathF.Abs(mySkeleton->Transform.Position.Y - Stood.Y) < 1e-4f && MathF.Abs(body->DrawObject->Object.Position.Y - Stood.Y) < 1e-4f, name + ": not put back before the game goes on", mySkeleton->Transform.Position.Y - Stood.Y); games.Raise();
+            // (somebody who looks at them: up there, not at where the game has them. And they look down at somebody who isn't up)
+            if(size == 1) {
+                FFXIVClientStructs.FFXIV.Client.Game.Character.Character* mine = (FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)me, other = (FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)pal; var had = (mine->EntityId, other->EntityId); (mine->EntityId, other->EntityId) = (0x10ABCDE1, 0x10ABCDE2); Frames(3);
+                float Looks(FFXIVClientStructs.FFXIV.Client.Game.Character.Character* who, uint on) { var all = (nint)(&who->LookAt.Controller); var part = all + 0x20 + 0x1E0; *(nint*)(all + 0x10) = (nint)who; *(nint*)(part + 0x190) = all; *(uint*)(part + 0x18) = 1; *(uint*)(part + 0x20) = on; *(Vector3*)(part + 0x180) = new(0, 0, 2); ((object)Party.Seats.Gaze.It).GetType().GetMethod("Turned", Headless.Any)!.Invoke((object)Party.Seats.Gaze.It, new object[] { part }); return (*(Vector3*)(part + 0x180)).Y; }
+                var (to, from, past) = (Looks(other, mine->EntityId), Looks(mine, other->EntityId), Looks(other, 0x10ABCDE9)); Check(MathF.Abs(to - up) < .004f, name + ": looked at where the game has them", to); Check(MathF.Abs(from + up) < .004f, name + ": they look as if they weren't up there", from); Check(past == 0, name + ": a look at somebody else is moved as well", past); (mine->EntityId, other->EntityId) = had; Frames(3);
+            }
+            // (sat on the ground by the game: up there as well. In a chair of its own: where that is)
+            if(size == 1) { var c = (FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)me; var had = (c->Mode, c->ModeParam); c->Mode = FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.InPositionLoop; c->ModeParam = 1; Frames(30); up = Foot() - ground; Check(MathF.Abs(up - floor * size) < .01f * size, name + ": sat down, and not on its floor any more", up);
+                c->ModeParam = 2; Frames(60); up = Foot() - ground; Check(MathF.Abs(up) < .01f, name + ": in a chair, and put up as well", up); (c->Mode, c->ModeParam) = had; Frames(45); was = Foot(); }
+            // (on the table in a tub's middle, if that's out)
+            if(type != "rp_sauna") {
+                var had = (int)item.P.Pose; foreach(var pose in new[] { had ^ 1, had }) { Headless.Set(((Open)item.P).It!, "Pose", pose); Goes(default); var high = (pose & 1) != 0 ? .856f : floor; up = Foot() - ground; Check(MathF.Abs(up - high * size) < .012f * size, $"{name}: pose {pose}, not as high as what's in its middle", up); }
+            }
+            // (and up on a tub's rim)
+            if(type != "rp_sauna") { Goes(new(type == "rp_hottub" ? 1.0f : 1.1f, 0, 0)); up = Foot() - ground; Check(MathF.Abs(up - .865f * size) < .01f * size, name + ": not up on its rim", up); }
+            Goes(new(0, -4 / size, 0)); up = Foot() - ground; Check(MathF.Abs(up) < .01f, name + ": still up outside of it", up); Check((float)Party.Floors.LiftOf(me) < .01f, name + ": the camera's still up outside of it", Party.Floors.LiftOf(me)); Check(step < .09f * size, name + ": up in one jump", step); if(looks) Console.WriteLine($"     {name}: {step * 100:0.0} cm in a frame at most");
+            Gone(item); Frames(5); Check(!(bool)Party.Floors.Any, name + ": somebody's still kept");
+        }
+        // over a sun lounger: on its pad, up its back, down off it; sat on it nobody's put up any more
+        {
+            stands = Stood; var item = Up("rp_sun_lounger", Stood + new Vector3(0, 0, 3)); Frames(5); var ground = Foot(); var was = ground; var step = 0f;
+            void To(float x, float y) { var to = (Vector3)item.P.Grip.At + Vector3.Transform(new Vector3(x, y, 0), (Quaternion)item.P.Grip.Turn); for(var i = 0; i < 110; i++) { var way = (to - stands) with { Y = 0 }; stands += way.Length() < .04f ? way : Vector3.Normalize(way) * .04f; Frame(); var now = Foot(); step = MathF.Max(step, MathF.Abs(now - was)); was = now; } }
+            To(0, -.5f); Check(MathF.Abs(Foot() - ground - .415f) < .01f, "lounger: not on its pad", Foot() - ground); To(0, .5f); Check(MathF.Abs(Foot() - ground - .74f) < .02f, "lounger: not up its back", Foot() - ground); To(1.2f, 0); Check(MathF.Abs(Foot() - ground) < .004f, "lounger: still up beside it", Foot() - ground); Check(step < .08f, "lounger: up in one jump", step);
+            To(0, -.5f); Party.Seats.Click(item); Check(Till(9, () => ((string)Party.Seats.Mine).Length > 0), "lounger: lain down on"); Frames(150); Check(MathF.Abs(Foot() - ground) < .004f, "lounger: lies there, and put up as well", Foot() - ground); Party.Seats.GetUp(); Till(5, () => !(bool)Party.Seats.Any); Gone(item);
+        }
+        stands = Stood; Frames(3);
+        float Foot() => mySkeleton->Transform.Position.Y;
     }
     /// <summary>In by its door, sat inside it, water on the stones, up for an emote under its roof.</summary>
     private static void Sauna() {

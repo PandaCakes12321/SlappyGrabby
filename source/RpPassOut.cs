@@ -23,10 +23,10 @@ internal sealed class PassedOut(Settings config, Tipsiness tipsiness, Breath bre
     /// <param name="Kept">A duty, a fight, GPose, another plugin's animation with you in it: nobody passes out now, and whoever's out gets up.</param>
     internal readonly record struct Around(Func<nint> Me, Pairs Pairs, Func<bool> Kept);
 
-    /// <param name="Sits">Whether they're sat down, and whether they lean on something; whether they stay sat right there, in a tub: only their head goes down then.</param>
+    /// <param name="Sits">Whether they're sat down, and whether they lean on something; whether they stay right there, on a seat of ours, and how.</param>
     /// <param name="Shape">Which of its bones the floor poses know.</param>
     /// <param name="Done">What's been turned is kept track of.</param>
-    internal unsafe readonly record struct Limbs(Func<nint, (bool Down, bool Leans, bool Stays)> Sits, ShapeOf Shape, Posed Done);
+    internal unsafe readonly record struct Limbs(Func<nint, (bool Down, bool Leans, OutSeat Stays)> Sits, ShapeOf Shape, Posed Done);
     internal unsafe delegate FightSkeleton ShapeOf(hkaPose* pose, int count);
 
     /// <summary>Something that ends as you go down: what it is, for the log, and how. Each on its own: one that fails doesn't keep the others going.</summary>
@@ -211,7 +211,7 @@ internal sealed class PassedOut(Settings config, Tipsiness tipsiness, Breath bre
         var body = HandBody(who);
         var count = Math.Min(Math.Min(pose->Skeleton->Bones.Length, pose->ModelPose.Length), Math.Min(pose->LocalPose.Length, pose->Skeleton->ReferencePose.Length));
         if(count <= 0 || count > 1024) return;
-        var stays = limbs.Sits(who).Stays; if(stays) o.Way = RpOutPose.Way.Chair;
+        var seat = limbs.Sits(who).Stays; var stays = seat != OutSeat.None; if(stays) o.Way = RpOutPose.Way.Chair;
         var info = limbs.Shape(pose, count);
         var rig = Skeletons.Of(pose);
         if(rig.OutBones is not { } map || map.Count != count) {
@@ -243,7 +243,7 @@ internal sealed class PassedOut(Settings config, Tipsiness tipsiness, Breath bre
         var w = o.Stage == RpSleepy.Stage.Going ? SmoothStep(MathF.Min(t / .45f, 1)) : up ? 1 - SmoothStep(Math.Clamp((t - rises + .7f) / .7f, 0, 1)) : 1;
         w = o.W < 0 ? w : Math.Clamp(w, o.W - dt / .3f, o.W + dt / .3f);
         o.W = w;
-        if(w <= 0) return;
+        if(w <= 0 || seat == OutSeat.Lies) return;   // (lying on it: they lie on, still. LoungeBodies.cs)
         var there = o.Stage == RpSleepy.Stage.Going ? SmoothStep(MathF.Min(t / 1.2f, 1)) : up ? 1 - SmoothStep(Math.Clamp((t - rises + 1.6f) / 1.6f, 0, 1)) : 1;
         hips += new Vector3(o.Shift.X, 0, o.Shift.Y) * there;
         // (down on the floor, not as high off it as the shoes had them: off as they come down, on again as they get up. Slumped over something,
@@ -270,7 +270,8 @@ internal sealed class PassedOut(Settings config, Tipsiness tipsiness, Breath bre
         Span<MotionTransform> start = stackalloc MotionTransform[count], posed = stackalloc MotionTransform[count];
         for(var i = 0; i < count; i++) start[i] = StanceReach.Transform(asIs[i]);
         var lying = PoseFromRest(pose, count, start, posed);
-        Span<bool> nods = stackalloc bool[count];   // (sat in a tub: the neck and all on it)
+        // (sat on something of ours: the neck and all on it, the rest of them is the seat's: SeatBodies.cs)
+        Span<bool> nods = stackalloc bool[count];
         for(var i = 0; i < count; i++) {
             nods[i] = map.Mine[i] == Neck || parents[i] >= 0 && parents[i] < i && nods[parents[i]];
             if(!lying.Hangs(i) || stays && !nods[i]) { lying.Leave(i); continue; }
@@ -330,7 +331,7 @@ internal sealed class PassedOut(Settings config, Tipsiness tipsiness, Breath bre
         return string.Create(CultureInfo.InvariantCulture, $",\"rpo\":[{(int)o.Stage},{(int)o.Way},{(o.Mirror ? 1 : 0)},{clock() - o.At:0.#},{o.Shift.Y:0.##}]");
     }
     internal void Receive(RemotePlayer remote, JsonElement d) {
-        if(!d.TryGetProperty("rpo", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() < 2 || !list[0].NumInt32(out var stage) || stage is < 0 or > 3) { remote.PassingOut.Out = null; remote.PassingOut.OutWave = 0; return; }
+        if(!d.Says("rpo", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() < 2 || !list[0].NumInt32(out var stage) || stage is < 0 or > 3) { remote.PassingOut.Out = null; remote.PassingOut.OutWave = 0; return; }
         if(stage == 0) { remote.PassingOut.Out = null; remote.PassingOut.OutWave = list[1].NumSingle(out var wave) && float.IsFinite(wave) ? Math.Clamp(wave, 0, 1) : 0; return; }
         remote.PassingOut.OutWave = 0;
         if(list.GetArrayLength() < 5 || !list[1].NumInt32(out var way) || way is < 0 or > (int)RpOutPose.Way.HighBar || !list[2].NumInt32(out var mirror) || !list[3].NumSingle(out var age) || !list[4].NumSingle(out var shift) || !float.IsFinite(age + shift)) return;
@@ -360,6 +361,9 @@ internal sealed class PassedOut(Settings config, Tipsiness tipsiness, Breath bre
         (shown.Stage, shown.Played, shown.At) = ((RpSleepy.Stage)stage, played, RpClock - played);
     }
 }
+
+/// <summary>How somebody who's passed out stays on a seat of ours: not at all, only the head down, bent over with their arms hanging, lying there as they lay.</summary>
+internal enum OutSeat : byte { None, Nods, Slumps, Lies }
 
 /// <summary>One person's, as it's shown.</summary>
 internal sealed class OutBody {

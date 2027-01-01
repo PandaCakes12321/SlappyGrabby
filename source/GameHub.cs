@@ -13,6 +13,9 @@ namespace GrabbySlappy;
 internal sealed class GameHub : IEveryGame, IPlayersStand {
     private readonly GameParts its;
     private readonly GameScreen screen; private readonly MovedSights moved;
+    /// <summary>The bar's button for the props' window.</summary>
+    internal event Action? PropsWanted;
+    internal void WantsProps() => PropsWanted?.Invoke();
     internal PoolTables Pool { get; }
     internal CardTables Cards { get; }
     internal BoardTables Boards { get; }
@@ -44,7 +47,7 @@ internal sealed class GameHub : IEveryGame, IPlayersStand {
         its.Effects.Also(() => Fire.rpTrails, Fire.RpFireTrails);
         its.Effects.Also(() => Races.Podium.RaceBubbled, Races.Podium.RaceBubbles);
         unsafe {
-            its.Camera.Also((nint camera, ref Vector3 at) => { fixed(Vector3* to = &at) return Races.Camera.RaceCameraPoint(camera, to) || Pool.Camera.PoolCameraPoint(camera, to) || Cards.Camera.CardCameraPoint(camera, to); });
+            its.Camera.Also((nint camera, nint on, ref Vector3 at) => { at.Y += Around.Floors.LiftOf(on); fixed(Vector3* to = &at) return Races.Camera.RaceCameraPoint(camera, to) || Pool.Camera.PoolCameraPoint(camera, to) || Cards.Camera.CardCameraPoint(camera, to); });
             its.Walker.Also((ref float left, ref float forward, ref float turn, bool more) => { fixed(float* l = &left, f = &forward, t = &turn) return Races.Keys.RaceWalks(l, f, t, more) || GameSeatHolds(l, f, t); });
         }
         its.Effects.Also(() => Around.Flames.Any, Around.Flames.Draw);
@@ -73,13 +76,13 @@ internal sealed class GameHub : IEveryGame, IPlayersStand {
     /// <summary>(Every game tick, before the game reads its keys)</summary>
     internal void Tick() { GameSeatKeys(); Races.Keys.RaceKeysTick(); Around.Tick(); }
     /// <summary>(First of all, in the bone update and the UI) whoever's been put somewhere else for the picture: where they stand.</summary>
-    internal void Raise() { Pool.Hide.PoolRaises(); moved.Back(); }
+    internal void Raise() { Pool.Hide.PoolRaises(); moved.Back(); Around.Floors.Raise(); }
     /// <summary>(The bone update, before the hands) whoever's sat at a table.</summary>
     internal void Bodies() { Cards.Bodies.PoseSitters(); Around.Pose(); }
     /// <summary>(The bone update, before what nobody's posed isn't seen) nothing in the hands of whoever's in a kart, or in the way at a pool table.</summary>
     internal void HideHeld() { Pool.Hide.PoolHidesHeld(); Races.Riders.RaceHidesHeld(); }
     /// <summary>(The bone update, last of all) as small as a kart takes them; whoever's in the way at a pool table out of the picture.</summary>
-    internal void Shrink() { moved.Round(); Races.Riders.RaceShrinks(); Pool.Hide.PoolLowers(); }
+    internal void Shrink() { moved.Round(Around.Floors); Races.Riders.RaceShrinks(); Pool.Hide.PoolLowers(); }
 
     /// <summary>(The UI, every frame) all of it that's on the screen.</summary>
     internal void Draw() { Races.Hud.DrawRaces(); Cards.Camera.CardCameraHeld(); Cards.Hud.DrawCards(); Boards.Hud.DrawBoards(); Pool.Camera.PoolCameraHeld(); Pool.Hide.PoolHides(); Pool.Place.PoolTheirs(); Pool.Hud.DrawPool(); Around.Hud.Draw(); }
@@ -139,24 +142,25 @@ internal sealed class GameHub : IEveryGame, IPlayersStand {
     private bool GameSat => (Cards.cardSat && Cards.cardMine.Length > 0 || Boards.boardSat && Boards.boardMine.Length > 0) && config.Enabled; private double gameTugsSince = -1, gameTugSaid = -99;
     /// <summary>(The game's asked which way you walk) Sat at a table, or at pool: nowhere, till you get up.</summary>
     private unsafe bool GameSeatHolds(float* left, float* forward, float* turn) {
+        if(Around.Stays.Holds(ref *left, ref *forward, ref *turn)) return true;
         var pool = !GameSat && Pool.Walk.PoolHolds && config.Enabled; if(!GameSat && !pool) { gameTugsSince = -1; return false; } var tugs = MathF.Abs(*left) + MathF.Abs(*forward) > .2f; (*left, *forward, *turn) = (0, 0, 0); var now = RpClock;
         if(!tugs) gameTugsSince = -1; else if(gameTugsSince < 0) gameTugsSince = now; else if(now - gameTugsSince > .5 && now - gameTugSaid > 6) { gameTugSaid = now; if(pool) Pool.Walk.PoolTugged(now); else Cards.CardWarns("You're sat at the table. Get up first."); } return !pool || !Pool.Walk.PoolWalking;
     }
     /// <summary>(Every game tick) no jumping off a chair either.</summary>
-    private void GameSeatKeys() { if(!GameSat && !Pool.Walk.PoolHolds || its.Pressed.Typing || its.Pressed.Capturing != 0 || !GameInFront()) return; if(GrabbySlappy.Services.Keys.IsVirtualKeyValid(VirtualKey.SPACE) && GrabbySlappy.Services.Keys[VirtualKey.SPACE]) GrabbySlappy.Services.Keys[VirtualKey.SPACE] = false; }
+    private void GameSeatKeys() { if(!GameSat && !Pool.Walk.PoolHolds && !Around.Stays.On || its.Pressed.Typing || its.Pressed.Capturing != 0 || !GameInFront()) return; if(GrabbySlappy.Services.Keys.IsVirtualKeyValid(VirtualKey.SPACE) && GrabbySlappy.Services.Keys[VirtualKey.SPACE]) GrabbySlappy.Services.Keys[VirtualKey.SPACE] = false; }
 
     // ---- the windows: each there for as long as there's something to say in it
 
     private GamesWindow gamesWindow = null!;
-    private CardMenuWindow cardMenu = null!; private BoardMenuWindow boardMenu = null!; private OwedWindow owedMenu = null!; private RaceMenuWindow raceMenu = null!; private FireMenuWindow fireMenu = null!;
+    private CardMenuWindow cardMenu = null!; private BoardMenuWindow boardMenu = null!; private OwedWindow owedMenu = null!; private RaceMenuWindow raceMenu = null!; private FireMenuWindow fireMenu = null!; private PoolMenuWindow poolMenu = null!;
     /// <summary>The window it's all started from.</summary>
     internal ZoomWindow Window => gamesWindow;
     internal void AddWindows(Dalamud.Interface.Windowing.WindowSystem windows) {
-        foreach(var w in new FitWindow[] { gamesWindow = new GamesWindow(its, Pool), cardMenu = new CardMenuWindow(its, Cards, People), boardMenu = new BoardMenuWindow(its, Boards), owedMenu = new OwedWindow(its, Cards, People, Owes), raceMenu = new RaceMenuWindow(its, Races), fireMenu = new FireMenuWindow(its, Fire) }) windows.AddWindow(w);
+        foreach(var w in new FitWindow[] { gamesWindow = new GamesWindow(its, Pool), cardMenu = new CardMenuWindow(its, Cards, People), boardMenu = new BoardMenuWindow(its, Boards), owedMenu = new OwedWindow(its, Cards, People, Owes), raceMenu = new RaceMenuWindow(its, Races), fireMenu = new FireMenuWindow(its, Fire), poolMenu = new PoolMenuWindow(its, Pool) }) windows.AddWindow(w);
     }
     /// <summary>(The UI, every frame, before the windows) there while they're needed, gone when not.</summary>
     private void GameMenusStep() {
-        var on = config.Enabled && !phone.IsOut; cardMenu.Up(on && Cards.Hud.cardAsks.Length > 0, () => Cards.Hud.CardAsksNoMore()); boardMenu.Up(on && Boards.Hud.boardAsks.Length > 0, () => Boards.Hud.BoardAsksNoMore()); owedMenu.Up(on && Cards.Hud.cardOwesOpen && Owes.Any, () => Cards.Hud.CardOwesShut()); raceMenu.Up(on && raceMenu.Live() != null, static () => { }); fireMenu.Up(on && Fire.fireAsks != 0, () => Fire.FireAsksNoMore());
+        var on = config.Enabled && !phone.IsOut; cardMenu.Up(on && Cards.Hud.cardAsks.Length > 0, () => Cards.Hud.CardAsksNoMore()); boardMenu.Up(on && Boards.Hud.boardAsks.Length > 0, () => Boards.Hud.BoardAsksNoMore()); owedMenu.Up(on && Cards.Hud.cardOwesOpen && Owes.Any, () => Cards.Hud.CardOwesShut()); poolMenu.Up(on && Pool.Hud.poolSets.Length > 0, () => Pool.Hud.PoolSetsNoMore()); raceMenu.Up(on && raceMenu.Live() != null, static () => { }); fireMenu.Up(on && Fire.fireAsks != 0, () => Fire.FireAsksNoMore());
     }
     /// <summary>One of them's out, or there's a fight on.</summary>
     internal bool GamesAny { get { if(its.Fight.On) return true; foreach(var i in props.All) if(i.From.Length == 0 && !i.Going && !i.Test && GamesWindow.RpIsGame(i.P.Type)) return true; return false; } }

@@ -73,6 +73,7 @@
   CheckSpot
   Chess
   ChessSpot
+  ClimaxDice
   ClimaxTimes
   CodePin
   CountsFile
@@ -104,6 +105,7 @@
   HandSpares
   HandStroke
   HereSaid
+  HiddenPeople
   HolePreset
   HonorificStat
   HookOriginal
@@ -125,6 +127,7 @@
   LooseModels
   MainLayout
   MainSection
+  MessageWords
   Migrations
   ModPaths
   Newest
@@ -154,6 +157,7 @@
   PokerPots
   PoolBall
   PoolGame
+  PoolHelps
   PoolNews
   PoolRun
   PoolSaid
@@ -208,6 +212,7 @@
   SeatNudge
   SeatSaid
   SeatWay
+  SeatArm
   Services
   Settings
   SettingsStore
@@ -227,6 +232,7 @@
   TableSeats
   TableTerms
   TableTops
+  TinyNumbers
   TipSettings
   ToyRoute
   Trip
@@ -373,6 +379,7 @@
   ShaftRoute
   ShaftsDrawn
   ShaftWear
+  SightWish
   SitHand
   SitPose
   Skeletons
@@ -474,9 +481,22 @@
   CameraHold
   CameraWay
   CameraZoom
+  CameInside
   CammyFreeCam
   CardModel
+  CarryEdits
+  CarryFrame
+  CarryHandles
+  CarryHands
+  CarryHeads
   Carrying
+  CarryLimbs
+  CarryLimbsTold
+  CarryNudges
+  CarrySwap
+  BodyHandles
+  LeashHands
+  HoldMoves
   CarryPoser
   ChokeSaid
   CleanOf
@@ -496,8 +516,10 @@
   CumEyes
   CumFloors
   CumGroup
+  CumMatch
   CumStrand
   CumStyle
+  CumZones
   Dangles
   Dining
   DinnerLaid
@@ -580,6 +602,8 @@
   FloorDebug
   FloorDrops
   FloorWords
+  LimbHandle
+  MovedLimb
   WadeSteps
   FluidClean
   FluidLooks
@@ -645,6 +669,7 @@
   HeldPlayers
   HeldStandIns
   HeldThings
+  HiddenLooks
   HoldHandsKey
   HoldPoseData
   HoldPoses
@@ -683,6 +708,7 @@
   KeptPoint
   KeptStore
   KeptStrand
+  KeptSwap
   KeptSyncBytes
   Keys
   KissBones
@@ -751,6 +777,7 @@
   MovingStyles
   Names
   NpcLook
+  OneHanded
   OnWalls
   OpenHoles
   OpenMouths
@@ -758,6 +785,7 @@
   OralPace
   OralTrace
   OutBody
+  OutSeat
   OwnPoint
   OwnToys
   PairEmotes
@@ -996,6 +1024,7 @@
   Sparks
   SoupKitchen
   Splats
+  SpotPace
   SpotShifts
   Springs
   Stances
@@ -1023,6 +1052,7 @@
   SweptSpots
   TableGame
   TablePeople
+  TableSaid
   TailDrag
   Tally
   TestCopy
@@ -1088,7 +1118,11 @@
   MovedSights
   Wearables
   HeldLoop
+  EmoteSeat
+  EmoteAs
+  EmoteSat
   EmoteLoop
+  EmoteOver
   EmoteRun
   SeatEmotes
   WholeBody
@@ -1109,12 +1143,14 @@
   ArmSync
   Around
   AroundHud
+  CarryWindow
   CuffHandle
   BallKeys
   BalloonProps
   BoardBodies
   BoardHud
   BoardMenuWindow
+  PoolMenuWindow
   BoardProps
   BoardTables
   BodyCommands
@@ -1153,6 +1189,7 @@
   CrowdList
   CuffProps
   Cuffs
+  CumTicks
   DangleWindow
   DevDistance
   DevPanel
@@ -1245,6 +1282,7 @@
   PairSettingsMenu
   PairState
   PassedOutBubble
+  PeopleFirst
   PerfWindowView
   PhoneButtons
   PhoneDevPage
@@ -1284,6 +1322,7 @@
   MainPanel
   MainTiles
   PluginTip
+  PropFloors
   QuickAction
   QuickBar
   QuickBarView
@@ -1327,6 +1366,7 @@
   SeatProps
   SeatShare
   Seats
+  SeatStays
   ServerInfoBar
   ServerLink
   SettingsConnection
@@ -1362,6 +1402,7 @@
   SyncMessages
   SyncToolbar
   GameWindowTools
+  TableSits
   TableSizing
   TableStatus
   TargetCircle
@@ -1380,6 +1421,7 @@
   TripLead
   Trips
   TripTies
+  TubFloats
   TubLook
   TuningRows
   TuningWindow

@@ -19,8 +19,14 @@ internal sealed class Seats(GameParts parts, GameHub games) : Game(parts, games)
         internal ushort Anim { get; set; }
         internal bool Laid { get; set; } = true;                          // (their arms along its arms, its rim; else as the game has them)
         internal SeatWay Way { get; set; } internal SeatNudge By { get; set; }
-        /// <summary>Nothing of them's held: they've asked for that, or they're in an emote.</summary>
-        internal bool Loose => Free || Run != null;
+        internal bool Ground { get; set; } internal float Grounds { get; set; }   // (they sit as on the ground, up on it: how far over to that they are)
+        internal float Slumped { get; set; }                              // (out cold: how far bent over they are)
+        /// <summary>Nothing of them's held: they've asked for that, or they're in an emote they're up on their feet for.</summary>
+        internal bool Loose => Free || Stands;
+        internal bool Stands => Run is { Does.As: EmoteAs.Stands } || Free && Run is { Does.As: EmoteAs.HipsUp };
+        internal bool Lies { get; set; }                                  // (on a lounger, a float)
+        internal EmoteSeat On => Lies ? EmoteSeat.Lying : Ground ? EmoteSeat.Ground : EmoteSeat.Chair;
+        internal EmoteOver? Over { get; set; }                            // (one the game has for somebody who's sat: over the way they sit)
         internal bool Free { get; set; }                                  // (an emote has their legs too: up on their feet for it)
         internal Vector3? Looks { get; set; }                             // (whom they've picked: where that one's head is, the world's)
         internal bool Emotes { get; set; }                                // (the game has them do something else than sit)
@@ -30,6 +36,7 @@ internal sealed class Seats(GameParts parts, GameHub games) : Game(parts, games)
         /// <summary>Where they are on it now, on the way to where they go; how much of their arms lies on it.</summary>
         internal float? Made { get; set; }                                // (a ring: how big it was as they got in)
         internal SeatSlide Slide { get; } = new(); internal SeatPlace? Place => Slide.At; internal float ArmsOn { get; set; }
+        internal (float On, SitHand Last, SeatArm Rim)[] Rests { get; } = new (float, SitHand, SeatArm)[2];   // (each arm: how far it's on what it lies on, where that was)
     }
     internal Dictionary<nint, Sitter> Sitting { get; } = ByAddress.Map<Sitter>();
     internal SeatBodies Bodies { get; } = new(parts, games);
@@ -39,6 +46,8 @@ internal sealed class Seats(GameParts parts, GameHub games) : Game(parts, games)
     /// <summary>What you sit on, by what it's called everywhere. Empty: nothing.</summary>
     internal string Mine { get; private set; } = string.Empty;
     internal bool Any => Mine.Length + wish.Length + Sitting.Count > 0;
+    /// <summary>Sat down, and not on your way to another seat.</summary>
+    internal bool Settled => Mine.Length > 0 && wish.Length == 0;
     private int mySeat; private bool myArms = true, myLegs; private SeatWay myWay, wishWay; private SeatNudge myNudge; private Vector3? shoes;
     private string wish = string.Empty; private int wishSeat; private double wishTill, satAt; private Vector3 satFrom;
 
@@ -102,12 +111,20 @@ internal sealed class Seats(GameParts parts, GameHub games) : Game(parts, games)
     internal int Place => mySeat;
     /// <summary>How far you've moved yourself on it.</summary>
     internal SeatNudge Nudge { get => myNudge; set => myNudge = value.Fair(); }
+    /// <summary>...and how far down that goes: in the water as deep as it is.</summary>
+    internal float Lowest => Yours is { P.Rig.Wet: > 0 } ? SeatNudge.Low : SeatNudge.Dry;
     internal string NameOf(nint who) => RpFirstName(who);
     internal bool Arms { get => myArms; set => myArms = value; }
     /// <summary>An emote moves all of you, not what's over your hips alone.</summary>
     internal bool Legs { get => myLegs; set => myLegs = value; }
-    /// <summary>(Passed out in the water: they stay sat in it, asleep)</summary>
-    internal bool Stays(nint who) => Sitting.Count > 0 && Sitting.TryGetValue(who, out var s) && s.W > .5f && Find(s.Key) is { P.Rig.Wet: > 0 };
+    /// <summary>(Passed out: they stay on it, asleep) How that has them. In the water, at a table, with somebody on a lap only their head goes down.</summary>
+    internal OutSeat Asleep(nint who) {
+        if(Sitting.Count == 0 || !Sitting.TryGetValue(who, out var s) || s.W <= .5f || Find(s.Key) is not { } on) return OutSeat.None;
+        if(on.P.Rig.Garden is { Lounges: true }) return OutSeat.Lies; if(on.P.Rig.Wet > 0 || on.P.Rig.Kind == "dining" || s.Way == SeatWay.Lap) return OutSeat.Nods;
+        foreach(var (_, other) in Sitting) if(other.Way == SeatWay.Lap && other.Key == s.Key && other.Seat == s.Seat) return OutSeat.Nods;
+        return OutSeat.Slumps;
+    }
+    internal bool Stays(nint who) => Asleep(who) != OutSeat.None;
     internal bool CanSit(nint who) => ObjectAlive(who) && (!PassedOut.Is(who) || Stays(who)) && !its.Scene.InCarryPose(who) && !Mounted(who) && !its.Leashes.LeashedBy(who) && !SeatedByGame(who) && !its.Fight.Down;
     private static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
 
@@ -141,8 +158,8 @@ internal sealed class Seats(GameParts parts, GameHub games) : Game(parts, games)
             // (as near as it lets you: a tub's side can be in the way)
             else if(Flat(StandsAt(want.P, wishSeat, me.Position) - me.Position) is var off && (off <= .36f && !Turns(want, me) || off < 1.5f && now > wishTill - 5)) { (Mine, mySeat, myWay, satAt, satFrom) = (wish, wishSeat, wishWay, now, me.Position); (myNudge, shoes, wish) = (wishWay == SeatWay.Lap ? default : SeatShare.Beside(this, Mine, mySeat, me.Address), null, string.Empty); }
         }
-        // (walked off: up)
-        if(Mine.Length > 0 && now - satAt > .5 && Flat(me.Position - satFrom) > .45f) Mine = wish = string.Empty;
+        // (up by the button alone: your keys don't take you off it, SeatStays. Somewhere else for all that: moved by something else, or on the way to another one)
+        if(Mine.Length > 0 && now - satAt > .5 && Flat(me.Position - satFrom) > (walkHook && Settled ? 1.5f : .45f)) Mine = string.Empty;
         if(Mine.Length > 0 && (!config.Enabled || Find(Mine) == null || !CanSit(me.Address))) Mine = string.Empty;
         foreach(var s in Sitting.Values) s.Known = false;
         if(Mine.Length > 0) Sat(me.Address, new(Mine, mySeat, myArms, myWay, Moved(me.Address), myLegs));
@@ -153,7 +170,7 @@ internal sealed class Seats(GameParts parts, GameHub games) : Game(parts, games)
             s.Wants = s.Known && item != null && CanSit(who); var had = s.W; s.W = Math.Clamp(s.W + (s.Wants ? 1 : -1.3f) * dt / (item?.P.Rig.Garden is { Lounges: true } ? Lies : .75f), 0, 1);
             if(had < .55f && s.W >= .55f && item is { P.Rig.Wet: > 0 }) PlaySound("rp_tub_in", SpotOf(item.P, s.Seat), .45f, 14, who);
             if(had >= .55f && s.W < .55f && item is { P.Rig.Wet: > 0 }) PlaySound("rp_tub_out", SpotOf(item.P, s.Seat), .40f, 14, who);
-            if(!s.Bodiless || !s.Wants) Moves(who, s, !s.Wants || s.W <= 0 ? (ushort)0 : item?.P.Rig.Garden is { Lounges: true } ? LedAnimation.Idle : Games.Around.Poses.For(who, false)); if(s.W > 0 && ObjectAlive(who)) s.Looks = Picked(who, me.Address); if(!ObjectAlive(who) || s.W <= 0 && !s.Wants) (gone ??= new()).Add(who);
+            s.Lies = item?.P.Rig.Garden is { Lounges: true }; if(!s.Bodiless || !s.Wants) Moves(who, s, !s.Wants || s.W <= 0 ? (ushort)0 : s.Lies ? LedAnimation.Idle : Sits(who, s)); if(s.W > 0 && ObjectAlive(who)) s.Looks = Picked(who, me.Address); if(!ObjectAlive(who) || s.W <= 0 && !s.Wants) (gone ??= new()).Add(who);
         }
         if(gone != null) foreach(var who in gone) { Sitting.Remove(who); Emotes.Forget(who); Gaze.Forget(who); }
         Emotes.Step(); Gaze.Step();
@@ -163,7 +180,7 @@ internal sealed class Seats(GameParts parts, GameHub games) : Game(parts, games)
             if(!ObjectAlive(who) || Find(key) is not { } item || seat >= Places(item.P).Length) return;
             // (redrawn right now, no body to them: all of it stays as it is. They were got up for that moment, and out of whatever they were dancing)
             if(!Root(who, out var at, out _, out _)) { if(Sitting.TryGetValue(who, out var same) && same.Key == key) (same.Known, same.Bodiless) = (true, true); return; }
-            if(Flat(SpotOf(item.P, seat) - at) > 2 + item.P.Size * 1.5f) return;
+            if(Flat(SpotOf(item.P, seat) - at) > 2 + item.P.Size * 1.5f && !Games.Around.Pools.Carries(item, at)) return;
             var host = At(key, seat); if(way == SeatWay.Lap && (host == 0 || host == who || LalaOnly(host) || LalaOnly(who))) way = SeatWay.In;
             if(way == SeatWay.Lap ? !SeatLaps.On(item.P) : !(item.P.Rig.Wet > 0)) way = SeatWay.In;
             if(way != SeatWay.Lap && host != 0 && host != who && SeatShare.On(this, key, seat, who) >= SeatShare.Most) return;
@@ -171,6 +188,8 @@ internal sealed class Seats(GameParts parts, GameHub games) : Game(parts, games)
             (s.Known, s.Bodiless, s.Seat, s.Laid, s.Way, s.By, s.Free) = (true, false, seat, arms, way, by, free);
         }
     }
+    /// <summary>The animation they sit by: on a lap as on a chair, whatever they've picked.</summary>
+    private ushort Sits(nint who, Sitter s) { var (plays, ground) = Games.Around.Poses.On(who); s.Ground = ground && s.Way != SeatWay.Lap; return ground == s.Ground ? plays : Games.Around.Poses.For(who, false); }
     /// <summary>All you've moved yourself by: here, and with a heels plugin since you sat down. (What it had for the shoes is no more than that: nobody sits higher for it)</summary>
     private SeatNudge Moved(nint me) {
         var off = BodyState.Off(me); if(RpClock - satAt < 1.2) { shoes = off; return myNudge; }
@@ -186,14 +205,18 @@ internal sealed class Seats(GameParts parts, GameHub games) : Game(parts, games)
     private static nint TargetedBy(nint who) { foreach(var one in Objects) if(one.Address == who) return one.TargetObject?.Address ?? 0; return 0; }
     /// <summary>They sit by the game's own animation, as at a card table: that one (0: up), or an emote for as long as it goes on.</summary>
     internal void Moves(nint who, Sitter s, ushort sits) {
-        var now = RpClock; if((Emotes.Began(who) ?? (s.Wants ? Emotes.Went(who, s.Anim, ref s.Going) : null)) is { } begins) (s.Run, s.Anim) = (new(begins, now), begins.Plays);
+        var now = RpClock; if((Emotes.Began(who) ?? (s.Wants ? Emotes.Went(who, s.Anim, ref s.Going) : null)) is { } begins) {
+            var over = begins.Does.As == EmoteAs.Over; if(over && s.Run != null) s.EmoteEnd = now;
+            (s.Run, s.Over, s.Anim) = (over ? null : new(begins.Does, now), over ? new(begins.Does, now) : null, begins.Loop);
+        }
+        if(s.Over is { } had && !had.GoesOn(now, HeldLoop.On(who, had.Does.Part))) s.Over = null;
         // (an emote, as long as it goes on: then they're back in the way they sit. The game goes from one to the other softly, so it's over a moment later)
         if(s.Run is { } run) {
-            var (at, inLoop) = HeldLoop.Gets(who); if(s.Wants && run.GoesOn(now, at, inLoop) && HeldLoop.Keeps(who, run.Does.Plays)) { Emotes.Holds(who, s.Anim); s.Emotes = true; return; }
+            var (at, inLoop) = HeldLoop.Gets(who); if(s.Wants && run.GoesOn(now, at, inLoop) && HeldLoop.Keeps(who, run.Does.Plays)) { Emotes.Holds(who, s.Anim, sits, s.On); s.Emotes = true; return; }
             if(run.Does.GoesOn) s.Going = 0;   // (lost, but the game has them in it still: taken up again)
             (s.Run, s.EmoteEnd) = (null, now);
         }
-        s.Anim = HeldLoop.Sits(who, s.Anim, sits); Emotes.Holds(who, s.Anim); s.Emotes = now - s.EmoteEnd < .4 || s.Anim != 0 && HeldLoop.Plays(who).Upper != 0;
+        s.Anim = HeldLoop.Sits(who, s.Anim, sits); Emotes.Holds(who, s.Anim, sits, s.On); s.Emotes = now - s.EmoteEnd < .4 || s.Over is { Does.Nods: false } || s.Anim != 0 && HeldLoop.Plays(who).Upper != 0;
     }
     private static void Still(nint who, Sitter s) => s.Anim = HeldLoop.Up(who, s.Anim);
 
@@ -201,7 +224,7 @@ internal sealed class Seats(GameParts parts, GameHub games) : Game(parts, games)
     private const float Lies = 1.9f;                       // (seconds: sat down on its edge, legs up, back)
     private const int MostPlaces = 12;                       // (on one seat, at most)
     internal static SeatSaid? Hear(JsonElement d) {
-        if(!d.TryGetProperty("seat", out var one) || one.ValueKind != JsonValueKind.Array || one.GetArrayLength() is var many && many < 3) return null;
+        if(!d.Says("seat", out var one) || one.ValueKind != JsonValueKind.Array || one.GetArrayLength() is var many && many < 3) return null;
         if(one[0].ValueKind != JsonValueKind.String || one[0].GetString() is not { Length: > 0 and < 24 } key || !one[1].NumInt32(out var seat) || seat is < 0 or >= MostPlaces) return null;
         if(!one[2].NumInt32(out var laid)) return null; var arms = laid == 1; var way = many > 3 && one[3].NumInt32(out var w) && w is >= 0 and <= (int)SeatWay.Lap ? (SeatWay)w : SeatWay.In;
         float At(int i, float per) => many > i && one[i].NumSingle(out var v) ? v / per : 0;

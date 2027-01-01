@@ -67,6 +67,8 @@ internal sealed class Swimmers(GameParts parts, GameHub games, Pools pools, Wate
     internal void Splash() => Does(SwimDoes.Splash);
     private void Does(SwimDoes what) => (did, last, lastAt) = (did % 900 + 1, what, RpClock);
 
+    /// <summary>On your way in, or out.</summary>
+    internal bool Leaves => wish.Length > 0;
     /// <summary>Where you're to walk.</summary>
     internal Vector3? Walks() => wish.Length > 0 ? wishTo : null;
     /// <summary>How high the water is they're in (the world's). Null: they aren't.</summary>
@@ -155,7 +157,7 @@ internal sealed class Swimmers(GameParts parts, GameHub games, Pools pools, Wate
     // ---- pairs
     internal string Say() => You != null || RpClock - lastAt < 6 ? string.Create(CultureInfo.InvariantCulture, $",\"swim\":[{(int)mine},{did},{(int)last}{(mine != SwimWay.Edge ? "" : Side.Legs ? Side.Arms ? ",1,1" : ",0,1" : Side.Arms ? ",1" : "")}]") : string.Empty;
     internal static SwimSaid? Hear(JsonElement d) {
-        return d.TryGetProperty("swim", out var one) && one.ValueKind == JsonValueKind.Array && one.GetArrayLength() >= 3 && one[0].NumInt32(out var way) && way is >= 0 and <= (int)SwimWay.Edge && one[1].NumInt32(out var count) && count is >= 0 and < 1000 && one[2].NumInt32(out var does) && does is >= 0 and <= (int)SwimDoes.Splash
+        return d.Says("swim", out var one) && one.ValueKind == JsonValueKind.Array && one.GetArrayLength() >= 3 && one[0].NumInt32(out var way) && way is >= 0 and <= (int)SwimWay.Edge && one[1].NumInt32(out var count) && count is >= 0 and < 1000 && one[2].NumInt32(out var does) && does is >= 0 and <= (int)SwimDoes.Splash
             ? new((SwimWay)way, count, (SwimDoes)does, Is(3), Is(4)) : null;
         bool Is(int i) => one.GetArrayLength() > i && one[i].NumInt32(out var v) && v == 1;
     }

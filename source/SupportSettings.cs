@@ -10,7 +10,7 @@ namespace GrabbySlappy;
 /// No game in here: tests/SupportLog holds the list against Settings.cs.</summary>
 internal static class SupportSettings {
     internal static readonly string[] May = """
-        Enabled InGpose InDuty Key GroupKey HandLockKey ChatMuted DebugLog PerfLog LeadStrangersTest RealPairs HoldHandsToggle UndressKey UnderwearOn
+        Enabled InGpose InDuty Key GroupKey HandLockKey ChatMuted DebugLog PerfLog SkipHidden LeadStrangersTest RealPairs HoldHandsToggle UndressKey UnderwearOn
         PartialUndress LetGoKey HoldHandsKey UpDownMirrorKey ReachTo8 DefHandsOk DefLeashOk DefCarryOk DefKissOk DefUndressOk DefDpsOk DefTouchOk DefThrowOk DefFluidsOk
         PairEmotes AnimSync AutoDenyHands AutoDenyLeash AutoDenyCarry AutoDenyKiss AutoDenyUndress AutoDenyDps ConsentNotifications ConsentSound
         MaxDistance Strength PullLimit Bounce Butt Breasts Belly Thighs Penis Balls Ears Tail Hair Self Others RueBelly ThighJiggleBones ShowCircles
@@ -26,7 +26,7 @@ internal static class SupportSettings {
         ShoulderHelp PenisRadius TailRadius EarRadius PenisFit MoreArmExamples SteadyElbows PenisAdaptiveGrip PenisGripTilt PenisHandDistance
         SnapToSkin WrapFingers ThumbOpen FlipPalm HandDebug ClickTime CancelArmChanges NpcsThroughTeleports KeepNpcsInView LeadByHand ClickMoveTest
         VanillaFollow FollowThroughDoors WalkWithPair LeadTrail LeadStart LeadSettle PhoneEyesByGame DelayedFollowDrawn KeybindHuds KeybindNoWeapon OverrideGameKeybinds
-        SlideKey LeftHandKey RightHandKey HideLockNote HideMirrorNote StatusNoteWays NotesLocked NoteX NoteY CarryKey LeashKey TailDragKey DangleStyle
+        SlideKey LeftHandKey RightHandKey HideLockNote HideMirrorNote StatusNoteWays NotesLocked NoteX NoteY CarryKey LeashKey PropKey TailDragKey DangleStyle
         LipsOffsetSet PermaDangle DangleParts DangleNoLeft DangleNoRight DangleNpcs MilkKey ClimaxKey CumKey CumAimKey HeartHideWithUi HugKey
         CrouchKey LipKissKey KissKey KissToggle LipKissToggle GposeAutoOpen KissCrouch GrabCrouchOn KissSounds DelayedFollowSeconds DelayedFollowing
         LeashChainScale LeashClearance LeashClipForward LeashClipDown LeashSize LeashThickness LeashPull LeashScaleByBody LeashBodyHeight
@@ -42,9 +42,9 @@ internal static class SupportSettings {
         KnotGiveCm RoomEcho SfxAll SfxReverb SfxRoom SfxDamp SfxWidth SfxPreDelayMs SfxFarReverb SfxMuffle SfxFarCutoff SfxPan PlapOn PlapBoost
         PlapSound JiggleStyle ReactOn ReactStrength MouthOpens MouthJaw ThroatOn ThroatStrength DpsSectionOpen DpsSettingsOpen CumGlow
         CumThickness CumDistance CumRopeThickMin CumRopeThickMax CumDistanceMin CumDistanceMax HasPenis CumEyeClose DpsSpeed
-        ClimaxUi ClimaxSound HeartOpacity HeartScale CumSplats CumDroplets CumOn CumSurfaceOffset CumAmount CumSpread DripSolid CumShowTip
+        ClimaxUi ClimaxSound HeartOpacity HeartScale CumSplats CumDroplets CumOn CumThroughZones CumSurfaceOffset CumAmount CumSpread DripSolid CumShowTip
         DripTipAlong DripTipUp DripTipSide PenisTipSet PenisTipSetF CumTipPitch CumTipYaw CumTipPitchF CumTipYawF CumTipAlongF CumTipUpF CumTipSideF
-        CumTipAlong CumTipUp CumTipSide DpsAutoOpen HideSettingsOverview CharacterCollapsed CompactBottom SndFingerOn SndFingerVolume SndFingerFar
+        CumTipAlong CumTipUp CumTipSide DpsAutoOpen DpsHideWithPlappy HideSettingsOverview CharacterCollapsed CompactBottom SndFingerOn SndFingerVolume SndFingerFar
         SndStrokeOn SndTitsOn SndSquelchOn SndThrobOn SndHeartOn PlapFar MoanFar MouthFar SndStrokeFar SndTitsFar SndSquelchFar SndThrobFar
         SndStrokeVolume SndTitsVolume SndSquelchVolume SndThrobVolume SndHeartVolume LastWindowZoom PairListRows
         ThroatDepthFrom ThroatDepthTo ButtholeOpens ButtholeStrength PussyOpens PussyStrength PussyGapes ButtholeGapes BellyFills PenisRests

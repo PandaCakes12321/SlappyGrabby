@@ -347,6 +347,7 @@ internal struct ArmRun {
     internal Vector3 Pole;                // which way the elbow bends (eased)
     internal Vector3 ChestPole;           // the same, against your upper body at rest (steady elbows: kept there as you lean / turn)
     internal PutPalm Put = new();         // (its arm from frame to frame, as APE places it: PosedArm.cs)
+    internal SpotPace Pace;               // (how quick what it's on goes about)
     internal float ElbowTwist;            // (the elbow swung round by its owner, degrees off where it goes by itself - HoldElbow.cs)
     internal float ElbowGoal = float.NaN; // (...on its way there: a pair's as last told, yours going back to by itself; NaN: it's there)
     internal int ElbowEased;              // (...the frame it was last moved on)
@@ -1060,6 +1061,9 @@ internal sealed class HandGrips(Settings config, GrabCircles grabCircles, TestTo
         }
     }
 
+    /// <summary>No shaft to close a hand round: a flaccid one, or one in a cage. A hand's laid on it, as on any skin.</summary>
+    internal bool Flaccid(nint actor) => patHands.PatsOn(actor);
+
     /// <summary>A slap on the penis: from the side - the palm flat against the shaft, coming from your side of it.</summary>
     internal void SlapShaftSide(HandHold hold) {
         if(!hold.Slap || ZoneDef.All[hold.Zone].Kind != ZoneKind.Penis || !hold.Grip.HasChain) return;
@@ -1117,7 +1121,7 @@ internal sealed class HandGrips(Settings config, GrabCircles grabCircles, TestTo
         var chains = ZoneDef.All[hold.Zone].Chains;
         if(chains == null || !Root(hold.Actor, out var at, out var turn, out var scale)) return;
         var body = BodyFor(hold.Actor);
-        foreach(var chain in chains) {
+        foreach(var chain in ShaftsSeen(chains, Flaccid(hold.Actor))) {
             var points = new List<Vector3>();
             foreach(var name in chain) {
                 if(!ModelPoint(hold.Actor, body, name, out var p)) break;
@@ -1161,7 +1165,7 @@ internal sealed class HandGrips(Settings config, GrabCircles grabCircles, TestTo
         hold.Grip.HasChain = true;
     }
 
-    /// <summary>The penis's base and tip (the chain that shows: erect if there is one), for the hand to wrap round.</summary>
+    /// <summary>The penis's base and tip (the chain that shows), for the hand to wrap round.</summary>
     private void ChainFor(HandHold hold) {
         hold.Grip.HasChain = false;
         if(testToy.ShaftOf(hold.Actor) is { } toy) { PropGrip(hold, toy); return; }
@@ -1169,12 +1173,11 @@ internal sealed class HandGrips(Settings config, GrabCircles grabCircles, TestTo
         var chains = ZoneDef.All[hold.Zone].Chains;
         if(chains == null || !Root(hold.Actor, out var at, out var turn, out var scale)) return;
         var body = BodyFor(hold.Actor);
-        foreach(var chain in chains) {
+        foreach(var chain in ShaftsSeen(chains, Flaccid(hold.Actor))) {
             if(!ModelPoint(hold.Actor, body, chain[0], out var start) || !ModelPoint(hold.Actor, body, chain[^1], out var end)) continue;
             hold.Grip.ChainBase = at + Vector3.Transform(start * scale, turn);
             hold.Grip.ChainTip = at + Vector3.Transform(end * scale, turn);
-            hold.Grip.HasChain = Vector3.DistanceSquared(hold.Grip.ChainBase, hold.Grip.ChainTip) > 1e-6f;
-            if(!hold.Grip.HasChain) return;
+            if(!(hold.Grip.HasChain = Vector3.DistanceSquared(hold.Grip.ChainBase, hold.Grip.ChainTip) > 1e-6f)) return;
             hold.Grip.ShaftLength = Vector3.Distance(hold.Grip.ChainBase, hold.Grip.ChainTip);
             hold.Grip.ShaftDirWorld = Vector3.Normalize(hold.Grip.ChainTip - hold.Grip.ChainBase);
             hold.Grip.GripPointWorld = hold.Grip.ChainBase + hold.Grip.ShaftDirWorld * hold.Grip.ShaftLength * hold.Grip.GripT;
@@ -1260,7 +1263,7 @@ internal sealed class HandGrabs(Settings config, Holds holds, HandPlans plans, H
 // just off the surface, facing it, and the fingers curl. Out of reach, the normal mouse grab is used instead.
 // Everything is done on your own bones after the game has posed you, like the jiggles.
 internal sealed class LiveHands(HandPoser handPoser, Holds holds, HandGrips handGrips, HandOverlay handOverlay, FreeArms freeArms, LooseChains looseChains,
-    MouthHands mouthHands, Dictionary<string, RemotePlayer> remotes, Perf perf,
+    MouthHands mouthHands, CarryHands carryHands, Dictionary<string, RemotePlayer> remotes, Perf perf,
     Func<bool> WasGposing, Action<List<nint>> ApplyGposeHands,
     Func<nint, HandSlots, bool, bool, bool> HandsWaitForPhone) {
     private readonly MouthHands mouthHands = mouthHands;
@@ -1318,7 +1321,7 @@ internal sealed class LiveHands(HandPoser handPoser, Holds holds, HandGrips hand
     }
 
     /// <summary>(Before the hands, a part of its own:) none waits for a mouth yet this frame, also while the hands are left out after errors.</summary>
-    internal void ForgetWaiting() => mouthHands.Forget();
+    internal void ForgetWaiting() { mouthHands.Forget(); carryHands.Forget(); }
 
     internal unsafe void ApplyHands() {
         handOverlay.Clear();
@@ -1326,7 +1329,7 @@ internal sealed class LiveHands(HandPoser handPoser, Holds holds, HandGrips hand
         mouthHands.FindWaiting();
         // (a body a phone turns: after it - PhoneHands.cs. Later still, if a mouth has who they hold)
         bool Later(nint who, HandSlots set, bool local, bool cheap) =>
-            mouthHands.WaitsFor(who, set) && mouthHands.Wait(who, set, local, followed, cheap) || HandsWaitForPhone(who, set, local, cheap) || mouthHands.Wait(who, set, local, followed, cheap);
+            mouthHands.WaitsFor(who, set) && mouthHands.Wait(who, set, local, followed, cheap) || carryHands.Wait(who, set, local, cheap) || HandsWaitForPhone(who, set, local, cheap) || mouthHands.Wait(who, set, local, followed, cheap);
         if(holds.AnyHand) {
             var self = SelfActor();
             // (going into GPose, your copy there turns up some frames later: they're kept for it first - GposeSaveHands, in the UI after this)
@@ -1352,7 +1355,7 @@ internal sealed class LiveHands(HandPoser handPoser, Holds holds, HandGrips hand
         foreach(var (who, set) in holds.Partners)
             if((set[0] != null || set[1] != null) && HandsDetail(who, set) is var detail) {
                 if(detail == 2) { HandsUnseen(who, set); continue; }
-                if(mouthHands.Wait(who, set, false, followed, detail == 1, legs: false)) continue;
+                if(mouthHands.Wait(who, set, false, followed, detail == 1, legs: false) || carryHands.Wait(who, set, false, detail == 1)) continue;
                 using(perf.Time("hands: held ones' arms")) handPoser.ApplyHandSet(who, set, false, followed, cheap: detail == 1);
             }
         // (an elbow swung by hand with nothing held: recorded too - or what changes the arm after us is taken for a new pose, and swung again)
@@ -1649,10 +1652,14 @@ internal sealed class HandFrame(Scene scene, Dictionary<nint, HashSet<int>> pose
 
     internal bool SelfTargeting => selfTargeting;
     internal void NoteTarget(bool targeting) => selfTargeting = targeting;
-    internal void ClearPosed() => handsPosedNow.Clear();
+    private readonly Stack<HashSet<int>> spare = new();   // (nobody's: used again, not one made anew for everybody every frame)
+    internal void ClearPosed() {
+        foreach(var bones in handsPosedNow.Values) { bones.Clear(); spare.Push(bones); }
+        handsPosedNow.Clear();
+    }
 
     internal HashSet<int> Claim(nint actor) {
-        if(!handsPosedNow.TryGetValue(actor, out var bones)) handsPosedNow[actor] = bones = new HashSet<int>();
+        if(!handsPosedNow.TryGetValue(actor, out var bones)) handsPosedNow[actor] = bones = spare.TryPop(out var free) ? free : new HashSet<int>();
         return bones;
     }
 

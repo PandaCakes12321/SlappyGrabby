@@ -35,7 +35,7 @@ internal static partial class Program {
     private static int Main(string[] args) {
         Headless.Load(args switch {
             ["show", var other] => other,
-            ["frames" or "late" or "limp", var other, ..] => other,
+            ["frames" or "late" or "limp" or "far" or "moves", var other, ..] => other,
             ["legs-before" or "kiss-before", var before, _, _] => before,
             _ => Path.Combine(Headless.Meta("Here"), "..", "..", "source", "bin", "Debug", "GrabbySlappy.dll")
         });
@@ -51,6 +51,8 @@ internal static partial class Program {
         if(args is ["kiss-before", _, var idle, var old]) return RecordedKisses(idle, old, true);
         if(args is ["kiss", var same, var baseline]) return RecordedKisses(same, baseline, false);
         if(args is ["frames" or "late" or "limp", _, var into, ..]) return Recorded(into, args.Length > 3 ? float.Parse(args[3], CultureInfo.InvariantCulture) : 60, late: args[0] == "late", limp: args[0] == "limp");
+        if(args is ["far", ..]) { CarriedFar(); return failed; }
+        if(args is ["moves", ..]) { bits = IncrementalHash.CreateHash(HashAlgorithmName.SHA256); CarryMoves(); return failed; }
         if(args is ["against", var older, var newer]) return Against(older, newer);
         Leans(args is ["show", ..]);
         Carries(args is ["show", ..]);
@@ -90,6 +92,8 @@ internal static partial class Program {
         LeashCarried();
         LeashAllocates();
         CarryChanges();
+        CarriedFar();
+        CarryMoves();
         LimpSteps();
         KnockedDown();
         LateBody();

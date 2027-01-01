@@ -37,7 +37,7 @@ internal sealed class CarryPoser(Scene scene, CarryPoser.CarryCopies copies, Car
     private sealed class CarryEase { public int Kind; public float W, DragFloor, DragYaw, T, KUnit, DUnit; public nint Carrier, Carried; public bool DragOn, DragYawOn; public Vector3 DragAt; public CarryFit? Fit; }
     private readonly Dictionary<(nint, nint), CarryEase> carryEase = ByAddress.Map<(nint, nint), CarryEase>(k => k.Item1, k => k.Item2);
 
-    internal const float CarryLooseWithin = 18f;   // (metres from the camera)
+    internal const float CarryLooseWithin = 18f;   // (metres from the camera: what hangs loose on anybody else. Carrying itself goes as far as they're seen)
 
     /// <summary>A way of carrying these two may be posed in: the 18+ one never with a Lalafell, whichever way round.</summary>
     internal static bool CarryKindOk(int kind, nint carrier, nint carried) =>
@@ -216,9 +216,7 @@ internal sealed class CarryPoser(Scene scene, CarryPoser.CarryCopies copies, Car
             dragTurn = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw) * Quaternion.Slerp(same.HipsTurn, tall.HipsTurn, t));
             if(!float.IsFinite(dragAt.X) || !float.IsFinite(dragAt.Y) || !float.IsFinite(dragAt.Z) || !float.IsFinite(dragTurn.W)) return false;
         }
-        // (what hangs loose only swings near the camera - further off, the pose as it is)
-        var loose = !CameraPosition(out var camera) || Vector3.Distance(camera, kAt) < CarryLooseWithin;
-        made = new CarryPair(e.Carrier, e.Carried, e.Kind, SmoothStep(e.W), t, kSize, drag, dragAt, dragTurn, loose, e.Fit);
+        made = new CarryPair(e.Carrier, e.Carried, e.Kind, SmoothStep(e.W), t, kSize, drag, dragAt, dragTurn, e.Fit);
         return true;
     }
 
@@ -291,7 +289,10 @@ internal sealed class CarryPoser(Scene scene, CarryPoser.CarryCopies copies, Car
     // ---- what dangles
     /// <summary>A bone that hangs loose: what its end is, how hard it's pulled back to the pose (higher: stiffer), how
     /// fast its swinging dies down, how far it may swing off the pose (degrees).</summary>
-    private readonly record struct DangleSpec(string Bone, string Tip, float Stiff, float Damp, float Most, float Fall = 0f, bool Kept = false);   // (Fall: pulled straight down this hard, whatever the pose - Kept: kept out of both bodies)
+    private readonly record struct DangleSpec(string Bone, string Tip, float Stiff, float Damp, float Most, float Fall = 0f, bool Kept = false) {   // (Fall: pulled straight down this hard, whatever the pose - Kept: kept out of both bodies)
+        /// <summary>It slows down toward the end of its swing (<see cref="Eased"/>). The rest stop there.</summary>
+        internal bool Leg { get; } = Bone.StartsWith("j_asi_", StringComparison.Ordinal);
+    }
 
     private static DangleSpec[] Both(string bone, string tip, float stiff, float damp, float most) =>
         new[] { new DangleSpec(bone + "_l", tip + "_l", stiff, damp, most), new DangleSpec(bone + "_r", tip + "_r", stiff, damp, most) };
@@ -307,35 +308,35 @@ internal sealed class CarryPoser(Scene scene, CarryPoser.CarryCopies copies, Car
         new("n_sippo_c", "n_sippo_d", 6f, 3f, 100f, 9f, true), new("n_sippo_d", "n_sippo_e", 6f, 3f, 100f, 9f, true),
     };
 
-    // (in CarryData's order)
+    // (in CarryData's order. The lower legs die down within a swing: with less, a run's steps, about as quick as they swing by themselves, threw them higher and higher)
     private static readonly DangleSpec[][] CarryDangles = {
         // bridal: the lower legs hang over the arm (the head rests on the carrier's arm: still)
-        Join(Both("j_asi_b", "j_asi_d", 85f, 5.5f, 14f), DangleTail),   // (stiff, and never far: they flopped about)
+        Join(Both("j_asi_b", "j_asi_d", 50f, 11f, 14f), DangleTail),   // (never far: they flopped about)
         // piggyback: the lower legs swing from the held thighs
-        Join(Both("j_asi_b", "j_asi_d", 45f, 3f, 30f), DangleTail),
+        Join(Both("j_asi_b", "j_asi_d", 45f, 9.5f, 30f), DangleTail),
         // lifted in front: legs wrapped round - they barely give
-        Join(Both("j_asi_b", "j_asi_d", 140f, 8f, 10f), DangleTail),
+        Join(Both("j_asi_b", "j_asi_d", 90f, 15f, 10f), DangleTail),
         // over the shoulder: arms and head hang down the back, the lower legs kick a little in front
-        Join(Both("j_ude_a", "j_ude_b", 26f, 2.2f, 45f), Both("j_ude_b", "j_te", 34f, 2.6f, 40f), DangleHead, Both("j_asi_b", "j_asi_d", 70f, 4.5f, 18f), DangleTail),
+        Join(Both("j_ude_a", "j_ude_b", 26f, 2.2f, 45f), Both("j_ude_b", "j_te", 34f, 2.6f, 40f), DangleHead, Both("j_asi_b", "j_asi_d", 50f, 10.5f, 18f), DangleTail),
         // under the arm: everything off the middle hangs - arms, head, the legs from the hips
-        Join(Both("j_ude_a", "j_ude_b", 26f, 2.2f, 45f), Both("j_ude_b", "j_te", 34f, 2.6f, 40f), DangleHead, Both("j_asi_a", "j_asi_b", 55f, 3.5f, 22f), Both("j_asi_b", "j_asi_d", 34f, 2.5f, 35f), DangleTail),
+        Join(Both("j_ude_a", "j_ude_b", 26f, 2.2f, 45f), Both("j_ude_b", "j_te", 34f, 2.6f, 40f), DangleHead, Both("j_asi_a", "j_asi_b", 55f, 3.5f, 22f), Both("j_asi_b", "j_asi_d", 34f, 7.5f, 35f), DangleTail),
         // by the legs, down the back: the whole body hangs from the knees - the back sways, arms and head hang
         Join(new[] { new DangleSpec("j_sebo_a", "j_kubi", 48f, 3.2f, 14f) }, Both("j_ude_a", "j_ude_b", 26f, 2.2f, 45f), Both("j_ude_b", "j_te", 34f, 2.6f, 40f), DangleHead, DangleTail),
         // dragged: flat on the ground - the legs trail a little wide of the pull as it turns, the head bobs
-        Join(Both("j_asi_a", "j_asi_b", 42f, 4f, 12f), Both("j_asi_b", "j_asi_d", 36f, 3.5f, 14f), new[] { new DangleSpec("j_kubi", "j_kao", 90f, 6f, 12f) }, DangleTail),
+        Join(Both("j_asi_a", "j_asi_b", 42f, 4f, 12f), Both("j_asi_b", "j_asi_d", 36f, 8f, 14f), new[] { new DangleSpec("j_kubi", "j_kao", 90f, 6f, 12f) }, DangleTail),
         // on the shoulders: the legs are held against the chest - only the tail hangs
         DangleTail,
         // under the left arm: as under the right
-        Join(Both("j_ude_a", "j_ude_b", 26f, 2.2f, 45f), Both("j_ude_b", "j_te", 34f, 2.6f, 40f), DangleHead, Both("j_asi_a", "j_asi_b", 55f, 3.5f, 22f), Both("j_asi_b", "j_asi_d", 34f, 2.5f, 35f), DangleTail),
+        Join(Both("j_ude_a", "j_ude_b", 26f, 2.2f, 45f), Both("j_ude_b", "j_te", 34f, 2.6f, 40f), DangleHead, Both("j_asi_a", "j_asi_b", 55f, 3.5f, 22f), Both("j_asi_b", "j_asi_d", 34f, 7.5f, 35f), DangleTail),
         // on the left arm, on the right arm: the lower legs swing a little over the front, the tail hangs
-        Join(Both("j_asi_b", "j_asi_d", 60f, 4f, 20f), DangleTail),
-        Join(Both("j_asi_b", "j_asi_d", 60f, 4f, 20f), DangleTail),
+        Join(Both("j_asi_b", "j_asi_d", 50f, 10f, 20f), DangleTail),
+        Join(Both("j_asi_b", "j_asi_d", 50f, 10f, 20f), DangleTail),
         // on the shoulders, hands free: only the tail hangs
         DangleTail,
         // held up high, hugging: the lower legs swing a little under them
-        Join(Both("j_asi_b", "j_asi_d", 80f, 5f, 16f), DangleTail),
+        Join(Both("j_asi_b", "j_asi_d", 55f, 11f, 16f), DangleTail),
         // one-handed: sat on the forearm - the lower legs swing over it
-        Join(Both("j_asi_b", "j_asi_d", 60f, 4f, 20f), DangleTail),
+        Join(Both("j_asi_b", "j_asi_d", 50f, 10f, 20f), DangleTail),
         // upside down: held round the middle - only the tail hangs
         DangleTail,
     };
@@ -366,6 +367,10 @@ internal sealed class CarryPoser(Scene scene, CarryPoser.CarryCopies copies, Car
         }
         return info.Free[kind] = free;
     }
+
+    /// <summary>The game still turns their head, carried that way.</summary>
+    internal static bool HeadFree(int kind) => (uint)kind < (uint)CarryFree.Length && CarryFree[kind].Length > 0;
+    internal int PhoneSide(nint who) => phones.Side(who);
 
     private static readonly string[] LeftArm = { "j_sako_l", "j_ude_a_l", "j_ude_b_l", "j_te_l", "n_hkata_l", "n_hhiji_l", "n_hte_l" };
 
@@ -431,7 +436,7 @@ internal sealed class CarryPoser(Scene scene, CarryPoser.CarryCopies copies, Car
         }
         var now = clock.Elapsed.TotalSeconds;
         if(!carryDangles.TryGetValue(actor, out var run)) {
-            ByAddress.MakeRoom(carryDangles, 16, actor);
+            ByAddress.MakeRoom(carryDangles, 64, actor);
             carryDangles[actor] = run = new DangleRun();
         }
         // (another way of being carried, or not carried a moment: everything hangs still to begin with)
@@ -450,6 +455,14 @@ internal sealed class CarryPoser(Scene scene, CarryPoser.CarryCopies copies, Car
         // (only what the pose's own spot does differently from the body swings it - walking steadily, nothing trails. Out of the bodies, and not through the floor)
         LimpLimb.Hang(ref part, pivot, goal, goal, new(spec.Stiff, spec.Damp, new(0, -spec.Fall, 0), 2, WithGoal: true, MostCarried: 25f, KeepAlong: true), run.Dt,
             spec.Kept ? run.Bodies.AsSpan(0, run.BodyCount) : default, spec.Kept ? run.Floor : float.NaN);
+
+    /// <summary>How much of a leg's swing is shown: less and less of more, never quite as far as it may (degrees). Cut off there, it stood still for as long as its weight
+    /// was past it, and came back with a jerk: at every step of a run.</summary>
+    private static float Eased(Quaternion swing, float most) {
+        var angle = 2 * MathF.Acos(Math.Clamp(MathF.Abs(swing.W), 0, 1));
+        most *= MathF.PI / 180;
+        return angle < 1e-4f ? 1 : most * MathF.Tanh(angle / most) / angle;
+    }
 
     /// <summary>Every frame (render): the carriers and the carried, posed.</summary>
     private double carryLoggedAt;
@@ -499,7 +512,7 @@ internal sealed class CarryPoser(Scene scene, CarryPoser.CarryCopies copies, Car
                 if(!Presence.Has(c.Carrier) || !Presence.Has(c.Carried)) continue;   // (the list's the last frame's: gone since)
                 if(!Root(c.Carrier, out var kAt, out var kTurn, out var kScale) || !Root(c.Carried, out var cAt, out var cTurn, out var cScale)) continue;
                 if(Vector3.Distance(kAt, cAt) > 15f) continue;   // (never drawn stretched far off their own spot)
-                if(BothUnseen(c.Carrier, c.Carried)) continue;   // (both far off or off the screen: not posed)
+                if(BothOffScreen(c.Carrier, c.Carried)) continue;   // (however far off: they dropped out of the arms, and back into them, as you came nearer)
                 var k = new CarryBody { At = kAt, Turn = kTurn, Scale = kScale, Scratch = carryScratchCarrier };
                 var d = new CarryBody { At = cAt, Turn = cTurn, Scale = cScale, Scratch = carryScratchCarried };
                 PoseCarry(c, ref k, ref d);
@@ -766,7 +779,7 @@ internal sealed class CarryPoser(Scene scene, CarryPoser.CarryCopies copies, Car
     }
 
     private DangleRun? CarryLooseLimbs(in CarryPair c, in CarryBody k, in CarryBody d, in CarryPlacement p) {
-        var loose = c.Loose ? CarryDangleFor(c.Carried, d.Info, c.Kind, d.Count, d.At, d.Turn, d.Scale) : null;
+        var loose = CarryDangleFor(c.Carried, d.Info, c.Kind, d.Count, d.At, d.Turn, d.Scale);
         if(loose != null) {
             loose.BodyCount = 0;
             loose.Floor = k.At.Y + 0.03f;
@@ -783,8 +796,8 @@ internal sealed class CarryPoser(Scene scene, CarryPoser.CarryCopies copies, Car
     }
 
     private unsafe void CarryReachForSkin(in CarryPair c, in CarryBody k, in CarryBody d, in CarryPlacement p) {
-        // the holding hands, each reaching for its spot on the other's skin (near the camera - further off, the pose's own arms)
-        if(p.Fit != null && p.Posed && (!p.More || p.OtherArm) && !c.Drag && c.Loose) {
+        // the holding hands, each reaching for its spot on the other's skin
+        if(p.Fit != null && p.Posed && (!p.More || p.OtherArm) && !c.Drag) {
             // the carrier's, onto the carried one - as that one lies now
             var toCarrier = Quaternion.Inverse(k.Turn);
             var reached = false;
@@ -832,7 +845,7 @@ internal sealed class CarryPoser(Scene scene, CarryPoser.CarryCopies copies, Car
     internal unsafe void HandsAfterKiss(IReadOnlySet<nint> moved, HashSet<nint> changed) {
         carryAfterKissSeen.Clear();
         foreach(var c in scene.Carries) {
-            if(c.Weight <= 0.001f || c.Drag || !c.Loose || c.Kind < 0 || c.Kind >= CarryData.Poses.Length || c.Carrier == c.Carried) continue;
+            if(c.Weight <= 0.001f || c.Drag || c.Kind < 0 || c.Kind >= CarryData.Poses.Length || c.Carrier == c.Carried) continue;
             var first = carryAfterKissSeen.Add(c.Carrier);   // (carrying more than one: the hands are the first one's)
             // (one just moved can be carrying the next)
             if(!moved.Contains(c.Carrier) && !moved.Contains(c.Carried) && !changed.Contains(c.Carrier) && !changed.Contains(c.Carried)) continue;
@@ -1202,8 +1215,8 @@ internal sealed class CarryPoser(Scene scene, CarryPoser.CarryCopies copies, Car
                 if(length > 0.02f && float.IsFinite(length)) {
                     var spec = CarryDangles[dangle.Kind][slot];
                     var hangs = DangleStep(ref dangle.Parts[slot], spec, pivot, goal, dangle);
-                    LimpLimb.Within(posed, Vector3.Transform(hangs - pivot, Quaternion.Inverse(dangle.RootTurn)), spec.Most * MathF.PI / 180, out var swing);
-                    if(swing != Quaternion.Identity) delta = Quaternion.Normalize(Quaternion.Slerp(Quaternion.Identity, swing, Math.Clamp(w, 0f, 1f)) * delta);
+                    LimpLimb.Within(posed, Vector3.Transform(hangs - pivot, Quaternion.Inverse(dangle.RootTurn)), spec.Leg ? MathF.PI : spec.Most * MathF.PI / 180, out var swing);
+                    if(swing != Quaternion.Identity) delta = Quaternion.Normalize(Quaternion.Slerp(Quaternion.Identity, swing, (spec.Leg ? Eased(swing, spec.Most) : 1) * Math.Clamp(w, 0f, 1f)) * delta);
                 }
             }
             if(!body.Put(i, delta, newAt)) continue;
