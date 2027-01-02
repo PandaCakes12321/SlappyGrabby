@@ -398,6 +398,9 @@ internal sealed unsafe class FaceWork {
         }
     }
 
+    /// <summary>(FORK) How far each expression's moves and turns go on this face: 1 as made, less on a Lalafell's small one.</summary>
+    internal float LalaScale { get; set; } = 1f;
+
     /// <param name="guide">Its strength is its own: not pushed further with the face's.</param>
     /// <param name="splitMouth">The mouth and the cheeks each by their own strength (an idle face, unlinked).</param>
     /// <param name="parts">The parts of the face it goes on.</param>
@@ -429,11 +432,11 @@ internal sealed unsafe class FaceWork {
                 if(influence <= .001f) continue;
             }
             var rest = Rest(i);
-            var turn = push == 1f ? d.Turn : Quaternion.Slerp(Quaternion.Identity, d.Turn, push);
+            var turn = push * LalaScale == 1f ? d.Turn : Quaternion.Slerp(Quaternion.Identity, d.Turn, push * LalaScale);
             var scale = Vector3.One + (d.Size - Vector3.One) * push;
             // At high strength, shrinking a bone past zero would mirror its children.
             if(m.Idle && push > 1f) scale = Vector3.Max(scale, new Vector3(.1f));
-            local[i] = (Vector3.Lerp(local[i].At, ToVector(rest.Translation) + d.Move * push, influence), Quaternion.Slerp(local[i].Turn, Quaternion.Normalize(TurnOf(rest) * turn), influence),
+            local[i] = (Vector3.Lerp(local[i].At, ToVector(rest.Translation) + d.Move * push * LalaScale, influence), Quaternion.Slerp(local[i].Turn, Quaternion.Normalize(TurnOf(rest) * turn), influence),
                 Vector3.Lerp(local[i].Size, sizes[i] * scale, influence));
         }
     }

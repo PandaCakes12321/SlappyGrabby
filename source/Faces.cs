@@ -93,7 +93,7 @@ internal sealed class FaceWrite {
 /// other feature.</summary>
 /// <param name="peak">Somebody's climax has begun, and when: their voice goes with it. The last: theirs is the receiver's.</param>
 /// <param name="onFace">The face as worn this frame. Null when the mood ends.</param>
-internal sealed class Faces(FacePoseExport export, Action<nint, double, bool> peak, Action<nint, Faces.ForDrool?> onFace) {
+internal sealed class Faces(FacePoseExport export, Action<nint, double, bool> peak, Action<nint, Faces.ForDrool?> onFace, Func<nint, float> lalaScale) {
     // The tongue can still be coming out or going in after the choice has changed.
     internal readonly record struct ForDrool(bool Wanted, bool Posed, bool Extended, bool Idle, bool Stopping, float Show) {
         internal static ForDrool Of(FaceMood m) => new(m.DroolWanted, m.FacePosed && !m.Mouth && m.KissHide <= .01f,
@@ -414,6 +414,7 @@ internal sealed class Faces(FacePoseExport export, Action<nint, double, bool> pe
         using var lentSizes = Spare.Array(count, out Vector3[] sizes);
         using var lentResult = Spare.Array(count, out hkQsTransformf[] result);
         var cards = !picking && actor == Demo.Actor && Demo.Cycling;
+        work.LalaScale = lalaScale(actor);   // (FORK: a Lalafell's expressions toned down - 1 on any other face)
         work.Begin(pose, names, m, now, picking, cards ? Demo.Left(now) : null, game, local, sizes);
         work.Read(last);
         if(givesWay) GiveWay(actor, m, work.GameFace());

@@ -270,6 +270,9 @@ internal sealed class LineUps(Scene scene, DpsSpeeds speeds, SpotShifts shifts, 
     internal bool NudgeReady => running == null && (linedUpFor != null || InDps) && !by(Objects.LocalPlayer?.Address ?? 0).Held;
     private bool InDps => dps.Count > 0 || clock.Elapsed.TotalSeconds - alignDpsSeenAt < 2;   // (gone a moment isn't over)
 
+    /// <summary>A DPS of yours is on (or a line-up is running): your own nudge holds until it's over.</summary>
+    internal bool DpsOn => InDps || running != null;
+
     /// <summary>You nudged by this, on top of the line-up's offset (none: from nothing).</summary>
     internal void Put(Vector3 nudge, float turn) {
         (Nudge, NudgeTurn) = (nudge, turn);

@@ -76,13 +76,14 @@ internal sealed class DpsWindow : Window {
     private readonly AnimationSync animationSync;
     private readonly Action save;
     private readonly ActorStrip strip;
+    private readonly SelfOffset selfOffset;
     private readonly Action<Vector2, Vector2, bool> drawGposeDrawer;
     private bool dpsWindowWasIn;
     private float alignDrawerShown;   // (how far out the drawer is: 0 in - 1 out)
     private bool AlignShowing => alignDrawerShown > 0.01f;
 
     internal DpsWindow(Lazy<DpsPanel> panel, ActorSettings actorSettings, LineUps lineUps, SceneAligns sceneAligns, Scene scene, AnimationSync animationSync,
-        Action save, ActorStrip strip, Action<Vector2, Vector2, bool> drawGposeDrawer)
+        Action save, ActorStrip strip, Action<Vector2, Vector2, bool> drawGposeDrawer, SelfOffset selfOffset)
         : base("DPS###GrabbySlappyDpsWindow", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse) {
         this.panel = panel;
         this.actorSettings = actorSettings;
@@ -93,6 +94,7 @@ internal sealed class DpsWindow : Window {
         this.save = save;
         this.strip = strip;
         this.drawGposeDrawer = drawGposeDrawer;
+        this.selfOffset = selfOffset;
         Size = new Vector2(540, 640);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(460, 120), MaximumSize = new Vector2(4000, 4000) };
@@ -180,7 +182,7 @@ internal sealed class DpsWindow : Window {
             if(ImGui.IsItemHovered()) PluginTip.Text(posing ? "Fine-tune the selected actor's position and rotation on top of Auto align."
                 : ready ? "Fine-tune your position and rotation on top of Auto align." : "Available while in a DPS.");
             var changed = false;
-            var (by, turn) = posing ? sceneAligns.NudgeOf(subject) : (lineUps.Nudge, lineUps.NudgeTurn);
+            var (by, turn) = posing ? sceneAligns.NudgeOf(subject) : (selfOffset.NudgeCmFor(0), selfOffset.NudgeTurnFor(0));
             ImGui.BeginDisabled(!ready);
             var resetWidth = ImGui.CalcTextSize("Reset").X + style.FramePadding.X * 2;
             ImGui.SameLine(x + panel - pad * 2 - resetWidth);
@@ -198,8 +200,9 @@ internal sealed class DpsWindow : Window {
             Row("Turn", "alignturn", ref turn, 0.1f, "%.1f deg");
             turn = WrapDegrees(turn);
             ImGui.EndDisabled();
+            by = Vector3.Clamp(by, new Vector3(-3000f), new Vector3(3000f));   // (cm: 30 m either way at most)
             if(changed && ready && posing) sceneAligns.Nudge(subject, by, turn);
-            else if(changed && ready) lineUps.Put(by, turn);
+            else if(changed && ready) selfOffset.PutFor(0, by, turn);
         }
         // the tab: the arrow at the DPS window's edge, at the top - out it points in, in it points out
         var tabAt = at + new Vector2(right ? 0f : width - tab, 0f);

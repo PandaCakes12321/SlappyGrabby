@@ -31,6 +31,9 @@ internal sealed class SlashCommands(SlashCommands.Windows windows, SlashCommands
 
     internal static void Unlisten() { foreach(var name in CommandNames) Commands.RemoveHandler(name); }
 
+    /// <summary>(FORK) Run a /slappy line as if typed - the Simple window's buttons use it.</summary>
+    internal void Run(string args) => OnCommand(args);
+
     private void OnCommand(string args) {
         var arg = args.Trim();
         Log.Act("command", $"/slappy {new OurText(CommandWords.Known(arg))}");

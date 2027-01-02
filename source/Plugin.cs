@@ -55,6 +55,8 @@ public sealed partial class Plugin : IDalamudPlugin {
     private readonly HandGrabs handGrabs;
     private readonly HandPreview handPreview;
     private readonly SettingsWindow settingsWindow;
+    private readonly SimpleMain simpleMain;
+    private readonly SelfOffset selfOffset = new();   // (your own nudge of where you're drawn - SelfOffset.cs)
     private readonly OptionsWindow optionsWindow;
     private readonly PluginLinks pluginLinks = new();
     private readonly DpsPosePage dpsPosePage;
@@ -425,7 +427,8 @@ public sealed partial class Plugin : IDalamudPlugin {
         heldFaces = new HeldFaces(scene, pairs.ByCode);
         poseExport = new PoseExport(filesAhead);
         facePose = new FacePoseExport(mainConfig, Save);
-        faces = new Faces(facePose, (who, at, receiver) => voices!.Peak(who, at, receiver), (who, face) => drool!.OnFace(who, face));
+        faces = new Faces(facePose, (who, at, receiver) => voices!.Peak(who, at, receiver), (who, face) => drool!.OnFace(who, face),
+            actor => mainConfig.LalaFaces && DrawnLalafell(actor) ? Math.Clamp(mainConfig.LalaFaceAmount, 0.1f, 1f) : 1f);
         crouching = new Crouching(new(() => SelfActor()?.Address ?? 0, () => ownActors!.Shown, who => pairs.For(who)?.Crouching.Crouch ?? 0f),
             (who, level, first) => stances!.LegsByHand(who, level, first), () => clock.Elapsed.TotalSeconds);
         phoneBodies = new PhoneBodies(scene, crouching, who => kissing!.InPose(who), who => kissBones!.Whole(who));
@@ -934,7 +937,11 @@ public sealed partial class Plugin : IDalamudPlugin {
             quickBarWindow!, quickBar!,
             dpsButtons.Value, hearts!, dpsCommands!, pluginLinks, animationSync,
             pairListView!, syncToolbar!, pairs.All, onlineCount!, serverLink!, Save));
-        windows.AddWindow(settingsWindow = new SettingsWindow(mainPanel, () => frames.Lists?.Resting, () => renderOrder.Problem));
+        simpleMain = new SimpleMain(mainConfig, Save, text => slashCommands.Run(text), () => holds.ActingNow.Hands[0] != null || holds.ActingNow.Hands[1] != null,
+            () => syncToolbar.DrawSyncSettings(), () => pairs.All.Count(r => r.Owner != 0));
+        settingsWindow = new SettingsWindow(mainPanel, () => frames.Lists?.Resting, () => renderOrder.Problem, simpleMain, () => mainConfig.ClassicMainWindow,
+            () => { mainConfig.ClassicMainWindow = false; Save(); });
+        windows.AddWindow(settingsWindow);
         var pairMenu = new PairSettingsMenu(mainConfig, pairList, pairSounds, consents, animationSync,
             (ref Settings.EmotePolicy policy, float width) => optionsWindow!.EmoteSwitch(ref policy, width, true),
             (ref Settings.EmotePolicy policy, float width) => optionsWindow!.AnimSwitch(ref policy, width));
@@ -974,7 +981,7 @@ public sealed partial class Plugin : IDalamudPlugin {
                 testToy, grabTits!, toyRemote, carrying, holds, holdPoses, leashes, Save),
             dpsButtons.Value, bindings, dpsPick, testToy, dpsRates, dpsCommands!, hearts!, toybox, toyboxWindow!,
             posedDps, lineUps, dpsPresets, dpsConfigWindow!, optionsWindow, actorStrip, Save));
-        windows.AddWindow(dpsWindow = new DpsWindow(panel, actorSettings, lineUps, sceneAligns, scene, animationSync, Save, actorStrip, gposeWindow.DrawGposeDrawer));
+        windows.AddWindow(dpsWindow = new DpsWindow(panel, actorSettings, lineUps, sceneAligns, scene, animationSync, Save, actorStrip, gposeWindow.DrawGposeDrawer, selfOffset));
         var playing = new Playing();
         timeline = new TimelineRecorder(scene, copyForTests, playing, dpsSpeeds, lineUps, openHoles, filesAhead);
         var sharedClimax = new SharedClimax();   // (what of the sequence's climax is yours, and the wait after it)

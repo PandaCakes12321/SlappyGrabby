@@ -85,6 +85,14 @@ internal sealed class IdleFaceWindow(Settings config, WornFace worn, PhoneFaces 
         var anything = eyesPick != null || mouthPick != null;
 
         Top(anything);
+        // (Lalafell friendly: expressions toned down on a Lalafell's small face - the global switch is in Settings > Interface > Faces)
+        if(ImGui.Checkbox("Lalafell friendly##lalafriendly", ref config.LalaFaces)) changed = true;
+        if(ImGui.IsItemHovered()) PluginTip.Text("Tones expressions down on Lalafell faces, yours and pairs', so the eyes and mouth don't warp.");
+        if(config.LalaFaces) {
+            var lalaWas = config.LalaFaceAmount;
+            Slider("Lalafell strength", ref config.LalaFaceAmount, 0.1f, 1f, 0.5f, true);
+            if(config.LalaFaceAmount != lalaWas) changed = true;
+        }
         SaveAs();
         InEmotes();
         Notice();

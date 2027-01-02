@@ -64,10 +64,10 @@ internal sealed class ActorStrip(Settings config, ActorSettings actorSettings, A
         return there;
     }
 
-    /// <summary>(At the cursor) the actors' button: puts the table up, or away again - its name, too, while it's up.
+    /// <summary>(At the cursor) the actors' button: puts the table up, or away again. Named always.
     /// Not there while the table's up by itself.</summary>
     internal void Button(float height) {
-        var word = Shown ? "ACTORS" : null;
+        var word = "ACTORS";   // (named always, so it reads as the actors button beside Give / Receive)
         var size = new Vector2(word == null ? height : ImGui.CalcTextSize(word).X + 40f * Look.Scale, height);
         var controlling = ownActors.ControlOn;   // (their grabs are the mouse's: said even with the table put away)
         if(Look.ActionButton("##actorsview", FontAwesomeIcon.Users, word, size, false, controlling ? Look.Coral : Pink, Look.TileBg)) open = !open;

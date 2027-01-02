@@ -17,6 +17,9 @@ public sealed class Settings : IPluginConfiguration {
     public int Version { get; set; } = 51;
     public List<string>? Migrated;               // (what was done once to these by a newer version, by name: Migrations.cs)
     public bool Enabled = true;
+    public bool ClassicMainWindow;           // (FORK) the upstream main window, not the simple one
+    public bool LalaFaces = true;            // (FORK) Lalafell face mode: expressions toned down on Lalafell faces (the poses were made on bigger faces)
+    public float LalaFaceAmount = 0.5f;      // (FORK) ...to this much of their movement (0.1 .. 1)
     public bool InGpose = true, InDuty = false;   // also works in GPose / in duties (never in combat)
     public bool AutoTargetNewActors = false;      // GPose: make a newly spawned clone or MCDF actor the camera target
     public int Key = (int)VirtualKey.MENU;      // hold this to grab / slap (Alt to start). 0 = not set
