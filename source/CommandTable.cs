@@ -81,7 +81,7 @@ internal static class CommandTable {
         new(Verb.HandDemo, ["hand demo"], Who: Gate.Dev),
         new(Verb.Redress, ["redress", "dress"]),
         new(Verb.DressTarget, ["dress target", "redress target"]),
-        new(Verb.Toys, ["toys"], Form.Required),
+        new(Verb.Toys, ["toys"], Form.Optional),   // (bare: the toybox window; with on / off / stop: as before)
         new(Verb.Remote, ["remote"], Form.Optional),
         // DPS tries the whole line, including bare spots. Only these first words may go in the log.
         new(Verb.Dps, ["dps", Top, Bot], Form.Dps),

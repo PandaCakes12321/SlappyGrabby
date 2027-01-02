@@ -103,6 +103,18 @@ internal sealed class ToyPosing {
 
     // (bone update -> UI: the spot each of your hands' toys went for)
     private readonly (nint Actor, int Spot, int End, Vector3 At, Vector3 Way)[] myToyPick = new (nint, int, int, Vector3, Vector3)[2];
+    // (picked by hand in the toy box, per hand - in memory: 0 / -1 is Auto, the default)
+    private readonly nint[] manualTarget = new nint[2];
+    private readonly int[] manualHole = { -1, -1 };
+    internal void SetManual(int side, nint target, int hole) { manualTarget[side] = target; manualHole[side] = hole; }
+    internal (nint Target, int Hole) ManualFor(int side) => (manualTarget[side], manualHole[side]);
+
+    /// <summary>Your own toy in this hand: only the target and hole picked, when they're picked; else all of them (Auto).</summary>
+    private (nint Actor, int Spot)[] ManualCandidates(int side, (nint Actor, int Spot)[] all) {
+        var (target, hole) = (manualTarget[side], manualHole[side]);
+        if (target == 0 && hole < 0) return all;
+        return System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(all, c => (target == 0 || c.Actor == target) && (hole < 0 || c.Spot == hole)));
+    }
     private readonly Dictionary<(nint Actor, int Side), ToyboxRun> toyboxRuns = ByAddress.Map<(nint Actor, int Side), ToyboxRun>(k => k.Actor);
     private volatile nint[] toyboxStandIns = Array.Empty<nint>();
     // (bone update -> UI: who's taking a toy now, and where - their moans, their face)
@@ -184,7 +196,7 @@ internal sealed class ToyPosing {
                     }
                     (run.Last, run.Mine, run.Leaving) = (toy, mine, false);
                     try {
-                        if(ApplyOneToy(toyTargetsNow, actor, mine, toy, run, now, out var prop, out var armPosed) && prop != 0) standIns.Add(prop);
+                        if(ApplyOneToy(mine ? ManualCandidates(toy.Side, toyTargetsNow) : toyTargetsNow, actor, mine, toy, run, now, out var prop, out var armPosed) && prop != 0) standIns.Add(prop);
                         if(armPosed && !posed.Contains(actor)) posed.Add(actor);
                     } catch(Exception ex) {
                         Log.Warning($"[toybox] {ex}");
@@ -198,7 +210,7 @@ internal sealed class ToyPosing {
                     if(!run.Leaving) (run.Leaving, run.Last) = (true, last = last.PutAway());
                     seen.Add(key);
                     try {
-                        if(ApplyOneToy(toyTargetsNow, key.Actor, run.Mine, last, run, now, out var prop, out var armPosed) && prop != 0) standIns.Add(prop);
+                        if(ApplyOneToy(run.Mine ? ManualCandidates(last.Side, toyTargetsNow) : toyTargetsNow, key.Actor, run.Mine, last, run, now, out var prop, out var armPosed) && prop != 0) standIns.Add(prop);
                         if(armPosed && !posed.Contains(key.Actor)) posed.Add(key.Actor);
                     } catch(Exception ex) {
                         Log.Warning($"[toybox] {ex}");

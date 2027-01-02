@@ -74,6 +74,24 @@ internal sealed class Toybox(Func<Settings> settings, Action Save, Pairs pairs, 
     internal void StopMotion() => toyMotionLatched = false;
     internal void PoseHeld() => posing.ApplyToybox(toyboxNow, toyTargetsNow);
 
+    internal void SetHand(int side, nint target, int hole) => posing.SetManual(side, target, hole);
+    internal (nint Target, int Hole) HandPick(int side) => posing.ManualFor(side);
+    internal string NameOfTarget(nint actor) => pairs.NameOf(actor);
+
+    /// <summary>The people near you a toy can be picked for: by name, A to Z (you and anyone without a name left out).</summary>
+    internal List<(nint Actor, string Name)> NearbyForPick() {
+        var list = new List<(nint, string)>();
+        if (Objects.LocalPlayer is not { } me) return list;
+        foreach (var obj in Objects) {
+            if (obj is not Dalamud.Game.ClientState.Objects.Types.ICharacter || obj.Address == me.Address || Vector3.Distance(obj.Position, me.Position) > 15f) continue;
+            var name = obj.Name.TextValue;
+            if (name.Length == 0) continue;
+            list.Add((obj.Address, name));
+        }
+        list.Sort((a, b) => string.Compare(a.Item2, b.Item2, StringComparison.OrdinalIgnoreCase));
+        return list;
+    }
+
     internal SignEditData MyToyEdit(int kind, int side) =>
         config.ToyEdits != null && config.ToyEdits.TryGetValue(ToyEditKey(kind, side), out var e) && SignEditRead(e) is { } read ? read :
         Toys[kind].Cup <= 0 ? SignEditData.None : side == 0 ? ToyCupHeld : ToyCupHeld.Mirrored;

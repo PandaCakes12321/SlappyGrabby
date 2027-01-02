@@ -13,7 +13,7 @@ internal sealed class SlashCommands(SlashCommands.Windows windows, SlashCommands
     LineUps lineUps, Hugging hugging, GrabTits grabTits, GameHub games) {
     /// <summary>The windows they open.</summary>
     internal sealed record Windows(SettingsWindow Main, Window Options, Window Intro, Window Dangle, Window Faces, Window Signs, Window Props, Window Games, QuickBarWindow QuickBar, Window Dps,
-        GposeWindow Gpose, RemoteToyWindow RemoteToy);
+        GposeWindow Gpose, RemoteToyWindow RemoteToy, ToyboxWindow Toybox);
     /// <summary>What's looked at and tried while something's made.</summary>
     internal sealed record Developing(DevKey Key, Window Window, Window Tuning, Window PerfWindow, Window FaceCapture, Window Timeline, Window Dps, Window HandDemo, Perf Perf, PropBench Props,
         Shots Shots, PropModels PropModels, FloorDebug Floor, BodyView Body, FaceRecorder FaceRecorder, EmoteRecorder EmoteRecorder, ClimaxCapture Capture, Action<string> Step, Action<string> RecordPose);
@@ -100,7 +100,9 @@ internal sealed class SlashCommands(SlashCommands.Windows windows, SlashCommands
                 case Verb.HandDemo: dev.HandDemo.Toggle(); return;
                 case Verb.Redress: undressing.RedressCommand(); return;
                 case Verb.DressTarget: undressControls.RedressTargetCommand(); return;
-                case Verb.Toys: if(ownToys.ToysCommand(rest)) return; continue;
+                case Verb.Toys:
+                    if(rest.Length == 0) { windows.Toybox.Toggle(); return; }   // (bare: the toybox window, as the DPS's Toys button - not the help)
+                    if(ownToys.ToysCommand(rest)) return; continue;
                 case Verb.Remote: windows.RemoteToy.RemoteToyCommand(rest); return;
                 case Verb.Dps: if(dpsCommands.DpsCommandText(rest)) return; continue;
                 case Verb.Fight: fight.FightCommand(rest); return;
